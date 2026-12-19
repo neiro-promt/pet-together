@@ -124,10 +124,25 @@ async function refresh(){
 }
 async function loadEggs(){
  try{const data=await api("/eggs");if(!data.eggs?.length)return;
-  // The visual demo catalog remains available; server catalog controls availability.
   const allowed=new Set(data.eggs.map(x=>String(x.egg_id)));
   data.eggs.forEach(egg=>{const card=document.querySelector('.egg-card[data-id="'+egg.egg_id+'"]');if(card){const label=card.querySelector('.label b');if(label)label.textContent=egg.display_name;}});
   document.querySelectorAll(".egg-card").forEach(card=>{card.disabled=!allowed.has(card.dataset.id);card.style.opacity=card.disabled?".35":"1";});
+  await refreshEggSelection();
+ }catch(e){message(e.message,true);}
+}
+async function refreshEggSelection(){
+ try{
+  const data=await api("/pair/egg-selection");
+  if(!data.selection){confirm.textContent="Предложить это яйцо 💗";confirm.disabled=!chosen;selection.textContent="Выберите яйцо, которое вам приглянулось";return;}
+  const s=data.selection;
+  const card=document.querySelector('.egg-card[data-id="'+s.egg_id+'"]');
+  if(card){chosen=s.egg_id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});}
+  if(data.status==="pending"){
+   if(s.proposed_by_me){confirm.textContent="Ожидаем подтверждения 💗";confirm.disabled=true;selection.textContent="Вы предложили яйцо «"+s.display_name+"». Второй участник должен подтвердить выбор.";}
+   else{confirm.textContent="Подтвердить выбор 💗";confirm.disabled=false;selection.textContent="Второй участник предложил «"+s.display_name+"». Подтвердите общий выбор.";}
+  }else if(data.status==="confirmed"){
+   confirm.disabled=true;confirm.textContent="Яйцо выбрано ✓";selection.textContent="Ваше общее яйцо: «"+s.display_name+"». Скоро начнётся приключение!";
+  }
  }catch(e){message(e.message,true);}
 }
 $("createPair").addEventListener("click",async()=>{try{await api("/pair/create","POST",{});await refresh();}catch(e){message(e.message,true);}});
@@ -138,7 +153,7 @@ $("revokeConsent").addEventListener("click",async()=>{try{await api("/pair/conse
 $("refreshPair").addEventListener("click",refresh);$("refreshAll").addEventListener("click",refresh);
 const cards=[...document.querySelectorAll(".egg-card")],confirm=$("confirm"),selection=$("selection"),toast=$("toast");
 cards.forEach(card=>card.addEventListener("click",()=>{if(card.disabled)return;chosen=card.dataset.id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});selection.textContent="Вы выбрали яйцо «"+card.querySelector(".label b").textContent+"»";confirm.disabled=false;}));
-confirm.addEventListener("click",async()=>{if(!chosen)return;try{const d=await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
+confirm.addEventListener("click",async()=>{if(!chosen)return;try{const current=await api("/pair/egg-selection");if(current.status==="pending"&&!current.selection.proposed_by_me){await api("/pair/egg-selection/confirm","POST",{selection_id:current.selection.id});toast.textContent="Вы вместе выбрали яйцо! ✨";}else if(current.status==="pending"&&current.selection.proposed_by_me){toast.textContent="Ждём подтверждения второго участника."; }else{await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}await refreshEggSelection();}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
 refresh();
 </script>
 </body></html>
