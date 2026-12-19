@@ -985,11 +985,11 @@ export default {
                  )
                )),
                stage_key = CASE
-                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 54000 THEN 'ancient'
-                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 43800 THEN 'adult'
-                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 33600 THEN 'teen'
-                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 23400 THEN 'young'
-                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 13200 THEN 'baby'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 43800 THEN 'ancient'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 33600 THEN 'adult'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 23400 THEN 'teen'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 13200 THEN 'young'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 3000 THEN 'baby'
                  ELSE stage_key END,
                hatched_at = CASE WHEN hatched_at IS NULL AND total_points + (
                  SELECT q.reward_points FROM quests q WHERE q.quest_id = ?
