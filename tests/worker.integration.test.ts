@@ -58,7 +58,7 @@ async function apiRaw(userId: number, path: string, rawBody: string) {
   return { response, data: await response.json() as any };
 }
 
-async function webhook(updateId: number, messageId: number, userId: number, chatId: number, text: string) {
+async function webhook(updateId: number, messageId: number, userId: number, chatId: number, text: string, extraMessageFields: Record<string, unknown> = {}) {
   const response = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
     method: "POST",
     headers: {
@@ -71,6 +71,7 @@ async function webhook(updateId: number, messageId: number, userId: number, chat
         message_id: messageId,
         from: { id: userId, is_bot: false },
         chat: { id: chatId, type: "supergroup" },
+        ...extraMessageFields,
         text
       }
     })
@@ -107,6 +108,23 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 }
 
 describe("Pet Together Worker + local D1 integration", () => {
+  it("ignores Telegram service messages without consuming pair activity", async () => {
+    const userA = 710000131;
+    const userB = 710000132;
+    const chatId = -100710000131;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    await confirmSharedEgg(userA, userB, "egg_03");
+    const result = await webhook(710001301, 1, userA, chatId, "", {
+      new_chat_members: [{ id: 710000132, is_bot: false, first_name: "Partner" }]
+    });
+    expect(result.data.ignored).toBe(true);
+    expect(result.data.reason).toBe("service_message");
+    const progress = await env.DB.prepare(
+      "SELECT counted_messages FROM daily_progress WHERE pair_id = ?"
+    ).bind(pairId).first<{counted_messages:number}>();
+    expect(progress).toBeNull();
+  });
+
   it("bounds authenticated API JSON bodies and rejects malformed JSON", async () => {
     const tooLarge = await apiRaw(710000111, "/api/pair/join", JSON.stringify({ token: "x".repeat(9000) }));
     expect(tooLarge.response.status).toBe(413);
