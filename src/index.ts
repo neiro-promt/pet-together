@@ -212,9 +212,9 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        FROM plus_invoice_intents i
        WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
          AND i.amount_stars = ? AND i.currency = 'XTR'
-         AND (i.status = 'active' OR (i.status = 'pending' AND i.expires_at > ?))`
+         AND i.status IN ('pending','active')`
     ).bind(txId, chargeId, payloadHash, payerId, amount, payment.is_recurring ? 1 : 0,
-      expiresAt, now, now, payloadHash, payerId, expectedPrice, now),
+      expiresAt, now, now, payloadHash, payerId, expectedPrice),
     env.DB.prepare(
       `UPDATE plus_invoice_intents SET status = 'active', expires_at = NULL, revoked_at = NULL
        WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?
