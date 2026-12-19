@@ -94,6 +94,37 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 }
 
 describe("Pet Together Worker + local D1 integration", () => {
+  it("accepts an invite once and never allows a third pair member", async () => {
+    const owner = 710000701;
+    const partner = 710000702;
+    const third = 710000703;
+    expect((await api(owner, "/api/pair/create", "POST", {})).response.status).toBe(201);
+    const invite = await api(owner, "/api/pair/invite", "POST", {});
+    expect(invite.response.status).toBe(201);
+    const joined = await api(partner, "/api/pair/join", "POST", { token: invite.data.invite_token });
+    expect(joined.response.status).toBe(200);
+    const replay = await api(third, "/api/pair/join", "POST", { token: invite.data.invite_token });
+    expect(replay.response.status).toBe(404);
+    const newInvite = await api(owner, "/api/pair/invite", "POST", {});
+    expect(newInvite.response.status).toBe(409);
+    expect(newInvite.data.error).toBe("pair_full");
+  });
+
+  it("rejects expired pair invitations", async () => {
+    const owner = 710000801;
+    const partner = 710000802;
+    expect((await api(owner, "/api/pair/create", "POST", {})).response.status).toBe(201);
+    const invite = await api(owner, "/api/pair/invite", "POST", {});
+    expect(invite.response.status).toBe(201);
+    const tokenHashBytes = await crypto.subtle.digest("SHA-256", encoder.encode(invite.data.invite_token));
+    const tokenHash = toHex(tokenHashBytes);
+    await env.DB.prepare("UPDATE pair_invites SET expires_at = ? WHERE token_hash = ?")
+      .bind(Date.now() - 1, tokenHash).run();
+    const expired = await api(partner, "/api/pair/join", "POST", { token: invite.data.invite_token });
+    expect(expired.response.status).toBe(404);
+    expect(expired.data.error).toBe("invite_invalid_or_expired");
+  });
+
   it("blocks egg selection until both consents and the group link are active", async () => {
     const userA = 710000601;
     const userB = 710000602;
