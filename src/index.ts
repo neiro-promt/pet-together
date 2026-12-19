@@ -66,6 +66,16 @@ async function authenticate(request: Request, env: Env) {
   return verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN);
 }
 
+async function pairReadyForEggSelection(env: Env, pairId: string): Promise<boolean> {
+  const pair = await env.DB.prepare(
+    `SELECT p.status, p.telegram_chat_id,
+       (SELECT COUNT(*) FROM member_privacy_consents c
+        WHERE c.pair_id = p.id AND c.consent_version = 'activity-v1' AND c.revoked_at IS NULL) AS consent_count
+     FROM pairs p WHERE p.id = ?`
+  ).bind(pairId).first<{status:string;telegram_chat_id:string|null;consent_count:number}>();
+  return pair?.status === "active" && Boolean(pair.telegram_chat_id) && Number(pair.consent_count) === 2;
+}
+
 async function replyInTelegramGroup(env: Env, chatId: string, text: string): Promise<void> {
   try {
     await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -467,6 +477,9 @@ export default {
       }
 
       if (url.pathname === "/api/pair/egg-selection" && request.method === "POST") {
+        if (!(await pairReadyForEggSelection(env, membership!.pair_id))) {
+          return json({ error: "pair_not_ready_for_egg_selection" }, 409);
+        }
         const body = await request.json().catch(() => null) as { egg_id?: string } | null;
         if (!body?.egg_id || typeof body.egg_id !== "string") return json({ error: "invalid_egg_id" }, 400);
         const pet = await env.DB.prepare("SELECT id FROM pets WHERE pair_id = ?").bind(membership!.pair_id).first();
@@ -483,6 +496,9 @@ export default {
       }
 
       if (url.pathname === "/api/pair/egg-selection/confirm" && request.method === "POST") {
+        if (!(await pairReadyForEggSelection(env, membership!.pair_id))) {
+          return json({ error: "pair_not_ready_for_egg_selection" }, 409);
+        }
         const body = await request.json().catch(() => null) as { selection_id?: string } | null;
         if (!body?.selection_id) return json({ error: "selection_id_required" }, 400);
         const selection = await env.DB.prepare(
