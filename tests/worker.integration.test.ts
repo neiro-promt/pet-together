@@ -115,9 +115,11 @@ describe("Pet Together Worker + local D1 integration", () => {
     const chatId = -100710000181;
     const pairId = await createLinkedPair(userA, userB, chatId);
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    let invoicePayload = "";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/createInvoiceLink")) {
+        invoicePayload = String((JSON.parse(String(init?.body || "{}")) as any).payload || "");
         return new Response(JSON.stringify({ ok: true, result: "https://t.me/$test_plus_invoice" }), {
           status: 200, headers: { "content-type": "application/json" }
         });
@@ -136,16 +138,12 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(invoice.data.amount_stars).toBe(200);
       expect(invoice.data.invoice_url).toBe("https://t.me/$test_plus_invoice");
 
+      expect(invoicePayload.length).toBeGreaterThan(10);
+      const payload = invoicePayload;
       const intent = await env.DB.prepare(
         "SELECT invoice_payload_hash FROM plus_invoice_intents WHERE pair_id = ? AND payer_telegram_user_id = ?"
       ).bind(pairId, String(userA)).first<{invoice_payload_hash:string}>();
-      expect(intent).not.toBeNull();
-
-      const payload = "payment-payload-is-tested-via-stored-hash";
-      const payloadHash = toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payload)));
-      await env.DB.prepare(
-        "UPDATE plus_invoice_intents SET invoice_payload_hash = ? WHERE pair_id = ?"
-      ).bind(payloadHash, pairId).run();
+      expect(intent?.invoice_payload_hash).toBe(toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payload))));
 
       const preCheckout = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
