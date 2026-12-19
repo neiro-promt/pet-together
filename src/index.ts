@@ -120,12 +120,15 @@ async function pairReadyForEggSelection(env: Env, pairId: string): Promise<boole
 
 async function replyInTelegramGroup(env: Env, chatId: string, text: string): Promise<void> {
   try {
-    await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true })
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(5000)
     });
-  } catch {
+    if (!response.ok) console.error("telegram_send_message_failed", response.status);
+  } catch (error) {
+    console.error("telegram_send_message_error", error instanceof Error ? error.name : "unknown");
     // A notification failure must not undo the database state transition.
   }
 }
@@ -243,6 +246,12 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       return json({ ok: true, link_status: "link_conflict" }, 409);
     }
     if (!linked.meta.changes) {
+      const currentPair = await env.DB.prepare(
+        "SELECT status, telegram_chat_id FROM pairs WHERE id = ?"
+      ).bind(formingPair.id).first<{status:string;telegram_chat_id:string|null}>();
+      if (currentPair?.status === "active" && currentPair.telegram_chat_id === chatId) {
+        return json({ ok: true, link_status: "linked", pair_id: formingPair.id });
+      }
       await replyInTelegramGroup(env, chatId, "Pet Together: не удалось привязать эту группу. Возможно, она уже связана с другой парой.");
       return json({ ok: true, link_status: "link_conflict" }, 409);
     }
