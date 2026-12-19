@@ -276,5 +276,16 @@ function showHatch(creature){
 }
 $("hatchClose").addEventListener("click",()=>$("hatchOverlay").classList.remove("show"));
 $("refreshPet").addEventListener("click",loadPetDashboard);
+let dashboardRefreshBusy=false;
+async function refreshSharedDashboard(){
+ if(dashboardRefreshBusy||document.visibilityState!=="visible"||!connected())return;
+ dashboardRefreshBusy=true;
+ try{await loadPetDashboard();}finally{dashboardRefreshBusy=false;}
+}
+setInterval(refreshSharedDashboard,30000);
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="visible")refreshSharedDashboard();
+});
+
 </script>
 </body></html>
