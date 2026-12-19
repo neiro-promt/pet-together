@@ -94,6 +94,34 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const senderId = String(message.from.id);
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
+
+  if (typeof message.text === "string" && /^\\/link(?:@\\w+)?(?:\\s|$)/i.test(message.text)) {
+    const formingPair = await env.DB.prepare(
+      `SELECT p.id FROM pairs p
+       JOIN pair_members pm ON pm.pair_id = p.id
+       WHERE pm.telegram_user_id = ? AND p.status = 'forming'
+         AND (SELECT COUNT(*) FROM pair_members m WHERE m.pair_id = p.id) = 2
+         AND (SELECT COUNT(*) FROM member_privacy_consents c
+              WHERE c.pair_id = p.id AND c.revoked_at IS NULL AND c.consent_version = 'activity-v1') = 2
+       LIMIT 1`
+    ).bind(senderId).first<{ id: string }>();
+    if (!formingPair) return json({ ok: true, link_status: "not_ready" });
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO pair_group_link_confirmations (pair_id, telegram_chat_id, telegram_user_id, confirmed_at) VALUES (?, ?, ?, ?)"
+    ).bind(formingPair.id, chatId, senderId, now).run();
+    const confirmations = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM pair_group_link_confirmations WHERE pair_id = ? AND telegram_chat_id = ?"
+    ).bind(formingPair.id, chatId).first<{ count: number }>();
+    if (Number(confirmations?.count || 0) < 2) {
+      return json({ ok: true, link_status: "waiting_for_partner_confirmation" });
+    }
+    const linked = await env.DB.prepare(
+      "UPDATE pairs SET telegram_chat_id = ?, status = 'active', updated_at = ? WHERE id = ? AND status = 'forming' AND (telegram_chat_id IS NULL OR telegram_chat_id = ?)"
+    ).bind(chatId, now, formingPair.id, chatId).run();
+    if (!linked.meta.changes) return json({ ok: true, link_status: "link_conflict" }, 409);
+    return json({ ok: true, link_status: "linked", pair_id: formingPair.id });
+  }
+
   const pair = await env.DB.prepare(
     `SELECT p.id FROM pairs p
      JOIN pair_members pm ON pm.pair_id = p.id
