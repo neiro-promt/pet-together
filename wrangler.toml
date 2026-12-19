@@ -10,4 +10,4 @@ migrations_dir = "migrations"
 
 [vars]
 APP_ENV = "production"
-PLUS_MONTHLY_STARS = "150"
+PLUS_MONTHLY_STARS = "200"
