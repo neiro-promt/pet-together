@@ -9,7 +9,7 @@ interface Env {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" }
   });
 
 function hex(buffer: ArrayBuffer): string {
@@ -226,7 +226,7 @@ export default {
       return new Response(null, {
         status: 204,
         headers: {
-          "access-control-allow-origin": "https://web.telegram.org",
+          "access-control-allow-origin": "*",
           "access-control-allow-methods": "GET, POST, OPTIONS",
           "access-control-allow-headers": "content-type, x-telegram-init-data",
           "vary": "Origin"
