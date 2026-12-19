@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 13:
-            raise AssertionError(f"Expected 13 ordered migrations, found {len(files)}")
+        if len(files) != 14:
+            raise AssertionError(f"Expected 14 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -38,6 +38,12 @@ class MigrationChainTests(unittest.TestCase):
             "pair_group_link_confirmations",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
+
+    def test_message_quest_is_a_cumulative_pair_goal(self):
+        quest = self.db.execute(
+            "SELECT title, description, reward_points FROM quests WHERE quest_id = 'daily_hello'"
+        ).fetchone()
+        self.assertEqual(quest, ("Сто сообщений вместе", "Наберите 100 засчитанных сообщений вместе.", 10))
 
     def test_seeded_catalog_has_ten_secret_mappings(self):
         public_count = self.db.execute(
