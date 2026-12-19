@@ -290,6 +290,35 @@ export default {
         return json({ items: result.results });
       }
 
+      if (url.pathname === "/api/pair/me" && request.method === "GET") {
+        const membership = await env.DB.prepare(
+          "SELECT pair_id, role, joined_at FROM pair_members WHERE telegram_user_id = ? LIMIT 1"
+        ).bind(user.id).first<{ pair_id: string; role: string; joined_at: number }>();
+        if (!membership) return json({ has_pair: false });
+        const pair = await env.DB.prepare(
+          "SELECT id, status, telegram_chat_id, created_at FROM pairs WHERE id = ?"
+        ).bind(membership.pair_id).first<{ id: string; status: string; telegram_chat_id: string | null; created_at: number }>();
+        const members = await env.DB.prepare(
+          "SELECT telegram_user_id, role, joined_at FROM pair_members WHERE pair_id = ? ORDER BY joined_at"
+        ).bind(membership.pair_id).all<{ telegram_user_id: string; role: string; joined_at: number }>();
+        const consents = await env.DB.prepare(
+          "SELECT telegram_user_id, consented_at FROM member_privacy_consents WHERE pair_id = ? AND consent_version = 'activity-v1' AND revoked_at IS NULL"
+        ).bind(membership.pair_id).all<{ telegram_user_id: string; consented_at: number }>();
+        const pendingInvite = await env.DB.prepare(
+          "SELECT expires_at FROM pair_invites WHERE pair_id = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+        ).bind(membership.pair_id, Date.now()).first<{ expires_at: number }>();
+        return json({
+          has_pair: true,
+          pair: { id: pair?.id, status: pair?.status, group_linked: Boolean(pair?.telegram_chat_id), created_at: pair?.created_at },
+          members: members.results.map(m => ({ role: m.role, is_me: m.telegram_user_id === user.id, joined_at: m.joined_at })),
+          member_count: members.results.length,
+          consented_members: consents.results.length,
+          my_consent: consents.results.some(x => x.telegram_user_id === user.id),
+          invite_pending: Boolean(pendingInvite),
+          invite_expires_at: pendingInvite?.expires_at || null
+        });
+      }
+
       const membership = await env.DB.prepare(
         "SELECT pair_id FROM pair_members WHERE telegram_user_id = ? ORDER BY joined_at DESC LIMIT 1"
       ).bind(user.id).first<{ pair_id: string }>();
