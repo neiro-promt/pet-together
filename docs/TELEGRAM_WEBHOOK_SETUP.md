@@ -13,7 +13,7 @@ It validates the `X-Telegram-Bot-Api-Secret-Token` header against the Worker sec
 - Only regular messages in a linked, active pair group.
 - The sender must already be a member of that pair.
 - Bot messages and unlinked messages are ignored.
-- Message bodies are never read or stored.
+- Ordinary message text and media content are not persisted. The handler inspects text only to recognize the `/link` command.
 - Only IDs, sender/chat identifiers, UTC day and timestamps are persisted.
 - The first 1,000 valid messages/day count for Free; 1,500 for an active Plus pair.
 - Every 10 counted messages award one point.
@@ -23,9 +23,9 @@ It validates the `X-Telegram-Bot-Api-Secret-Token` header against the Worker sec
 
 ## Required database setup
 
-Apply migrations in order, including 0001 through 0005. Seed the egg/catalog migration as part of the same sequence.
+Apply migrations 0001 through 0008 in order.
 
-A pair must exist in `pairs` with `status = 'active'` and its actual Telegram group ID in `telegram_chat_id`. Both Telegram user IDs must be present in `pair_members`. The current project does not yet include the onboarding flow that creates and links these records; do not manually expose a public endpoint to set them.
+The Worker now includes pair creation, one-time invite acceptance, versioned consent, and a two-person group-link handshake. After both members join and each has accepted `activity-v1` consent, both must send `/link` in the same group. The Worker then links the group and marks the pair active. Do not manually expose a public endpoint to set `telegram_chat_id`.
 
 ## Telegram bot configuration
 
@@ -42,7 +42,7 @@ A pair must exist in `pairs` with `status = 'active'` and its actual Telegram gr
 - This code is committed but not deployed.
 - No live bot webhook has been registered.
 - No user messages are being collected by this repository yet.
-- Do not use a production group until the privacy notice and consent/onboarding screen exist.
-- The webhook currently awards progress to an already-created pet. Pair creation, invitation/acceptance, and the complete onboarding flow remain to be implemented.
+- Do not use a production group until the privacy notice and consent/onboarding screen exist. The consent API is not a substitute for a clear user-facing explanation.
+- Pair creation, invite acceptance, consent recording, and group-link confirmation routes are committed, but there is no onboarding UI yet. The code is not deployed and migrations are not applied.
 - The current schema supports one active pet per pair. The second-pet unlock and its x2 progression need a dedicated migration and product decision before implementation.
 - Plus is read from the server-side subscription record. Real Telegram Stars invoices and payment callbacks are not enabled.
