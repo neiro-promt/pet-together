@@ -95,7 +95,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
 
-  if (typeof message.text === "string" && /^\\/link(?:@\\w+)?(?:\\s|$)/i.test(message.text)) {
+  if (typeof message.text === "string" && /^\/link(?:@\w+)?(?:\s|$)/i.test(message.text)) {
     const formingPair = await env.DB.prepare(
       `SELECT p.id FROM pairs p
        JOIN pair_members pm ON pm.pair_id = p.id
