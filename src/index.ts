@@ -65,9 +65,96 @@ async function authenticate(request: Request, env: Env) {
   return verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN);
 }
 
+async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
+  const configuredSecret = (env as Env & { TELEGRAM_WEBHOOK_SECRET?: string }).TELEGRAM_WEBHOOK_SECRET;
+  const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+  if (!configuredSecret || suppliedSecret !== configuredSecret) {
+    return json({ error: "invalid_webhook_secret" }, 403);
+  }
+
+  const update = await request.json().catch(() => null) as any;
+  if (!update || !Number.isInteger(update.update_id)) return json({ error: "invalid_update" }, 400);
+  const message = update.message;
+  if (!message || message.from?.is_bot || !message.chat?.id || !message.message_id || !message.from?.id) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, ?, ?, ?, 'ignored')"
+    ).bind(update.update_id, Object.keys(update).find(k => k !== "update_id") || "unknown", Date.now(), Date.now()).run();
+    return json({ ok: true, ignored: true });
+  }
+
+  const chatId = String(message.chat.id);
+  const senderId = String(message.from.id);
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const pair = await env.DB.prepare(
+    "SELECT p.id FROM pairs p JOIN pair_members pm ON pm.pair_id = p.id WHERE p.telegram_chat_id = ? AND pm.telegram_user_id = ? AND p.status = 'active' LIMIT 1"
+  ).bind(chatId, senderId).first<{ id: string }>();
+
+  if (!pair) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'message_unlinked', ?, ?, 'ignored')"
+    ).bind(update.update_id, now, now).run();
+    return json({ ok: true, ignored: true });
+  }
+
+  const batch = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, status) VALUES (?, 'message', ?, 'received')"
+    ).bind(update.update_id, now),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO activity_events
+       (id, pair_id, telegram_chat_id, telegram_message_id, telegram_user_id, event_day, occurred_at, counted, source_update_id, points_delta)
+       SELECT ?, ?, ?, ?, ?, ?, ?, 1, ?, CASE WHEN COALESCE(dp.counted_messages, 0) % 10 = 9 THEN 1 ELSE 0 END
+       FROM telegram_update_receipts r
+       LEFT JOIN daily_progress dp ON dp.pair_id = ? AND dp.event_day = ?
+       JOIN pairs p ON p.id = ?
+       WHERE r.update_id = ? AND r.status = 'received'
+         AND COALESCE(dp.counted_messages, 0) < CASE
+           WHEN EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?) THEN 1500
+           ELSE 1000 END
+      `
+    ).bind(crypto.randomUUID(), pair.id, chatId, String(message.message_id), senderId, day, now, update.update_id, pair.id, day, pair.id, update.update_id, pair.id, now),
+    env.DB.prepare(
+      `INSERT INTO daily_progress (pair_id, event_day, counted_messages, points_awarded, tier_key, multiplier, updated_at)
+       SELECT pair_id, event_day, 1, points_delta,
+         CASE WHEN EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?) THEN 'plus' ELSE 'free' END,
+         1, ?
+       FROM activity_events WHERE source_update_id = ? AND counted = 1
+       ON CONFLICT(pair_id, event_day) DO UPDATE SET
+         counted_messages = daily_progress.counted_messages + 1,
+         points_awarded = daily_progress.points_awarded + excluded.points_awarded,
+         tier_key = excluded.tier_key,
+         updated_at = excluded.updated_at
+      `
+    ).bind(pair.id, now, now, update.update_id),
+    env.DB.prepare(
+      `UPDATE pets SET
+         total_points = MIN(54000, total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?)),
+         stage_key = CASE
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 54000 THEN 'ancient'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 43800 THEN 'ancient'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 33600 THEN 'adult'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 23400 THEN 'teen'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 13200 THEN 'young'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 3000 THEN 'baby'
+           ELSE 'egg' END,
+         hatched_at = CASE WHEN hatched_at IS NULL AND total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 3000 THEN ? ELSE hatched_at END,
+         updated_at = ?
+       WHERE pair_id = ? AND EXISTS (SELECT 1 FROM activity_events WHERE source_update_id = ? AND counted = 1)`
+    ).bind(update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, now, now, pair.id, update.update_id),
+    env.DB.prepare(
+      "UPDATE telegram_update_receipts SET status = 'processed', processed_at = ? WHERE update_id = ? AND status = 'received'"
+    ).bind(now, update.update_id)
+  ]);
+
+  const eventInserted = batch[1]?.meta?.changes || 0;
+  return json({ ok: true, counted: eventInserted > 0, pair_id: pair.id });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/telegram/webhook" && request.method === "POST") return handleTelegramWebhook(request, env);
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
