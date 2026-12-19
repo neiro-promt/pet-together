@@ -36,3 +36,7 @@ This is an initial 32×32-style pixel-block concept sheet, not final production 
 Added `assets/creatures/evolution-sprites.svg`: a 10-column by 5-row sheet containing 50 distinct pixel-art-style creature sprites. Each species occupies one column; rows map to baby, young, teen, adult, and ancient. The Mini App selects the row using the server-returned `stage_key` and the column using the species mapping, which is only requested after the 3,000-point hatch threshold. Before hatching, the client continues to render a neutral egg and does not request or expose the species key.
 
 The sheet is a first-pass compact pixel-art set built from SVG shapes. It is not yet a polished animation set: individual animation frames, movement states, transparent export variants, and detailed production sprite art remain future art tasks.
+
+## Creature idle and reaction animations
+
+The Mini App now animates the revealed creature in the shared room: a subtle idle breathing loop, occasional eye blink, a short happy hop with sparkle when a new counted group message is detected, and a sleepy idle look after three minutes without a newly counted group message while the dashboard is open. Tapping the creature also triggers the happy reaction. These are client-side visual effects only; they do not award points or change game state. Animations respect the operating system's reduced-motion preference.
