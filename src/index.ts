@@ -664,7 +664,7 @@ export default {
             hatchAt: 3000
           },
           plus: {
-            monthlyStars: Number(env.PLUS_MONTHLY_STARS || "150"),
+            monthlyStars: Number(env.PLUS_MONTHLY_STARS || "200"),
             scope: "pair",
             benefits: [
               "up to 150 progress points per active day",
