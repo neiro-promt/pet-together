@@ -325,7 +325,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
          JOIN telegram_update_receipts r ON r.update_id = e.source_update_id AND r.status = 'received'
          WHERE e.source_update_id = ? AND e.counted = 1
        )`
-    ).bind(update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, now, now, pair.id, update.update_id),
+    ).bind(update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, now, now, pair.id, update.update_id),
     env.DB.prepare(
       "UPDATE telegram_update_receipts SET status = 'processed', processed_at = ? WHERE update_id = ? AND status = 'received'"
     ).bind(now, update.update_id)
