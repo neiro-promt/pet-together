@@ -111,6 +111,34 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(rejectedWebhook.status).toBe(403);
   });
 
+  it("rejects oversized webhook payloads before JSON parsing", async () => {
+    const response = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+      },
+      body: JSON.stringify({ update_id: 1, message: { text: "x".repeat(70 * 1024) } })
+    }));
+    expect(response.status).toBe(413);
+    expect((await response.json() as any).error).toBe("webhook_body_too_large");
+  });
+
+  it("stops counting immediately when one member revokes consent", async () => {
+    const userA = 710000201;
+    const userB = 710000202;
+    const chatId = -100710000201;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    expect((await webhook(710002001, 1, userA, chatId, "before revocation")).data.counted).toBe(true);
+    expect((await api(userB, "/api/pair/consent", "POST", { consent: false })).data.activity_enabled).toBe(false);
+    const after = await webhook(710002002, 2, userA, chatId, "after revocation");
+    expect(after.data.ignored).toBe(true);
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM activity_events WHERE pair_id = ?"
+    ).bind(pairId).first<{count:number}>();
+    expect(count?.count).toBe(1);
+  });
+
   it("runs invite, consent, group linking, egg confirmation, activity and hatch reveal", async () => {
     const userA = 710000101;
     const userB = 710000102;
@@ -145,11 +173,26 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(replay.response.status).toBe(200);
     expect(replay.data.counted).toBe(false);
 
+    // A different update_id must not make the same Telegram message count twice.
+    const duplicateMessage = await webhook(710001010, 710001009, userA, chatId, "same message, new update");
+    expect(duplicateMessage.response.status).toBe(200);
+    expect(duplicateMessage.data.counted).toBe(false);
+
     const daily = await env.DB.prepare(
       "SELECT counted_messages, points_awarded FROM daily_progress WHERE pair_id = ?"
     ).bind(pairId).first<{ counted_messages: number; points_awarded: number }>();
     expect(daily?.counted_messages).toBe(10);
     expect(daily?.points_awarded).toBe(1);
+
+    // Revoking either member's consent immediately stops future activity counting.
+    expect((await api(userB, "/api/pair/consent", "POST", { consent: false })).response.status).toBe(200);
+    const afterRevocation = await webhook(710001011, 710001011, userA, chatId, "must not count");
+    expect(afterRevocation.response.status).toBe(200);
+    expect(afterRevocation.data.ignored).toBe(true);
+    const eventCount = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM activity_events WHERE pair_id = ?"
+    ).bind(pairId).first<{count:number}>();
+    expect(eventCount?.count).toBe(10);
 
     await env.DB.prepare(
       "UPDATE pets SET total_points = 3000, stage_key = 'baby', hatched_at = ? WHERE pair_id = ?"
