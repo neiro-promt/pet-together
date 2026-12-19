@@ -161,10 +161,10 @@ async function handlePreCheckout(query: any, env: Env): Promise<Response> {
     const payload = typeof query.invoice_payload === "string" ? query.invoice_payload : "";
     const payloadHash = await sha256Hex(payload);
     const intent = await env.DB.prepare(
-      `SELECT payer_telegram_user_id, amount_stars, currency, status
+      `SELECT payer_telegram_user_id, amount_stars, currency, status, expires_at
        FROM plus_invoice_intents WHERE invoice_payload_hash = ? LIMIT 1`
-    ).bind(payloadHash).first<{payer_telegram_user_id:string;amount_stars:number;currency:string;status:string}>();
-    valid = Boolean(intent && intent.status === "active" &&
+    ).bind(payloadHash).first<{payer_telegram_user_id:string;amount_stars:number;currency:string;status:string;expires_at:number|null}>();
+    valid = Boolean(intent && (intent.status === "active" || (intent.status === "pending" && Number(intent.expires_at || 0) > Date.now())) &&
       intent.payer_telegram_user_id === String(query.from?.id) &&
       intent.amount_stars === expectedPrice && query.total_amount === expectedPrice && query.currency === "XTR" &&
       intent.currency === "XTR");
@@ -211,9 +211,15 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        SELECT ?, i.pair_id, 'telegram_stars', ?, ?, ?, ?, 'XTR', 'paid', ?, ?, ?, ?
        FROM plus_invoice_intents i
        WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
-         AND i.amount_stars = ? AND i.currency = 'XTR' AND i.status = 'active'`
+         AND i.amount_stars = ? AND i.currency = 'XTR'
+         AND (i.status = 'active' OR (i.status = 'pending' AND i.expires_at > ?))`
     ).bind(txId, chargeId, payloadHash, payerId, amount, payment.is_recurring ? 1 : 0,
-      expiresAt, now, now, payloadHash, payerId, expectedPrice),
+      expiresAt, now, now, payloadHash, payerId, expectedPrice, now),
+    env.DB.prepare(
+      `UPDATE plus_invoice_intents SET status = 'active', expires_at = NULL, revoked_at = NULL
+       WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?
+         AND EXISTS (SELECT 1 FROM payment_transactions WHERE telegram_payment_charge_id = ?)`
+    ).bind(payloadHash, payerId, chargeId),
     env.DB.prepare(
       `INSERT INTO pair_subscriptions
        (pair_id, tier_key, status, provider_charge_id, payer_telegram_user_id,
@@ -268,10 +274,14 @@ async function handleSubscriptionStateUpdate(subscription: any, updateId: number
   ).bind(payloadHash, payerId).first<{pair_id:string}>();
   if (!intent) return json({ ok: true, ignored: true, reason: "subscription_intent_not_found" });
   const autoRenew = state === "active" ? 1 : 0;
+  const now = Date.now();
   await env.DB.batch([
     env.DB.prepare(
+      "UPDATE plus_invoice_intents SET status = ?, expires_at = NULL, revoked_at = ? WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?"
+    ).bind(state === "active" ? "active" : "revoked", state === "active" ? null : now, payloadHash, payerId),
+    env.DB.prepare(
       "UPDATE pair_subscriptions SET auto_renew_enabled = ?, updated_at = ? WHERE pair_id = ? AND payer_telegram_user_id = ? AND tier_key = 'plus'"
-    ).bind(autoRenew, Date.now(), intent.pair_id, payerId),
+    ).bind(autoRenew, now, intent.pair_id, payerId),
     env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'subscription_state', ?, ?, 'processed')"
     ).bind(updateId, Date.now(), Date.now())
@@ -630,20 +640,27 @@ export default {
           return json({ error: "pair_not_ready_for_plus" }, 409);
         }
         const now = Date.now();
+        await env.DB.prepare(
+          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE pair_id = ? AND status = 'pending' AND expires_at <= ?"
+        ).bind(now, membership.pair_id, now).run();
         const active = await env.DB.prepare(
           "SELECT expires_at FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
         ).bind(membership.pair_id).first<{expires_at:number}>();
         if (Number(active?.expires_at || 0) > now) {
           return json({ error: "plus_already_active", expires_at: active!.expires_at }, 409);
         }
+        const openIntent = await env.DB.prepare(
+          "SELECT id, status FROM plus_invoice_intents WHERE pair_id = ? AND status IN ('pending','active') LIMIT 1"
+        ).bind(membership.pair_id).first<{id:string;status:string}>();
+        if (openIntent) return json({ error: "plus_invoice_already_exists", status: openIntent.status }, 409);
         const configuredPrice = Number(env.PLUS_MONTHLY_STARS || "200");
         const price = Number.isSafeInteger(configuredPrice) && configuredPrice > 0 && configuredPrice <= 10000 ? configuredPrice : 200;
         const payload = `ptplus_${crypto.randomUUID()}`;
         const payloadHash = await sha256Hex(payload);
         const intentId = crypto.randomUUID();
         await env.DB.prepare(
-          "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at) VALUES (?, ?, ?, ?, ?, 'XTR', 'active', ?)"
-        ).bind(intentId, membership.pair_id, user.id, payloadHash, price, now).run();
+          "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'XTR', 'pending', ?, ?)"
+        ).bind(intentId, membership.pair_id, user.id, payloadHash, price, now, now + 900000).run();
         try {
           const invoiceUrl = await callTelegramApi(env, "createInvoiceLink", {
             title: "Pet Together Plus",
