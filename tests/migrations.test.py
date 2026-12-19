@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 8:
-            raise AssertionError(f"Expected 8 ordered migrations, found {len(files)}")
+        if len(files) != 9:
+            raise AssertionError(f"Expected 9 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -80,6 +80,16 @@ class MigrationChainTests(unittest.TestCase):
                 if cols == ["telegram_user_id"]:
                     unique_user_index = True
         self.assertTrue(unique_user_index)
+
+    def test_pair_has_at_most_one_pending_egg_selection(self):
+        indexes = self.db.execute("PRAGMA index_list(pair_egg_selections)").fetchall()
+        pending_index = next(
+            (index for index in indexes if index[1] == "idx_pair_egg_one_pending"),
+            None,
+        )
+        self.assertIsNotNone(pending_index)
+        self.assertEqual(pending_index[2], 1)
+        self.assertEqual(pending_index[4], 1)
 
     def test_pair_has_at_most_one_pet(self):
         indexes = self.db.execute("PRAGMA index_list(pets)").fetchall()
