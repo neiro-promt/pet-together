@@ -155,6 +155,8 @@ async function sha256Hex(value: string): Promise<string> {
 
 async function handlePreCheckout(query: any, env: Env): Promise<Response> {
   let valid = false;
+  const configuredPrice = Number(env.PLUS_MONTHLY_STARS || "200");
+  const expectedPrice = Number.isSafeInteger(configuredPrice) && configuredPrice > 0 && configuredPrice <= 10000 ? configuredPrice : 200;
   try {
     const payload = typeof query.invoice_payload === "string" ? query.invoice_payload : "";
     const payloadHash = await sha256Hex(payload);
@@ -164,7 +166,7 @@ async function handlePreCheckout(query: any, env: Env): Promise<Response> {
     ).bind(payloadHash).first<{payer_telegram_user_id:string;amount_stars:number;currency:string;status:string}>();
     valid = Boolean(intent && intent.status === "active" &&
       intent.payer_telegram_user_id === String(query.from?.id) &&
-      intent.amount_stars === 200 && query.total_amount === 200 && query.currency === "XTR" &&
+      intent.amount_stars === expectedPrice && query.total_amount === expectedPrice && query.currency === "XTR" &&
       intent.currency === "XTR");
   } catch (error) {
     console.error("pre_checkout_validation_failed", error instanceof Error ? error.name : "unknown");
@@ -182,13 +184,15 @@ async function handlePreCheckout(query: any, env: Env): Promise<Response> {
 }
 
 async function handleSuccessfulPlusPayment(message: any, updateId: number, env: Env): Promise<Response> {
+  const configuredPrice = Number(env.PLUS_MONTHLY_STARS || "200");
+  const expectedPrice = Number.isSafeInteger(configuredPrice) && configuredPrice > 0 && configuredPrice <= 10000 ? configuredPrice : 200;
   const payment = message.successful_payment;
   const payerId = String(message.from?.id || "");
   const payload = typeof payment?.invoice_payload === "string" ? payment.invoice_payload : "";
   const chargeId = typeof payment?.telegram_payment_charge_id === "string" ? payment.telegram_payment_charge_id : "";
   const amount = Number(payment?.total_amount);
   const expirySeconds = Number(payment?.subscription_expiration_date);
-  if (!payerId || !payload || !chargeId || payment?.currency !== "XTR" || amount !== 200 ||
+  if (!payerId || !payload || !chargeId || payment?.currency !== "XTR" || amount !== expectedPrice ||
       !Number.isSafeInteger(expirySeconds) || expirySeconds <= Math.floor(Date.now() / 1000)) {
     console.error("plus_payment_rejected_invalid_fields", updateId);
     return json({ error: "invalid_successful_payment" }, 400);
@@ -209,7 +213,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
          AND i.amount_stars = ? AND i.currency = 'XTR' AND i.status = 'active'`
     ).bind(txId, chargeId, payloadHash, payerId, amount, payment.is_recurring ? 1 : 0,
-      expiresAt, now, now, payloadHash, payerId, amount),
+      expiresAt, now, now, payloadHash, payerId, expectedPrice),
     env.DB.prepare(
       `INSERT INTO pair_subscriptions
        (pair_id, tier_key, status, provider_charge_id, payer_telegram_user_id,
@@ -234,7 +238,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
   const tx = await env.DB.prepare(
     "SELECT pair_id, payer_telegram_user_id, amount_stars FROM payment_transactions WHERE telegram_payment_charge_id = ?"
   ).bind(chargeId).first<{pair_id:string;payer_telegram_user_id:string;amount_stars:number}>();
-  if (!tx || tx.payer_telegram_user_id !== payerId || tx.amount_stars !== 200) {
+  if (!tx || tx.payer_telegram_user_id !== payerId || tx.amount_stars !== expectedPrice) {
     console.error("plus_payment_intent_not_found", updateId);
     return json({ error: "payment_intent_not_found" }, 400);
   }
@@ -243,7 +247,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
       "SELECT pair_id, payer_telegram_user_id, amount_stars, subscription_expires_at FROM payment_transactions WHERE telegram_payment_charge_id = ?"
     ).bind(chargeId).first<any>();
     if (!existing || existing.pair_id !== tx.pair_id || existing.payer_telegram_user_id !== payerId ||
-        Number(existing.amount_stars) !== 200 || Number(existing.subscription_expires_at) !== expiresAt) {
+        Number(existing.amount_stars) !== expectedPrice || Number(existing.subscription_expires_at) !== expiresAt) {
       return json({ error: "payment_charge_conflict" }, 409);
     }
   }
@@ -586,12 +590,14 @@ export default {
         if (Number(active?.expires_at || 0) > now) {
           return json({ error: "plus_already_active", expires_at: active!.expires_at }, 409);
         }
+        const configuredPrice = Number(env.PLUS_MONTHLY_STARS || "200");
+        const price = Number.isSafeInteger(configuredPrice) && configuredPrice > 0 && configuredPrice <= 10000 ? configuredPrice : 200;
         const payload = `ptplus_${crypto.randomUUID()}`;
         const payloadHash = await sha256Hex(payload);
         const intentId = crypto.randomUUID();
         await env.DB.prepare(
-          "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at) VALUES (?, ?, ?, ?, 200, 'XTR', 'active', ?)"
-        ).bind(intentId, membership.pair_id, user.id, payloadHash, now).run();
+          "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at) VALUES (?, ?, ?, ?, ?, 'XTR', 'active', ?)"
+        ).bind(intentId, membership.pair_id, user.id, payloadHash, price, now).run();
         try {
           const invoiceUrl = await callTelegramApi(env, "createInvoiceLink", {
             title: "Pet Together Plus",
@@ -599,10 +605,10 @@ export default {
             payload,
             provider_token: "",
             currency: "XTR",
-            prices: [{ label: "Pet Together Plus — 30 дней", amount: 200 }],
+            prices: [{ label: "Pet Together Plus — 30 дней", amount: price }],
             subscription_period: 2592000
           });
-          return json({ ok: true, invoice_url: invoiceUrl, amount_stars: 200, period_days: 30 });
+          return json({ ok: true, invoice_url: invoiceUrl, amount_stars: price, period_days: 30 });
         } catch {
           await env.DB.prepare("UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE id = ?")
             .bind(Date.now(), intentId).run();
