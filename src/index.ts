@@ -3,6 +3,7 @@ interface Env {
   TELEGRAM_BOT_TOKEN: string;
   APP_ENV?: string;
   PLUS_MONTHLY_STARS?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -66,7 +67,7 @@ async function authenticate(request: Request, env: Env) {
 }
 
 async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
-  const configuredSecret = (env as Env & { TELEGRAM_WEBHOOK_SECRET?: string }).TELEGRAM_WEBHOOK_SECRET;
+  const configuredSecret = env.TELEGRAM_WEBHOOK_SECRET;
   const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
   if (!configuredSecret || suppliedSecret !== configuredSecret) {
     return json({ error: "invalid_webhook_secret" }, 403);
@@ -82,12 +83,24 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     return json({ ok: true, ignored: true });
   }
 
+  if (message.chat.type !== "group" && message.chat.type !== "supergroup") {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'non_group_message', ?, ?, 'ignored')"
+    ).bind(update.update_id, Date.now(), Date.now()).run();
+    return json({ ok: true, ignored: true });
+  }
+
   const chatId = String(message.chat.id);
   const senderId = String(message.from.id);
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
   const pair = await env.DB.prepare(
-    "SELECT p.id FROM pairs p JOIN pair_members pm ON pm.pair_id = p.id WHERE p.telegram_chat_id = ? AND pm.telegram_user_id = ? AND p.status = 'active' LIMIT 1"
+    `SELECT p.id FROM pairs p
+     JOIN pair_members pm ON pm.pair_id = p.id
+     WHERE p.telegram_chat_id = ? AND pm.telegram_user_id = ? AND p.status = 'active'
+       AND (SELECT COUNT(*) FROM member_privacy_consents c
+            WHERE c.pair_id = p.id AND c.revoked_at IS NULL AND c.consent_version = 'activity-v1') = 2
+     LIMIT 1`
   ).bind(chatId, senderId).first<{ id: string }>();
 
   if (!pair) {
@@ -181,6 +194,40 @@ export default {
       const user = await authenticate(request, env);
       if (!user) return json({ error: "unauthorized", message: "Telegram session is missing, invalid, or expired." }, 401);
 
+      if (url.pathname === "/api/pair/create" && request.method === "POST") {
+        const existing = await env.DB.prepare("SELECT pair_id FROM pair_members WHERE telegram_user_id = ? LIMIT 1").bind(user.id).first();
+        if (existing) return json({ error: "already_in_pair" }, 409);
+        const now = Date.now();
+        const pairId = crypto.randomUUID();
+        const created = await env.DB.batch([
+          env.DB.prepare("INSERT INTO pairs (id, status, created_at, updated_at) VALUES (?, 'forming', ?, ?)").bind(pairId, now, now),
+          env.DB.prepare("INSERT INTO pair_members (pair_id, telegram_user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").bind(pairId, user.id, now)
+        ]);
+        if (!created[0].meta.changes || !created[1].meta.changes) return json({ error: "pair_creation_failed" }, 409);
+        return json({ ok: true, pair_id: pairId, status: "forming" }, 201);
+      }
+
+      if (url.pathname === "/api/pair/join" && request.method === "POST") {
+        const body = await request.json().catch(() => null) as { token?: string } | null;
+        if (!body?.token || typeof body.token !== "string" || body.token.length < 32 || body.token.length > 200) return json({ error: "invalid_invite_token" }, 400);
+        const existing = await env.DB.prepare("SELECT pair_id FROM pair_members WHERE telegram_user_id = ? LIMIT 1").bind(user.id).first();
+        if (existing) return json({ error: "already_in_pair" }, 409);
+        const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.token)));
+        const now = Date.now();
+        const invite = await env.DB.prepare("SELECT id, pair_id, created_by_user_id FROM pair_invites WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+          .bind(tokenHash, now).first<{ id: string; pair_id: string; created_by_user_id: string }>();
+        if (!invite) return json({ error: "invite_invalid_or_expired" }, 404);
+        if (invite.created_by_user_id === user.id) return json({ error: "cannot_join_own_invite" }, 403);
+        const joined = await env.DB.batch([
+          env.DB.prepare("INSERT OR IGNORE INTO pair_members (pair_id, telegram_user_id, role, joined_at) SELECT pair_id, ?, 'member', ? FROM pair_invites WHERE id = ? AND status = 'pending' AND expires_at > ? AND created_by_user_id <> ? AND (SELECT COUNT(*) FROM pair_members WHERE pair_id = ?) < 2")
+            .bind(user.id, now, invite.id, now, user.id, invite.pair_id),
+          env.DB.prepare("UPDATE pair_invites SET status = 'accepted', accepted_by_user_id = ?, accepted_at = ? WHERE id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM pair_members WHERE pair_id = ? AND telegram_user_id = ?)")
+            .bind(user.id, now, invite.id, invite.pair_id, user.id)
+        ]);
+        if (!joined[0].meta.changes || !joined[1].meta.changes) return json({ error: "invite_acceptance_conflict" }, 409);
+        return json({ ok: true, pair_id: invite.pair_id, status: "forming" }, 200);
+      }
+
       if (url.pathname === "/api/eggs" && request.method === "GET") {
         const result = await env.DB.prepare(
           "SELECT egg_id, display_name, description, visual_asset_key, sort_order FROM egg_catalog_public WHERE is_available = 1 ORDER BY sort_order"
@@ -198,6 +245,41 @@ export default {
       const membership = await env.DB.prepare(
         "SELECT pair_id FROM pair_members WHERE telegram_user_id = ? ORDER BY joined_at DESC LIMIT 1"
       ).bind(user.id).first<{ pair_id: string }>();
+
+      if (membership && url.pathname === "/api/pair/invite" && request.method === "POST") {
+        const pair = await env.DB.prepare("SELECT status FROM pairs WHERE id = ?").bind(membership.pair_id).first<{ status: string }>();
+        if (!pair || pair.status === "closed") return json({ error: "pair_unavailable" }, 409);
+        const members = await env.DB.prepare("SELECT COUNT(*) AS count FROM pair_members WHERE pair_id = ?").bind(membership.pair_id).first<{ count: number }>();
+        if (Number(members?.count || 0) >= 2) return json({ error: "pair_full" }, 409);
+        const random = new Uint8Array(32);
+        crypto.getRandomValues(random);
+        const token = btoa(String.fromCharCode(...random)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+        const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+        const now = Date.now();
+        const inviteId = crypto.randomUUID();
+        await env.DB.batch([
+          env.DB.prepare("UPDATE pair_invites SET status = 'revoked' WHERE pair_id = ? AND status = 'pending'").bind(membership.pair_id),
+          env.DB.prepare("INSERT INTO pair_invites (id, pair_id, token_hash, created_by_user_id, created_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')")
+            .bind(inviteId, membership.pair_id, tokenHash, user.id, now, now + 86400000)
+        ]);
+        return json({ ok: true, invite_token: token, expires_at: now + 86400000 }, 201);
+      }
+
+      if (membership && url.pathname === "/api/pair/consent" && request.method === "POST") {
+        const body = await request.json().catch(() => null) as { consent?: boolean } | null;
+        if (typeof body?.consent !== "boolean") return json({ error: "consent_boolean_required" }, 400);
+        const now = Date.now();
+        if (body.consent) {
+          await env.DB.prepare("INSERT INTO member_privacy_consents (pair_id, telegram_user_id, consent_version, consented_at, revoked_at) VALUES (?, ?, 'activity-v1', ?, NULL) ON CONFLICT(pair_id, telegram_user_id, consent_version) DO UPDATE SET consented_at = excluded.consented_at, revoked_at = NULL")
+            .bind(membership.pair_id, user.id, now).run();
+        } else {
+          await env.DB.prepare("UPDATE member_privacy_consents SET revoked_at = ? WHERE pair_id = ? AND telegram_user_id = ? AND consent_version = 'activity-v1' AND revoked_at IS NULL")
+            .bind(now, membership.pair_id, user.id).run();
+        }
+        const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM member_privacy_consents WHERE pair_id = ? AND consent_version = 'activity-v1' AND revoked_at IS NULL")
+          .bind(membership.pair_id).first<{ count: number }>();
+        return json({ ok: true, consented_members: Number(count?.count || 0), required_members: 2, activity_enabled: Number(count?.count || 0) === 2 });
+      }
 
       if (url.pathname.startsWith("/api/pair/") && !membership) {
         return json({ error: "pair_not_found", message: "This Telegram account is not linked to a pair yet." }, 404);
