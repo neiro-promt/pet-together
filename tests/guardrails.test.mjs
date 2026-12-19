@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8");
+const membershipMigration = readFileSync(new URL("../migrations/0007_one_pair_per_user.sql", import.meta.url), "utf8");
+
+function section(start, end) {
+  const a = source.indexOf(start);
+  assert.notEqual(a, -1, `missing route marker: ${start}`);
+  const b = source.indexOf(end, a + start.length);
+  assert.notEqual(b, -1, `missing end marker: ${end}`);
+  return source.slice(a, b);
+}
+
+test("webhook rejects requests without Telegram's secret token before parsing JSON", () => {
+  const webhook = section("async function handleTelegramWebhook", "export default");
+  assert.ok(webhook.indexOf("if (!configuredSecret || suppliedSecret !== configuredSecret)") <
+    webhook.indexOf("await request.json()"));
+});
+
+test("only group and supergroup messages can reach activity processing", () => {
+  assert.match(source, /message\.chat\.type !== "group" && message\.chat\.type !== "supergroup"/);
+});
+
+test("daily pair caps remain 1000 Free and 1500 Plus messages", () => {
+  assert.match(source, /THEN 1500\s+ELSE 1000/);
+  assert.match(source, /counted_messages, 0\) < CASE/);
+});
+
+test("one point is awarded on every tenth counted message", () => {
+  assert.match(source, /counted_messages, 0\) % 10 = 9 THEN 1 ELSE 0/);
+});
+
+test("activity processing has update and message replay barriers", () => {
+  assert.match(schema, /UNIQUE \(telegram_chat_id, telegram_message_id\)/);
+  assert.match(source, /INSERT OR IGNORE INTO telegram_update_receipts/);
+  assert.match(source, /source_update_id/);
+});
+
+test("progress response does not disclose species before hatch", () => {
+  const progress = section('url.pathname === "/api/pair/progress"', 'url.pathname === "/api/pair/pet/reveal"');
+  assert.doesNotMatch(progress, /species_key/);
+  const reveal = section('url.pathname === "/api/pair/pet/reveal"', 'url.pathname === "/api/pair/egg-selection"');
+  assert.match(reveal, /pet\.total_points < 3000/);
+  assert.match(reveal, /species_key: pet\.species_key/);
+});
+
+test("egg confirmation requires the other member and creates only one pet", () => {
+  const confirm = section('url.pathname === "/api/pair/egg-selection/confirm"', 'url.pathname === "/api/pair/egg-selection/cancel"');
+  assert.match(confirm, /proposed_by_user_id === user\.id/);
+  assert.match(confirm, /proposed_by_user_id <> \?/);
+  assert.match(confirm, /NOT EXISTS \(SELECT 1 FROM pets WHERE pair_id = \?\)/);
+  assert.match(schema, /pair_id TEXT NOT NULL UNIQUE REFERENCES pairs/);
+});
+
+test("each Telegram account can belong to only one pair", () => {
+  assert.match(membershipMigration, /CREATE UNIQUE INDEX[\s\S]*ON pair_members\(telegram_user_id\)/);
+});
+
+test("message content is not persisted in the activity schema", () => {
+  const activityTable = section("CREATE TABLE IF NOT EXISTS activity_events", "CREATE INDEX IF NOT EXISTS idx_activity_pair_day");
+  assert.doesNotMatch(activityTable, /message_text|message_body|caption|content TEXT/i);
+});
