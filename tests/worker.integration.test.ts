@@ -624,6 +624,41 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(pet?.stage_key).toBe("ancient");
   });
 
+  it("tracks pair quests from counted messages and grants a reward exactly once", async () => {
+    const userA = 710008101;
+    const userB = 710008102;
+    const chatId = -100710008101;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    await confirmSharedEgg(userA, userB, "egg_03");
+
+    const first = await webhook(710008110, 710008110, userA, chatId, "first shared message");
+    expect(first.data.counted).toBe(true);
+    let quests = await api(userA, "/api/pair/quests");
+    const welcome = quests.data.quests.find((quest: any) => quest.quest_id === "welcome_together");
+    expect(welcome.progress).toBe(1);
+    expect(welcome.completed_at).not.toBeNull();
+
+    for (let index = 1; index < 100; index++) {
+      const result = await webhook(710008110 + index, 710008110 + index, userA, chatId, `shared message ${index}`);
+      expect(result.data.counted).toBe(true);
+    }
+    quests = await api(userB, "/api/pair/quests");
+    const century = quests.data.quests.find((quest: any) => quest.quest_id === "daily_hello");
+    expect(century.progress).toBe(100);
+    expect(century.completed_at).not.toBeNull();
+
+    const before = await env.DB.prepare("SELECT total_points FROM pets WHERE pair_id = ?")
+      .bind(pairId).first<{total_points:number}>();
+    const claim = await api(userA, "/api/pair/quests/claim", "POST", { quest_id: "daily_hello" });
+    expect(claim.response.status).toBe(200);
+    expect(claim.data.reward.reward_points).toBe(10);
+    const duplicate = await api(userB, "/api/pair/quests/claim", "POST", { quest_id: "daily_hello" });
+    expect(duplicate.response.status).toBe(409);
+    const after = await env.DB.prepare("SELECT total_points FROM pets WHERE pair_id = ?")
+      .bind(pairId).first<{total_points:number}>();
+    expect(after?.total_points).toBe(Number(before?.total_points || 0) + 10);
+  });
+
   it("runs invite, consent, group linking, egg confirmation, activity and hatch reveal", async () => {
     const userA = 710000101;
     const userB = 710000102;
