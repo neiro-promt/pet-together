@@ -401,6 +401,32 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(progress?.points_awarded).toBe(0);
   });
 
+  it("uses the adult stage at 43800 points and reserves ancient for 54000", async () => {
+    const userA = 710000181;
+    const userB = 710000182;
+    const chatId = -100710000181;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    await confirmSharedEgg(userA, userB, "egg_06");
+
+    await env.DB.prepare("UPDATE pets SET total_points = 43799, stage_key = 'teen' WHERE pair_id = ?").bind(pairId).run();
+    for (let index = 0; index < 10; index++) {
+      await webhook(710001810 + index, 710001810 + index, userA, chatId, `adult threshold ${index}`);
+    }
+    let pet = await env.DB.prepare("SELECT total_points, stage_key FROM pets WHERE pair_id = ?")
+      .bind(pairId).first<{total_points:number;stage_key:string}>();
+    expect(pet?.total_points).toBe(43800);
+    expect(pet?.stage_key).toBe("adult");
+
+    await env.DB.prepare("UPDATE pets SET total_points = 53999, stage_key = 'adult' WHERE pair_id = ?").bind(pairId).run();
+    for (let index = 0; index < 10; index++) {
+      await webhook(710001820 + index, 710001820 + index, userA, chatId, `ancient threshold ${index}`);
+    }
+    pet = await env.DB.prepare("SELECT total_points, stage_key FROM pets WHERE pair_id = ?")
+      .bind(pairId).first<{total_points:number;stage_key:string}>();
+    expect(pet?.total_points).toBe(54000);
+    expect(pet?.stage_key).toBe("ancient");
+  });
+
   it("runs invite, consent, group linking, egg confirmation, activity and hatch reveal", async () => {
     const userA = 710000101;
     const userB = 710000102;
