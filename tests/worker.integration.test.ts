@@ -1,5 +1,5 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const BOT_TOKEN = "synthetic-test-bot-token";
 const WEBHOOK_SECRET = "synthetic-test-webhook-secret";
@@ -108,6 +108,104 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 }
 
 describe("Pet Together Worker + local D1 integration", () => {
+
+  it("creates pair-wide Plus invoices and activates both members after verified Stars payment", async () => {
+    const userA = 710000181;
+    const userB = 710000182;
+    const chatId = -100710000181;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/createInvoiceLink")) {
+        return new Response(JSON.stringify({ ok: true, result: "https://t.me/$test_plus_invoice" }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      if (url.endsWith("/answerPreCheckoutQuery")) {
+        return new Response(JSON.stringify({ ok: true, result: true }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      throw new Error("Unexpected Telegram API request: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const invoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(invoice.response.status).toBe(200);
+      expect(invoice.data.amount_stars).toBe(200);
+      expect(invoice.data.invoice_url).toBe("https://t.me/$test_plus_invoice");
+
+      const intent = await env.DB.prepare(
+        "SELECT invoice_payload_hash FROM plus_invoice_intents WHERE pair_id = ? AND payer_telegram_user_id = ?"
+      ).bind(pairId, String(userA)).first<{invoice_payload_hash:string}>();
+      expect(intent).not.toBeNull();
+
+      const payload = "payment-payload-is-tested-via-stored-hash";
+      const payloadHash = toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payload)));
+      await env.DB.prepare(
+        "UPDATE plus_invoice_intents SET invoice_payload_hash = ? WHERE pair_id = ?"
+      ).bind(payloadHash, pairId).run();
+
+      const preCheckout = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710001811,
+          pre_checkout_query: {
+            id: "precheckout-710001811",
+            from: { id: userA },
+            currency: "XTR",
+            total_amount: 200,
+            invoice_payload: payload
+          }
+        })
+      }));
+      expect(preCheckout.status).toBe(200);
+
+      const paymentResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710001812,
+          message: {
+            message_id: 812,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            successful_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: payload,
+              telegram_payment_charge_id: "test-charge-710001812",
+              is_recurring: false,
+              is_first_recurring: true,
+              subscription_expiration_date: Math.floor(Date.now() / 1000) + 2592000
+            }
+          }
+        })
+      }));
+      expect(paymentResponse.status).toBe(200);
+      const subscription = await env.DB.prepare(
+        "SELECT tier_key, status, payer_telegram_user_id, expires_at FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(subscription?.tier_key).toBe("plus");
+      expect(subscription?.status).toBe("active");
+      expect(subscription?.payer_telegram_user_id).toBe(String(userA));
+      expect(Number(subscription?.expires_at)).toBeGreaterThan(Date.now());
+
+      const partnerProgress = await api(userB, "/api/pair/progress");
+      expect(partnerProgress.data.subscription.tier).toBe("plus");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("ignores Telegram service messages without consuming pair activity", async () => {
     const userA = 710000131;
     const userB = 710000132;
