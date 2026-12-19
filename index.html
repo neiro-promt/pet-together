@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17152b">
+  <title>Pet Together — One pet. Two people. One story.</title>
+  <style>
+    :root{color-scheme:dark;--bg:#17152b;--panel:#24213d;--ink:#fff8ee;--muted:#b9b2d0;--pink:#ff8fbd;--mint:#9ee6c4;--gold:#ffd58a}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#40305b 0,#211d3a 42%,var(--bg) 78%);font-family:ui-rounded,system-ui,-apple-system,sans-serif;color:var(--ink);display:flex;justify-content:center;padding:24px 16px}
+    main{width:min(100%,520px)}header{text-align:center;margin:10px 0 22px} .eyebrow{color:var(--mint);font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}h1{font-size:clamp(32px,8vw,46px);margin:8px 0 4px;letter-spacing:-.04em}header p{color:var(--muted);margin:0}
+    .card{background:linear-gradient(145deg,rgba(49,43,78,.96),rgba(31,29,55,.98));border:1px solid #55496e;border-radius:26px;padding:22px;box-shadow:0 20px 60px #08071466}
+    .scene{height:245px;border-radius:20px;background:linear-gradient(#8d79ad 0 55%,#5b527e 55% 100%);position:relative;overflow:hidden;display:grid;place-items:center;margin-bottom:18px}
+    .stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1px,transparent 1.5px);background-size:35px 31px;opacity:.5}
+    .egg{z-index:1;width:116px;height:150px;border-radius:52% 48% 48% 52% / 58% 58% 42% 42%;background:repeating-linear-gradient(135deg,#ffd58a 0 12px,#f6a96f 12px 24px);border:5px solid #ffe7b8;box-shadow:0 12px 0 #9c6480,0 20px 25px #21152b88;transform:rotate(-8deg);display:grid;place-items:center;font-size:42px}
+    .ground{position:absolute;bottom:-28px;width:115%;height:80px;border-radius:50%;background:#83b78f}
+    .status{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;margin:12px 0 6px}.bar{height:10px;border-radius:20px;background:#17152b;overflow:hidden}.bar span{display:block;width:12%;height:100%;background:linear-gradient(90deg,var(--mint),#d2f3a5);border-radius:20px}
+    h2{font-size:20px;margin:18px 0 8px}.desc{color:var(--muted);line-height:1.55;font-size:14px;margin:0}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}button{border:0;border-radius:14px;padding:13px 10px;font:inherit;font-weight:800;cursor:pointer}.primary{background:var(--pink);color:#382039}.secondary{background:#393451;color:var(--ink);border:1px solid #625878}
+    .hint{text-align:center;color:var(--muted);font-size:12px;margin:16px 0 0}.toast{min-height:20px;text-align:center;color:var(--mint);font-size:13px;margin-top:10px}
+    @media(min-width:480px){.card{padding:26px}.scene{height:270px}}
+  </style>
+</head>
+<body>
+<main>
+  <header><div class="eyebrow">A tiny world for two</div><h1>Pet Together</h1><p>One pet. Two people. One story.</p></header>
+  <section class="card">
+    <div class="scene" aria-label="Волшебное яйцо будущего питомца"><div class="stars"></div><div class="egg">✦</div><div class="ground"></div></div>
+    <div class="status"><span>Ваше общее приключение</span><strong>День 1 / 540</strong></div><div class="bar"><span></span></div>
+    <h2>Кто-то скоро появится… 🥚</h2>
+    <p class="desc">Выберите яйцо вместе, заботьтесь о питомце и наблюдайте, как ваша общая история превращается в маленький волшебный мир.</p>
+    <div class="actions"><button class="primary" id="choose">Выбрать яйцо</button><button class="secondary" id="care">Позаботиться ✨</button></div>
+    <div class="toast" id="toast" role="status"></div>
+  </section>
+  <p class="hint">Демо-экран Pet Together · Скоро здесь появятся 10 уникальных яиц</p>
+</main>
+<script>
+  const toast=document.getElementById('toast');
+  document.getElementById('choose').addEventListener('click',()=>toast.textContent='Выбор из 10 яиц скоро откроется 🥚');
+  document.getElementById('care').addEventListener('click',()=>toast.textContent='Ваш питомец чувствует вашу заботу 💗');
+</script>
+</body>
+</html>
