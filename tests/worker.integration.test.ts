@@ -144,11 +144,11 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(results.map(result => result.response.status).sort()).toEqual([201, 409]);
     const memberships = await env.DB.prepare(
       "SELECT COUNT(*) AS count FROM pair_members WHERE telegram_user_id = ?"
-    ).bind(userId).first<{count:number}>();
+    ).bind(String(userId)).first<{count:number}>();
     expect(memberships?.count).toBe(1);
     const pairs = await env.DB.prepare(
       "SELECT COUNT(*) AS count FROM pairs WHERE id IN (SELECT pair_id FROM pair_members WHERE telegram_user_id = ?)"
-    ).bind(userId).first<{count:number}>();
+    ).bind(String(userId)).first<{count:number}>();
     expect(pairs?.count).toBe(1);
   });
 
