@@ -139,6 +139,32 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(count?.count).toBe(1);
   });
 
+  it("does not consume daily activity before the shared egg is confirmed", async () => {
+    const userA = 710000501;
+    const userB = 710000502;
+    const chatId = -100710000501;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    const beforePet = await webhook(710005001, 1, userA, chatId, "before egg confirmation");
+    expect(beforePet.data.ignored).toBe(true);
+    const noProgress = await env.DB.prepare(
+      "SELECT counted_messages FROM daily_progress WHERE pair_id = ?"
+    ).bind(pairId).first<{counted_messages:number}>();
+    expect(noProgress).toBeNull();
+
+    const proposal = await api(userA, "/api/pair/egg-selection", "POST", { egg_id: "egg_02" });
+    expect(proposal.response.status).toBe(201);
+    const confirmation = await api(userB, "/api/pair/egg-selection/confirm", "POST", {
+      selection_id: proposal.data.selection_id
+    });
+    expect(confirmation.data.pet_created).toBe(true);
+    const afterPet = await webhook(710005002, 2, userA, chatId, "after egg confirmation");
+    expect(afterPet.data.counted).toBe(true);
+    const progress = await env.DB.prepare(
+      "SELECT counted_messages FROM daily_progress WHERE pair_id = ?"
+    ).bind(pairId).first<{counted_messages:number}>();
+    expect(progress?.counted_messages).toBe(1);
+  });
+
   it("enforces the shared Free and Plus daily message caps", async () => {
     const freeA = 710000301;
     const freeB = 710000302;
