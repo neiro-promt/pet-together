@@ -588,7 +588,9 @@ export default {
       }
 
       if (url.pathname === "/api/pair/egg-selection/cancel" && request.method === "POST") {
-        const body = await request.json().catch(() => null) as { selection_id?: string } | null;
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { selection_id?: string } | null;
         if (!body?.selection_id) return json({ error: "selection_id_required" }, 400);
         const result = await env.DB.prepare(
           "UPDATE pair_egg_selections SET status = 'cancelled' WHERE id = ? AND pair_id = ? AND proposed_by_user_id = ? AND status = 'pending'"
