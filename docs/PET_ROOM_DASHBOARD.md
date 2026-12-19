@@ -30,3 +30,9 @@ The hatch reveal is presented once per pet on the current browser using local st
 A first 10-creature sprite strip now lives at `assets/creatures/creature-roster.svg`. The Mini App selects the corresponding sprite only after the reveal endpoint returns the hidden species key. The same sprite is used in the room and reveal scene.
 
 This is an initial 32×32-style pixel-block concept sheet, not final production art. It currently contains one representative sprite per species. The five post-egg evolution stages, multiple animation frames, transparent export variants, and detailed animation states still need to be created.
+
+## Five-stage evolution sprite sheet
+
+Added `assets/creatures/evolution-sprites.svg`: a 10-column by 5-row sheet containing 50 distinct pixel-art-style creature sprites. Each species occupies one column; rows map to baby, young, teen, adult, and ancient. The Mini App selects the row using the server-returned `stage_key` and the column using the species mapping, which is only requested after the 3,000-point hatch threshold. Before hatching, the client continues to render a neutral egg and does not request or expose the species key.
+
+The sheet is a first-pass compact pixel-art set built from SVG shapes. It is not yet a polished animation set: individual animation frames, movement states, transparent export variants, and detailed production sprite art remain future art tasks.
