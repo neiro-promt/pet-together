@@ -140,8 +140,14 @@ describe("Pet Together Worker + local D1 integration", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const invoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
-      expect(invoice.response.status).toBe(200);
+      const invoiceAttempts = await Promise.all([
+        api(userA, "/api/pair/plus/invoice", "POST", {}),
+        api(userA, "/api/pair/plus/invoice", "POST", {})
+      ]);
+      const invoice = invoiceAttempts.find(result => result.response.status === 200)!;
+      const concurrentConflict = invoiceAttempts.find(result => result.response.status === 409);
+      expect(invoice).toBeTruthy();
+      expect(concurrentConflict?.data.error).toBe("plus_invoice_already_exists");
       expect(invoice.data.amount_stars).toBe(200);
       expect(invoice.data.invoice_url).toBe("https://t.me/$test_plus_invoice");
       const duplicateInvoice = await api(userB, "/api/pair/plus/invoice", "POST", {});
