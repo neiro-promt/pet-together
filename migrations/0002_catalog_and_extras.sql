@@ -80,5 +80,5 @@ INSERT OR IGNORE INTO shop_catalog (item_id,category,rarity,title,description,pr
 
 INSERT OR IGNORE INTO quests (quest_id,title,description,reward_item_id,reward_points,plus_only) VALUES
 ('welcome_together','Первый общий день','Проведите первый день заботы вместе.',NULL,20,0),
-('daily_hello','Тёплое приветствие','Наберите 100 засчитанных сообщений за день.',NULL,10,0),
+('daily_hello','Сто сообщений вместе','Наберите 100 засчитанных сообщений вместе.',NULL,10,0),
 ('plus_creator','Мастерская Plus','Откройте дополнительные задания подписки Plus.', 'plus_monthly_frame',0,1);
