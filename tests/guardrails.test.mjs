@@ -72,7 +72,7 @@ const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const evolutionSprites = readFileSync(new URL("../assets/creatures/evolution-sprites.svg", import.meta.url), "utf8");
 
 test("all inline Mini App scripts parse without syntax errors", () => {
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
     .map(match => match[1].trim())
     .filter(Boolean);
   assert.ok(scripts.length > 0, "expected at least one inline script");
@@ -82,7 +82,7 @@ test("all inline Mini App scripts parse without syntax errors", () => {
 });
 
 test("evolution sprite sheet contains all 50 creature-stage designs", () => {
-  const groups = [...evolutionSprites.matchAll(/<g\\s+transform="translate\\(\\d+ (?:0|32|64|96|128)\\)">/g)];
+  const groups = [...evolutionSprites.matchAll(/<g\s+transform="translate\(\d+ (?:0|32|64|96|128)\)">/g)];
   assert.equal(groups.length, 50);
   assert.match(evolutionSprites, /viewBox="0 0 320 160"/);
 });
