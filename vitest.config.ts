@@ -9,7 +9,7 @@ export default defineConfig({
       return {
         main: "./src/index.ts",
         miniflare: {
-          compatibilityDate: "2026-12-20",
+          compatibilityDate: "2026-12-19",
           d1Databases: { DB: "pet-together-test-db" },
           bindings: {
             TELEGRAM_BOT_TOKEN: "synthetic-test-bot-token",
