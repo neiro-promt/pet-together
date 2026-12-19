@@ -18,3 +18,7 @@ jobs:
         run: node --test tests/guardrails.test.mjs
       - name: Validate the complete D1 migration chain in SQLite
         run: python tests/migrations.test.py
+      - name: Install Worker test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run Worker and local D1 integration tests
+        run: npm run test:worker
