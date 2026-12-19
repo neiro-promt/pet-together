@@ -177,6 +177,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     `SELECT p.id FROM pairs p
      JOIN pair_members pm ON pm.pair_id = p.id
      WHERE p.telegram_chat_id = ? AND pm.telegram_user_id = ? AND p.status = 'active'
+       AND EXISTS (SELECT 1 FROM pets pet WHERE pet.pair_id = p.id)
        AND (SELECT COUNT(*) FROM member_privacy_consents c
             WHERE c.pair_id = p.id AND c.revoked_at IS NULL AND c.consent_version = 'activity-v1') = 2
      LIMIT 1`
