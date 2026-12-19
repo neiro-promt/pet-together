@@ -94,6 +94,31 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 }
 
 describe("Pet Together Worker + local D1 integration", () => {
+  it("rejects linking one Telegram group to two different pairs", async () => {
+    const firstChat = -100710000901;
+    await createLinkedPair(710000901, 710000902, firstChat);
+
+    const owner = 710000903;
+    const partner = 710000904;
+    const created = await api(owner, "/api/pair/create", "POST", {});
+    expect(created.response.status).toBe(201);
+    const invite = await api(owner, "/api/pair/invite", "POST", {});
+    expect(invite.response.status).toBe(201);
+    expect((await api(partner, "/api/pair/join", "POST", { token: invite.data.invite_token })).response.status).toBe(200);
+    expect((await api(owner, "/api/pair/consent", "POST", { consent: true })).response.status).toBe(200);
+    expect((await api(partner, "/api/pair/consent", "POST", { consent: true })).response.status).toBe(200);
+
+    const firstConfirmation = await webhook(710009001, 3, owner, firstChat, "/link");
+    expect(firstConfirmation.data.link_status).toBe("waiting_for_partner_confirmation");
+    const secondConfirmation = await webhook(710009002, 4, partner, firstChat, "/link");
+    expect(secondConfirmation.response.status).toBe(409);
+    expect(secondConfirmation.data.link_status).toBe("link_conflict");
+    const pair = await env.DB.prepare("SELECT status, telegram_chat_id FROM pairs WHERE id = ?")
+      .bind(created.data.pair_id).first<{status:string;telegram_chat_id:string|null}>();
+    expect(pair?.status).toBe("forming");
+    expect(pair?.telegram_chat_id).toBeNull();
+  });
+
   it("accepts an invite once and never allows a third pair member", async () => {
     const owner = 710000701;
     const partner = 710000702;
