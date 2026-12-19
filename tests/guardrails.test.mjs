@@ -39,6 +39,14 @@ test("activity processing has update and message replay barriers", () => {
   assert.match(source, /source_update_id/);
 });
 
+test("quest rewards are claimed through a server-side single-use route", () => {
+  const claim = section('url.pathname === "/api/pair/quests/claim"', 'url.pathname === "/api/pair/quests"');
+  assert.match(claim, /claimed_at IS NULL/);
+  assert.match(claim, /INSERT OR IGNORE INTO pair_inventory/);
+  assert.match(claim, /quest_not_completed_or_already_claimed/);
+  assert.match(source, /INSERT INTO pair_quest_progress/);
+});
+
 test("progress response does not disclose species before hatch", () => {
   const progress = section('url.pathname === "/api/pair/progress"', 'url.pathname === "/api/pair/pet/reveal"');
   assert.doesNotMatch(progress, /species_key/);
