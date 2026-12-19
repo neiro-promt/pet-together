@@ -110,9 +110,9 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 describe("Pet Together Worker + local D1 integration", () => {
 
   it("creates pair-wide Plus invoices and activates both members after verified Stars payment", async () => {
-    const userA = 710000901;
-    const userB = 710000902;
-    const chatId = -100710000901;
+    const userA = 710009901;
+    const userB = 710009902;
+    const chatId = -100710009901;
     const pairId = await createLinkedPair(userA, userB, chatId);
 
     let invoicePayload = "";
