@@ -53,7 +53,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .consentbox{display:flex;gap:9px;align-items:flex-start;color:#ddd5e8;font-size:12px;line-height:1.45;margin:10px 0}.consentbox input{margin-top:3px;accent-color:#ffabd0}
 .hidden{display:none!important}.api-warning{color:#ffd49d}
  
-.pet-dashboard{display:none;margin:18px 0 24px;animation:fadeIn .45s ease both}
+.pet-dashboard{display:none;margin:18px 0 24px;animation:fadeIn .45s ease both}.plus-panel{border:1px solid #806caa;background:linear-gradient(145deg,#29213e,#211d35)}.plus-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.plus-actions .primary-btn{min-height:44px}
 .pet-dashboard.visible{display:block}
 .pet-panel{border:1px solid #66577d;background:linear-gradient(145deg,#302747,#211e37);border-radius:20px;padding:15px;margin:12px 0;box-shadow:0 12px 28px #08071444}
 .pet-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.pet-top h2{margin:0;font-size:19px}.pet-sub{color:var(--muted);font-size:11px;margin-top:4px}
@@ -139,6 +139,12 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
    <div class="pet-stat"><b id="petTier">FREE</b><small>план пары</small></div>
   </div>
   <p class="pet-sub" id="petHint">Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс.</p>
+ </div>
+ <div class="pet-panel plus-panel" id="plusPanel">
+  <h3 class="pet-section-title">⭐ Pet Together Plus</h3>
+  <p class="pet-sub" id="plusStatus">Общие преимущества для вашей пары.</p>
+  <div class="plus-actions"><button class="primary-btn" id="buyPlus">Подключить Plus · 200 ⭐ / 30 дней</button><button class="mini-btn hidden" id="cancelPlus">Отменить автопродление</button></div>
+  <p class="pet-sub">Одну подписку оплачивает один участник — Plus получают оба. Продление каждые 30 дней можно отменить.</p>
  </div>
  <div class="pet-panel"><h3 class="pet-section-title">🎒 Наш инвентарь</h3><div class="pet-list" id="petInventory"><div class="pet-list-item">Пока здесь пусто.<small>Украшения и предметы появятся по мере игры.</small></div></div></div>
  <div class="pet-panel"><h3 class="pet-section-title">📜 Совместные задания</h3><div class="pet-list" id="petQuests"><div class="pet-list-item">Загружаем задания…</div></div></div>
@@ -322,7 +328,19 @@ async function loadPetDashboard(){
   $("todayMessages").textContent=Number(progress.daily?.counted_messages||0).toLocaleString("ru-RU");
   updatePetActivityAnimation(progress.daily?.counted_messages);
   $("dailyCap").textContent=Number(progress.daily?.points_awarded||0)+" / "+(progress.daily?.point_cap||100);
-  $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase();
+
+  const sub=progress.subscription||{};
+  $("petTier").textContent=(sub.tier||"free").toUpperCase();
+  const buyPlus=$("buyPlus"),cancelPlus=$("cancelPlus");
+  if(sub.tier==="plus"){
+   const until=sub.expires_at?new Date(sub.expires_at).toLocaleDateString("ru-RU"):"";
+   $("plusStatus").textContent="Plus активен для обоих участников до "+until+(sub.auto_renew_enabled?" · автопродление включено":" · автопродление отключено")+".";
+   buyPlus.classList.add("hidden");
+   cancelPlus.classList.toggle("hidden",!sub.is_payer||!sub.auto_renew_enabled);
+  }else{
+   $("plusStatus").textContent="Сейчас у пары бесплатный план. Plus даст до 150 очков в день и дополнительные косметические возможности.";
+   buyPlus.classList.remove("hidden");cancelPlus.classList.add("hidden");
+  }
   const economyHint="Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс. Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
   if(pet && Number(pet.total_points)>=3000 && Number(pet.total_points)<54000){
    const next={baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000;
@@ -346,6 +364,21 @@ function showHatch(creature,stageKey){
 }
 $("hatchClose").addEventListener("click",()=>$("hatchOverlay").classList.remove("show"));
 $("petAvatar").addEventListener("click",triggerPetHappy);
+
+$("buyPlus").addEventListener("click",async()=>{
+ try{
+  const invoice=await api("/pair/plus/invoice","POST",{});
+  if(!tg?.openInvoice)throw new Error("Оплата доступна только внутри Telegram.");
+  tg.openInvoice(invoice.invoice_url,status=>{
+   if(status==="paid"){ $("toast").textContent="Plus активирован для вашей пары! ⭐";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);loadPetDashboard();}
+   else if(status==="failed"){ $("toast").textContent="Не удалось завершить оплату. Попробуйте ещё раз.";$("toast").classList.add("show");}
+  });
+ }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
+});
+$("cancelPlus").addEventListener("click",async()=>{
+ try{await api("/pair/plus/cancel","POST",{});await loadPetDashboard();$("toast").textContent="Автопродление отменено. Plus останется до конца оплаченного срока.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3500);}
+ catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
+});
 $("refreshPet").addEventListener("click",loadPetDashboard);
 let dashboardRefreshBusy=false;
 async function refreshSharedDashboard(){
