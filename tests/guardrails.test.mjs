@@ -17,7 +17,7 @@ function section(start, end) {
 test("webhook rejects requests without Telegram's secret token before parsing JSON", () => {
   const webhook = section("async function handleTelegramWebhook", "export default");
   assert.ok(webhook.indexOf("if (!configuredSecret || suppliedSecret !== configuredSecret)") <
-    webhook.indexOf("await request.json()"));
+    webhook.indexOf("const reader = request.body.getReader()"));
 });
 
 test("only group and supergroup messages can reach activity processing", () => {
