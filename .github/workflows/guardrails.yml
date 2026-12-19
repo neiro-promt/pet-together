@@ -16,3 +16,5 @@ jobs:
           node-version: 22
       - name: Run static regression checks
         run: node --test tests/guardrails.test.mjs
+      - name: Validate the complete D1 migration chain in SQLite
+        run: python -m unittest tests/migrations.test.py -v
