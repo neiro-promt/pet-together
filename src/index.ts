@@ -169,13 +169,30 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   } catch {
     return json({ error: "invalid_update" }, 400);
   }
-  if (!update || !Number.isInteger(update.update_id)) return json({ error: "invalid_update" }, 400);
+  if (!update || !Number.isSafeInteger(update.update_id) || update.update_id < 0) return json({ error: "invalid_update" }, 400);
   const message = update.message;
   if (!message || message.from?.is_bot || !message.chat?.id || !message.message_id || !message.from?.id) {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, ?, ?, ?, 'ignored')"
     ).bind(update.update_id, Object.keys(update).find(k => k !== "update_id") || "unknown", Date.now(), Date.now()).run();
     return json({ ok: true, ignored: true });
+  }
+
+  const serviceMessageFields = [
+    "new_chat_members", "left_chat_member", "new_chat_title", "new_chat_photo",
+    "delete_chat_photo", "group_chat_created", "supergroup_chat_created", "channel_chat_created",
+    "migrate_to_chat_id", "migrate_from_chat_id", "pinned_message",
+    "message_auto_delete_timer_changed", "forum_topic_created", "forum_topic_edited",
+    "forum_topic_closed", "forum_topic_reopened", "general_forum_topic_hidden",
+    "general_forum_topic_unhidden", "video_chat_started", "video_chat_ended",
+    "video_chat_scheduled", "video_chat_participants_invited", "giveaway",
+    "giveaway_winners", "boost_added"
+  ];
+  if (serviceMessageFields.some(field => message[field] !== undefined)) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'service_message', ?, ?, 'ignored')"
+    ).bind(update.update_id, Date.now(), Date.now()).run();
+    return json({ ok: true, ignored: true, reason: "service_message" });
   }
 
   if (message.chat.type !== "group" && message.chat.type !== "supergroup") {
