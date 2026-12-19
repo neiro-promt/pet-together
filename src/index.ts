@@ -12,6 +12,48 @@ const json = (data: unknown, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" }
   });
 
+type BoundedJsonResult =
+  | { ok: true; value: any }
+  | { ok: false; status: 400 | 413; error: "invalid_json" | "request_body_too_large" };
+
+async function readBoundedJson(request: Request, maxBytes = 8192): Promise<BoundedJsonResult> {
+  const declaredLength = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    return { ok: false, status: 413, error: "request_body_too_large" };
+  }
+  if (!request.body) return { ok: false, status: 400, error: "invalid_json" };
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      totalBytes += part.value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return { ok: false, status: 413, error: "request_body_too_large" };
+      }
+      chunks.push(part.value);
+    }
+  } catch {
+    return { ok: false, status: 400, error: "invalid_json" };
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { ok: false, status: 400, error: "invalid_json" };
+  }
+}
+
 function hex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
@@ -297,16 +339,25 @@ export default {
         if (existing) return json({ error: "already_in_pair" }, 409);
         const now = Date.now();
         const pairId = crypto.randomUUID();
-        const created = await env.DB.batch([
-          env.DB.prepare("INSERT INTO pairs (id, status, created_at, updated_at) VALUES (?, 'forming', ?, ?)").bind(pairId, now, now),
-          env.DB.prepare("INSERT INTO pair_members (pair_id, telegram_user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").bind(pairId, user.id, now)
-        ]);
+        let created: D1Result[];
+        try {
+          created = await env.DB.batch([
+            env.DB.prepare("INSERT INTO pairs (id, status, created_at, updated_at) VALUES (?, 'forming', ?, ?)").bind(pairId, now, now),
+            env.DB.prepare("INSERT INTO pair_members (pair_id, telegram_user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").bind(pairId, user.id, now)
+          ]);
+        } catch (error) {
+          const racedMembership = await env.DB.prepare("SELECT pair_id FROM pair_members WHERE telegram_user_id = ? LIMIT 1").bind(user.id).first();
+          if (racedMembership) return json({ error: "already_in_pair" }, 409);
+          throw error;
+        }
         if (!created[0].meta.changes || !created[1].meta.changes) return json({ error: "pair_creation_failed" }, 409);
         return json({ ok: true, pair_id: pairId, status: "forming" }, 201);
       }
 
       if (url.pathname === "/api/pair/join" && request.method === "POST") {
-        const body = await request.json().catch(() => null) as { token?: string } | null;
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { token?: string } | null;
         if (!body?.token || typeof body.token !== "string" || body.token.length < 32 || body.token.length > 200) return json({ error: "invalid_invite_token" }, 400);
         const existing = await env.DB.prepare("SELECT pair_id FROM pair_members WHERE telegram_user_id = ? LIMIT 1").bind(user.id).first();
         if (existing) return json({ error: "already_in_pair" }, 409);
@@ -393,7 +444,9 @@ export default {
       }
 
       if (membership && url.pathname === "/api/pair/consent" && request.method === "POST") {
-        const body = await request.json().catch(() => null) as { consent?: boolean } | null;
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { consent?: boolean } | null;
         if (typeof body?.consent !== "boolean") return json({ error: "consent_boolean_required" }, 400);
         const now = Date.now();
         if (body.consent) {
@@ -488,7 +541,9 @@ export default {
         if (!(await pairReadyForEggSelection(env, membership!.pair_id))) {
           return json({ error: "pair_not_ready_for_egg_selection" }, 409);
         }
-        const body = await request.json().catch(() => null) as { egg_id?: string } | null;
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { egg_id?: string } | null;
         if (!body?.egg_id || typeof body.egg_id !== "string") return json({ error: "invalid_egg_id" }, 400);
         const pet = await env.DB.prepare("SELECT id FROM pets WHERE pair_id = ?").bind(membership!.pair_id).first();
         if (pet) return json({ error: "pet_already_exists" }, 409);
@@ -507,7 +562,9 @@ export default {
         if (!(await pairReadyForEggSelection(env, membership!.pair_id))) {
           return json({ error: "pair_not_ready_for_egg_selection" }, 409);
         }
-        const body = await request.json().catch(() => null) as { selection_id?: string } | null;
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { selection_id?: string } | null;
         if (!body?.selection_id) return json({ error: "selection_id_required" }, 400);
         const selection = await env.DB.prepare(
           "SELECT id, egg_id, proposed_by_user_id FROM pair_egg_selections WHERE id = ? AND pair_id = ? AND status = 'pending'"
