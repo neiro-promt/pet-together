@@ -203,6 +203,59 @@ export default {
         return json({ error: "pair_not_found", message: "This Telegram account is not linked to a pair yet." }, 404);
       }
 
+      if (url.pathname === "/api/pair/progress" && request.method === "GET") {
+        const pet = await env.DB.prepare(
+          "SELECT id, egg_id, total_points, stage_key, hatched_at, created_at, updated_at FROM pets WHERE pair_id = ?"
+        ).bind(membership!.pair_id).first<Record<string, unknown>>();
+        const today = new Date().toISOString().slice(0, 10);
+        const daily = await env.DB.prepare(
+          "SELECT counted_messages, points_awarded, tier_key FROM daily_progress WHERE pair_id = ? AND event_day = ?"
+        ).bind(membership!.pair_id, today).first<Record<string, unknown>>();
+        const subscription = await env.DB.prepare(
+          "SELECT tier_key, status, expires_at FROM pair_subscriptions WHERE pair_id = ?"
+        ).bind(membership!.pair_id).first<Record<string, unknown>>();
+        const plusActive = subscription?.tier_key === "plus" && subscription?.status === "active" &&
+          Number(subscription.expires_at || 0) > Date.now();
+        return json({
+          pet: pet ? {
+            id: pet.id,
+            egg_id: pet.egg_id,
+            total_points: pet.total_points,
+            target_points: 54000,
+            stage_key: pet.stage_key,
+            hatched: Number(pet.total_points) >= 3000,
+            hatched_at: pet.hatched_at,
+            created_at: pet.created_at,
+            updated_at: pet.updated_at
+          } : null,
+          daily: {
+            counted_messages: daily?.counted_messages || 0,
+            points_awarded: daily?.points_awarded || 0,
+            message_cap: plusActive ? 1500 : 1000,
+            point_cap: plusActive ? 150 : 100
+          },
+          subscription: {
+            tier: plusActive ? "plus" : "free",
+            status: plusActive ? "active" : "inactive",
+            expires_at: plusActive ? subscription?.expires_at : null
+          }
+        });
+      }
+
+      if (url.pathname === "/api/pair/pet/reveal" && request.method === "GET") {
+        const pet = await env.DB.prepare(
+          "SELECT egg_id, species_key, total_points, hatched_at FROM pets WHERE pair_id = ?"
+        ).bind(membership!.pair_id).first<{ egg_id: string; species_key: string; total_points: number; hatched_at: number | null }>();
+        if (!pet) return json({ error: "pet_not_found" }, 404);
+        if (pet.total_points < 3000) return json({ error: "not_hatched_yet", points_remaining: 3000 - pet.total_points }, 403);
+        return json({
+          hatched: true,
+          egg_id: pet.egg_id,
+          species_key: pet.species_key,
+          hatched_at: pet.hatched_at
+        });
+      }
+
       if (url.pathname === "/api/pair/egg-selection" && request.method === "GET") {
         const selection = await env.DB.prepare(
           "SELECT s.id, s.egg_id, s.status, s.proposed_by_user_id, s.created_at, e.display_name, e.description, e.visual_asset_key FROM pair_egg_selections s JOIN egg_catalog_public e ON e.egg_id = s.egg_id WHERE s.pair_id = ? ORDER BY s.created_at DESC LIMIT 1"
