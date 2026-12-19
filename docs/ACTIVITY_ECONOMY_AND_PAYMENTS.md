@@ -32,8 +32,8 @@ For the second pet, the approved design note specifies a x2 point multiplier wit
 - Plus is one entitlement on `pair_subscriptions`, shared by both members.
 - The server determines active status from a verified successful Telegram Stars payment and the subscription period; never trust a client-supplied tier.
 - Expiration falls back to Free without deleting points, pets, room layout or acquired items.
-- The proposed test price is 200 Stars/month and must remain configurable. Plus is pair-wide: one member pays, both members receive the entitlement; the paying member's Telegram subscription controls recurring renewal.
-- A successful charge ID is unique. Invoice payloads must be opaque, signed or random, and bound server-side to one pair, one product and one expected amount.
+- The proposed test price is 200 Stars per 30-day Telegram Stars subscription and must remain configurable. Telegram currently requires a 2,592,000-second period for recurring Stars invoices. Plus is pair-wide: one member pays, both members receive the entitlement; only the paying member is charged on renewals. The payer can stop auto-renewal while both members keep Plus through the paid-through date.
+- A successful charge ID is unique. Telegram may reuse the same invoice payload on recurring charges, so payload hashes are indexed but not unique across payment transaction rows. Invoice payloads must be opaque, signed or random, and bound server-side to one pair, one product and one expected amount. Store payer Telegram ID, recurring-payment flag and subscription expiry with each charge.
 - Handle successful-payment updates idempotently. Persist charge IDs and transaction state before granting Plus.
 - Refund processing must be idempotent and revoke only the entitlement covered by the refunded transaction, not unrelated purchases.
 - Do not issue live invoices or activate real charges until the owner explicitly approves launch.
