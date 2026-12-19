@@ -60,6 +60,10 @@ test("each Telegram account can belong to only one pair", () => {
 });
 
 test("message content is not persisted in the activity schema", () => {
-  const activityTable = section("CREATE TABLE IF NOT EXISTS activity_events", "CREATE INDEX IF NOT EXISTS idx_activity_pair_day");
+  const activityStart = schema.indexOf("CREATE TABLE IF NOT EXISTS activity_events");
+  const activityEnd = schema.indexOf("CREATE INDEX IF NOT EXISTS idx_activity_pair_day", activityStart);
+  assert.notEqual(activityStart, -1, "activity_events table must exist in the initial migration");
+  assert.notEqual(activityEnd, -1, "activity_events index marker must exist in the initial migration");
+  const activityTable = schema.slice(activityStart, activityEnd);
   assert.doesNotMatch(activityTable, /message_text|message_body|caption|content TEXT/i);
 });
