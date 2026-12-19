@@ -119,7 +119,9 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
        SELECT pair_id, event_day, 1, points_delta,
          CASE WHEN EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?) THEN 'plus' ELSE 'free' END,
          1, ?
-       FROM activity_events WHERE source_update_id = ? AND counted = 1
+       FROM activity_events
+       JOIN telegram_update_receipts r ON r.update_id = activity_events.source_update_id AND r.status = 'received'
+       WHERE activity_events.source_update_id = ? AND activity_events.counted = 1
        ON CONFLICT(pair_id, event_day) DO UPDATE SET
          counted_messages = daily_progress.counted_messages + 1,
          points_awarded = daily_progress.points_awarded + excluded.points_awarded,
@@ -140,7 +142,11 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
            ELSE 'egg' END,
          hatched_at = CASE WHEN hatched_at IS NULL AND total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 3000 THEN ? ELSE hatched_at END,
          updated_at = ?
-       WHERE pair_id = ? AND EXISTS (SELECT 1 FROM activity_events WHERE source_update_id = ? AND counted = 1)`
+       WHERE pair_id = ? AND EXISTS (
+         SELECT 1 FROM activity_events e
+         JOIN telegram_update_receipts r ON r.update_id = e.source_update_id AND r.status = 'received'
+         WHERE e.source_update_id = ? AND e.counted = 1
+       )`
     ).bind(update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, now, now, pair.id, update.update_id),
     env.DB.prepare(
       "UPDATE telegram_update_receipts SET status = 'processed', processed_at = ? WHERE update_id = ? AND status = 'received'"
