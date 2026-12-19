@@ -102,6 +102,103 @@ export default {
         return json({ items: result.results });
       }
 
+      const membership = await env.DB.prepare(
+        "SELECT pair_id FROM pair_members WHERE telegram_user_id = ? ORDER BY joined_at DESC LIMIT 1"
+      ).bind(user.id).first<{ pair_id: string }>();
+
+      if (url.pathname.startsWith("/api/pair/") && !membership) {
+        return json({ error: "pair_not_found", message: "This Telegram account is not linked to a pair yet." }, 404);
+      }
+
+      if (url.pathname === "/api/pair/egg-selection" && request.method === "GET") {
+        const selection = await env.DB.prepare(
+          "SELECT s.id, s.egg_id, s.status, s.proposed_by_user_id, s.created_at, e.display_name, e.description, e.visual_asset_key FROM pair_egg_selections s JOIN egg_catalog_public e ON e.egg_id = s.egg_id WHERE s.pair_id = ? ORDER BY s.created_at DESC LIMIT 1"
+        ).bind(membership!.pair_id).first<Record<string, unknown>>();
+        if (!selection) return json({ status: "none", selection: null });
+        return json({
+          status: selection.status,
+          selection: {
+            id: selection.id,
+            egg_id: selection.egg_id,
+            display_name: selection.display_name,
+            description: selection.description,
+            visual_asset_key: selection.visual_asset_key,
+            proposed_by_me: selection.proposed_by_user_id === user.id,
+            created_at: selection.created_at
+          }
+        });
+      }
+
+      if (url.pathname === "/api/pair/egg-selection" && request.method === "POST") {
+        const body = await request.json().catch(() => null) as { egg_id?: string } | null;
+        if (!body?.egg_id || typeof body.egg_id !== "string") return json({ error: "invalid_egg_id" }, 400);
+        const pet = await env.DB.prepare("SELECT id FROM pets WHERE pair_id = ?").bind(membership!.pair_id).first();
+        if (pet) return json({ error: "pet_already_exists" }, 409);
+        const egg = await env.DB.prepare("SELECT egg_id FROM egg_catalog_public WHERE egg_id = ? AND is_available = 1").bind(body.egg_id).first();
+        if (!egg) return json({ error: "egg_not_available" }, 404);
+        const pending = await env.DB.prepare("SELECT id FROM pair_egg_selections WHERE pair_id = ? AND status = 'pending'").bind(membership!.pair_id).first();
+        if (pending) return json({ error: "selection_already_pending" }, 409);
+        const selectionId = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO pair_egg_selections (id, pair_id, egg_id, proposed_by_user_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)"
+        ).bind(selectionId, membership!.pair_id, body.egg_id, user.id, Date.now()).run();
+        return json({ ok: true, selection_id: selectionId, status: "pending" }, 201);
+      }
+
+      if (url.pathname === "/api/pair/egg-selection/confirm" && request.method === "POST") {
+        const body = await request.json().catch(() => null) as { selection_id?: string } | null;
+        if (!body?.selection_id) return json({ error: "selection_id_required" }, 400);
+        const selection = await env.DB.prepare(
+          "SELECT id, egg_id, proposed_by_user_id FROM pair_egg_selections WHERE id = ? AND pair_id = ? AND status = 'pending'"
+        ).bind(body.selection_id, membership!.pair_id).first<{ id: string; egg_id: string; proposed_by_user_id: string }>();
+        if (!selection) return json({ error: "pending_selection_not_found" }, 404);
+        if (selection.proposed_by_user_id === user.id) return json({ error: "proposer_cannot_confirm" }, 403);
+        const pet = await env.DB.prepare("SELECT id FROM pets WHERE pair_id = ?").bind(membership!.pair_id).first();
+        if (pet) return json({ error: "pet_already_exists" }, 409);
+        const secret = await env.DB.prepare("SELECT species_key FROM egg_species_secret WHERE egg_id = ?").bind(selection.egg_id).first<{ species_key: string }>();
+        if (!secret) return json({ error: "egg_mapping_missing" }, 500);
+        const now = Date.now();
+        const petId = crypto.randomUUID();
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE pair_egg_selections SET status = 'confirmed', confirmed_by_user_id = ?, confirmed_at = ? WHERE id = ? AND pair_id = ? AND status = 'pending' AND proposed_by_user_id <> ?")
+            .bind(user.id, now, selection.id, membership!.pair_id, user.id),
+          env.DB.prepare("INSERT INTO pets (id, pair_id, egg_id, species_key, total_points, stage_key, created_at, updated_at) SELECT ?, ?, ?, ?, 0, 'egg', ?, ? WHERE EXISTS (SELECT 1 FROM pair_egg_selections WHERE id = ? AND status = 'confirmed' AND confirmed_by_user_id = ?) AND NOT EXISTS (SELECT 1 FROM pets WHERE pair_id = ?)")
+            .bind(petId, membership!.pair_id, selection.egg_id, secret.species_key, now, now, selection.id, user.id, membership!.pair_id)
+        ]);
+        if (!results[0].meta.changes || !results[1].meta.changes) return json({ error: "selection_race_lost" }, 409);
+        return json({ ok: true, status: "confirmed", pet_created: true });
+      }
+
+      if (url.pathname === "/api/pair/egg-selection/cancel" && request.method === "POST") {
+        const body = await request.json().catch(() => null) as { selection_id?: string } | null;
+        if (!body?.selection_id) return json({ error: "selection_id_required" }, 400);
+        const result = await env.DB.prepare(
+          "UPDATE pair_egg_selections SET status = 'cancelled' WHERE id = ? AND pair_id = ? AND proposed_by_user_id = ? AND status = 'pending'"
+        ).bind(body.selection_id, membership!.pair_id, user.id).run();
+        if (!result.meta.changes) return json({ error: "pending_selection_not_found_or_not_proposer" }, 404);
+        return json({ ok: true, status: "cancelled" });
+      }
+
+      if (url.pathname === "/api/pair/room" && request.method === "GET") {
+        const room = await env.DB.prepare("SELECT room_theme, placed_items_json, updated_at FROM room_layout WHERE pair_id = ?")
+          .bind(membership!.pair_id).first();
+        return json({ room: room || { room_theme: "starter_room", placed_items_json: "[]", updated_at: null } });
+      }
+
+      if (url.pathname === "/api/pair/inventory" && request.method === "GET") {
+        const inventory = await env.DB.prepare(
+          "SELECT i.item_id, i.acquired_at, i.source, c.category, c.rarity, c.title, c.description FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? ORDER BY i.acquired_at DESC"
+        ).bind(membership!.pair_id).all();
+        return json({ items: inventory.results });
+      }
+
+      if (url.pathname === "/api/pair/quests" && request.method === "GET") {
+        const quests = await env.DB.prepare(
+          "SELECT q.quest_id, q.title, q.description, q.reward_item_id, q.reward_points, q.plus_only, COALESCE(p.progress, 0) AS progress, p.completed_at, p.claimed_at FROM quests q LEFT JOIN pair_quest_progress p ON p.quest_id = q.quest_id AND p.pair_id = ? WHERE q.is_available = 1 ORDER BY q.plus_only, q.quest_id"
+        ).bind(membership!.pair_id).all();
+        return json({ quests: quests.results });
+      }
+
       if (url.pathname === "/api/config" && request.method === "GET") {
         return json({
           progression: {
