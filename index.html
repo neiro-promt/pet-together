@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17152b">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>Pet Together — Выберите тайну</title>
 <style>
 :root{color-scheme:dark;--bg:#17152b;--panel:#292541;--ink:#fff8ee;--muted:#c0bad2;--pink:#ff9bc6;--mint:#a9efd0;--gold:#ffdf9c}
@@ -40,13 +41,36 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;background:#f8e9d8;color:#35243c;padding:12px 18px;border-radius:14px;font-size:13px;font-weight:800;transition:.25s;z-index:10;max-width:90%;text-align:center;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
 @media(min-width:480px){.art{height:160px}.egg{transform:scale(1.08)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+.onboarding{border:1px solid #6a5b7d;background:#211e37;border-radius:20px;padding:16px;margin:0 0 16px}
+.onboarding h2{font-size:19px;margin:0 0 7px}.onboarding p{font-size:13px;line-height:1.5;color:var(--muted);margin:5px 0 12px}
+.step{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-top:1px solid #ffffff15}.step:first-of-type{border-top:0}
+.stepnum{flex:0 0 27px;height:27px;border-radius:50%;display:grid;place-items:center;background:#514466;color:#ffe0a6;font-weight:900;font-size:12px}
+.stepbody{flex:1;min-width:0}.stepbody b{font-size:13px}.stepbody small{display:block;color:var(--muted);font-size:11px;line-height:1.45;margin-top:3px}
+.field{width:100%;border:1px solid #655878;border-radius:12px;background:#17152b;color:var(--ink);padding:12px;font:inherit;font-size:14px;margin:8px 0}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.mini-btn{border:1px solid #78658d;background:#403652;color:#fff4e8;border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}.mini-btn.primary{background:#ffb6d2;color:#38243e;border:0}
+.mini-btn:disabled{opacity:.45}.statusline{border-radius:12px;padding:10px;background:#ffffff0b;color:#d9d1e8;font-size:12px;line-height:1.5;margin:10px 0}
+.consentbox{display:flex;gap:9px;align-items:flex-start;color:#ddd5e8;font-size:12px;line-height:1.45;margin:10px 0}.consentbox input{margin-top:3px;accent-color:#ffabd0}
+.hidden{display:none!important}.api-warning{color:#ffd49d}
 </style>
 </head>
 <body>
 <main>
 <header><div class="eyebrow">A tiny world for two</div><h1>Pet Together</h1><p>Одна находка. Два сердца. Общая история.</p></header>
+<section class="onboarding" id="onboarding">
+<h2>Сначала создадим вашу пару 💗</h2>
+<p>Один питомец будет общим. Подключитесь вдвоём, подтвердите согласие и выберите яйцо вместе.</p>
+<div id="connectionWarning" class="statusline api-warning">Откройте игру внутри Telegram, чтобы подключить аккаунт.</div>
+<div id="pairStatus" class="statusline">Проверяем состояние пары…</div>
+<div id="createStep" class="step"><span class="stepnum">1</span><div class="stepbody"><b>Создать вашу пару</b><small>Первый участник создаёт общее пространство.</small><div class="btnrow"><button class="mini-btn primary" id="createPair">Создать пару</button></div></div></div>
+<div id="inviteStep" class="step hidden"><span class="stepnum">2</span><div class="stepbody"><b>Пригласить второго участника</b><small>Создайте одноразовый код и отправьте его близкому человеку. Он действует 24 часа.</small><div class="btnrow"><button class="mini-btn primary" id="makeInvite">Создать приглашение</button></div><div id="inviteResult"></div></div></div>
+<div id="joinStep" class="step"><span class="stepnum">2</span><div class="stepbody"><b>Принять приглашение</b><small>Если вас пригласили, вставьте полученный код.</small><input class="field" id="inviteToken" placeholder="Код приглашения" autocomplete="off"><div class="btnrow"><button class="mini-btn primary" id="joinPair">Присоединиться</button></div></div></div>
+<div id="consentStep" class="step hidden"><span class="stepnum">3</span><div class="stepbody"><b>Согласие на учёт активности</b><small>Бот учитывает количество обычных сообщений в выбранной общей группе. Тексты и содержимое сообщений не сохраняются. Оба участника должны согласиться; согласие можно отозвать.</small><label class="consentbox"><input type="checkbox" id="consentCheck"> Я согласен(на) на учёт активности сообщений в нашей подключённой Telegram-группе.</label><div class="btnrow"><button class="mini-btn primary" id="saveConsent">Подтвердить согласие</button><button class="mini-btn" id="revokeConsent">Отозвать</button></div></div></div>
+<div id="groupStep" class="step hidden"><span class="stepnum">4</span><div class="stepbody"><b>Подключить общую группу</b><small>Добавьте бота в приватную группу, где общаетесь вдвоём. Когда оба участника дали согласие, каждый отправляет команду /link в этой группе.</small><div class="btnrow"><button class="mini-btn" id="refreshPair">Обновить статус</button></div></div></div>
+<div id="refreshArea" class="btnrow"><button class="mini-btn" id="refreshAll">Обновить состояние</button></div>
+</section>
 <section class="intro"><strong>Какое яйцо позовёт вас? ✨</strong><p>В каждом спрятана своя тайна. Выбирайте сердцем — кто появится внутри, узнаете только в день вылупления. Ни подсказок, ни силуэтов. Только сюрприз.</p></section>
-<section class="grid" id="eggs" aria-label="Десять загадочных яиц">
+<section class="grid hidden" id="eggs" aria-label="Десять загадочных яиц">
 <button class="egg-card" data-id="01" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#52618c,#292c52 70%,#1e2543)"><span class="egg a"><i></i></span></div><div class="label"><b>Лунный осколок</b><span class="number">01</span></div><div class="mystery">Там, где начинается ночь…</div></button>
 <button class="egg-card" data-id="02" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a66c91,#55466f 70%,#302b4d)"><span class="egg b"><i></i></span></div><div class="label"><b>Мшистый секрет</b><span class="number">02</span></div><div class="mystery">Тихая тайна старого мира…</div></button>
 <button class="egg-card" data-id="03" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#4a9caa,#305c7a 70%,#253c60)"><span class="egg c"><i></i></span></div><div class="label"><b>Жемчужина прилива</b><span class="number">03</span></div><div class="mystery">Шёпот далёких глубин…</div></button>
@@ -58,12 +82,62 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 <button class="egg-card" data-id="09" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a78360,#5e6b70 70%,#363d50)"><span class="egg i"><i></i></span></div><div class="label"><b>Механическое сердце</b><span class="number">09</span></div><div class="mystery">Внутри слышен тихий ритм…</div></button>
 <button class="egg-card" data-id="10" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#725c9e,#40365f 70%,#24233f)"><span class="egg j"><i></i></span></div><div class="label"><b>Чернильная комета</b><span class="number">10</span></div><div class="mystery">Что-то мерцает в темноте…</div></button>
 </section>
-<div class="bottom"><p class="selection" id="selection" aria-live="polite">Выберите яйцо, которое вам приглянулось</p><button class="action" id="confirm" disabled>Предложить это яйцо 💗</button><p class="note">Это демонстрация интерфейса. Совместное подтверждение и сохранение выбора подключим к серверу на следующем этапе. Вид питомца останется секретом до вылупления.</p></div>
+<div class="bottom hidden" id="eggControls"><p class="selection" id="selection" aria-live="polite">Выберите яйцо, которое вам приглянулось</p><button class="action" id="confirm" disabled>Предложить это яйцо 💗</button><p class="note">Это демонстрация интерфейса. Совместное подтверждение и сохранение выбора подключим к серверу на следующем этапе. Вид питомца останется секретом до вылупления.</p></div>
 </main>
 <div class="toast" id="toast" role="status"></div>
 <script>
-const cards=[...document.querySelectorAll('.egg-card')],confirm=document.getElementById('confirm'),selection=document.getElementById('selection'),toast=document.getElementById('toast');let chosen=null;
-cards.forEach(card=>card.addEventListener('click',()=>{chosen=card.dataset.id;cards.forEach(c=>{const active=c===card;c.classList.toggle('selected',active);c.setAttribute('aria-pressed',String(active))});selection.textContent='Вы выбрали яйцо «'+card.querySelector('.label b').textContent+'»';confirm.disabled=false;confirm.textContent='Предложить это яйцо 💗'}));
-confirm.addEventListener('click',()=>{if(!chosen)return;toast.textContent='Красивый выбор! Совместное подтверждение подключим следующим этапом ✨';toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2800)});
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();}
+const initData=tg?.initData||"";
+const apiBase=(window.PET_API_BASE||"").replace(/\/$/,"");
+const $=id=>document.getElementById(id);
+let pairState=null,chosen=null;
+async function api(path,method="GET",body){
+ if(!initData) throw new Error("Откройте Mini App через Telegram.");
+ const res=await fetch(apiBase+"/api"+path,{method,headers:{"content-type":"application/json","X-Telegram-Init-Data":initData},body:body?JSON.stringify(body):undefined});
+ const data=await res.json().catch(()=>({error:"bad_response"}));
+ if(!res.ok) throw new Error(data.message||data.error||"Ошибка сервера");
+ return data;
+}
+function message(text,error=false){$("pairStatus").textContent=text;$("pairStatus").style.color=error?"#ffb4b4":"#d9d1e8";}
+function show(id,on){$(id).classList.toggle("hidden",!on);}
+function connected(){return pairState?.has_pair&&pairState.member_count===2&&pairState.consented_members===2&&pairState.pair?.group_linked;}
+async function refresh(){
+ if(!initData){message("Нет Telegram-сессии. Откройте игру из Telegram-бота.",true);$("connectionWarning").textContent="Для работы нужен запуск внутри Telegram.";return;}
+ $("connectionWarning").classList.add("hidden");
+ try{
+  pairState=await api("/pair/me");
+  if(!pairState.has_pair){
+   message("Пары пока нет. Создайте её или примите приглашение.");
+   show("createStep",true);show("joinStep",true);show("inviteStep",false);show("consentStep",false);show("groupStep",false);show("eggs",false);show("eggControls",false);return;
+  }
+  const p=pairState.pair;
+  message("Статус: "+(p.status==="active"?"группа подключена": "настройка пары")+
+   " · Участников: "+pairState.member_count+"/2 · Согласие: "+pairState.consented_members+"/2"+
+   (p.group_linked?" · Telegram-группа подключена":" · Telegram-группа ещё не подключена"));
+  show("createStep",false);show("joinStep",false);show("inviteStep",pairState.member_count<2);
+  show("consentStep",pairState.member_count===2);show("groupStep",pairState.member_count===2&&pairState.consented_members===2);
+  $("consentCheck").checked=!!pairState.my_consent;
+  show("eggs",!!connected());show("eggControls",!!connected());
+  if(connected()){await loadEggs();}
+ }catch(e){message(e.message,true);}
+}
+async function loadEggs(){
+ try{const data=await api("/eggs");if(!data.eggs?.length)return;
+  // The visual demo catalog remains available; server catalog controls availability.
+  const allowed=new Set(data.eggs.map(x=>String(x.egg_id)));
+  document.querySelectorAll(".egg-card").forEach(card=>{card.disabled=!allowed.has(card.dataset.id);card.style.opacity=card.disabled?".35":"1";});
+ }catch(e){message(e.message,true);}
+}
+$("createPair").addEventListener("click",async()=>{try{await api("/pair/create","POST",{});await refresh();}catch(e){message(e.message,true);}});
+$("makeInvite").addEventListener("click",async()=>{try{const d=await api("/pair/invite","POST",{});$("inviteResult").innerHTML="";const box=document.createElement("div");box.className="statusline";box.textContent="Код создан. Отправьте его второму участнику в личном чате.";const code=document.createElement("input");code.className="field";code.readOnly=true;code.value=d.invite_token;const copy=document.createElement("button");copy.className="mini-btn";copy.textContent="Скопировать код";copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.value);copy.textContent="Скопировано ✓";}catch{code.select();document.execCommand("copy");copy.textContent="Скопировано ✓";}};$("inviteResult").append(box,code,copy);}catch(e){message(e.message,true);}});
+$("joinPair").addEventListener("click",async()=>{try{await api("/pair/join","POST",{token:$("inviteToken").value.trim()});$("inviteToken").value="";await refresh();}catch(e){message(e.message,true);}});
+$("saveConsent").addEventListener("click",async()=>{try{await api("/pair/consent","POST",{consent:true});await refresh();}catch(e){message(e.message,true);}});
+$("revokeConsent").addEventListener("click",async()=>{try{await api("/pair/consent","POST",{consent:false});await refresh();}catch(e){message(e.message,true);}});
+$("refreshPair").addEventListener("click",refresh);$("refreshAll").addEventListener("click",refresh);
+const cards=[...document.querySelectorAll(".egg-card")],confirm=$("confirm"),selection=$("selection"),toast=$("toast");
+cards.forEach(card=>card.addEventListener("click",()=>{if(card.disabled)return;chosen=card.dataset.id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});selection.textContent="Вы выбрали яйцо «"+card.querySelector(".label b").textContent+"»";confirm.disabled=false;}));
+confirm.addEventListener("click",async()=>{if(!chosen)return;try{const d=await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
+refresh();
 </script>
 </body></html>
