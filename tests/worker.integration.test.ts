@@ -45,6 +45,19 @@ async function api(userId: number, path: string, method = "GET", body?: unknown)
   return { response, data: await response.json() as any };
 }
 
+async function apiRaw(userId: number, path: string, rawBody: string) {
+  const initData = await signInitData(userId);
+  const response = await exports.default.fetch(new Request(`https://pet-together.test${path}`, {
+    method: "POST",
+    headers: {
+      "X-Telegram-Init-Data": initData,
+      "content-type": "application/json"
+    },
+    body: rawBody
+  }));
+  return { response, data: await response.json() as any };
+}
+
 async function webhook(updateId: number, messageId: number, userId: number, chatId: number, text: string) {
   const response = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
     method: "POST",
@@ -94,6 +107,33 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 }
 
 describe("Pet Together Worker + local D1 integration", () => {
+  it("bounds authenticated API JSON bodies and rejects malformed JSON", async () => {
+    const tooLarge = await apiRaw(710000111, "/api/pair/join", JSON.stringify({ token: "x".repeat(9000) }));
+    expect(tooLarge.response.status).toBe(413);
+    expect(tooLarge.data.error).toBe("request_body_too_large");
+
+    const malformed = await apiRaw(710000112, "/api/pair/join", "{not-json");
+    expect(malformed.response.status).toBe(400);
+    expect(malformed.data.error).toBe("invalid_json");
+  });
+
+  it("prevents concurrent requests from creating multiple pairs for one Telegram user", async () => {
+    const userId = 710000121;
+    const results = await Promise.all([
+      api(userId, "/api/pair/create", "POST", {}),
+      api(userId, "/api/pair/create", "POST", {})
+    ]);
+    expect(results.map(result => result.response.status).sort()).toEqual([201, 409]);
+    const memberships = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM pair_members WHERE telegram_user_id = ?"
+    ).bind(userId).first<{count:number}>();
+    expect(memberships?.count).toBe(1);
+    const pairs = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM pairs WHERE id IN (SELECT pair_id FROM pair_members WHERE telegram_user_id = ?)"
+    ).bind(userId).first<{count:number}>();
+    expect(pairs?.count).toBe(1);
+  });
+
   it("rejects linking one Telegram group to two different pairs", async () => {
     const firstChat = -100710000901;
     await createLinkedPair(710000901, 710000902, firstChat);
