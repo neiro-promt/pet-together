@@ -199,6 +199,51 @@ describe("Pet Together Worker + local D1 integration", () => {
 
       const partnerProgress = await api(userB, "/api/pair/progress");
       expect(partnerProgress.data.subscription.tier).toBe("plus");
+
+      const canceled = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710001813,
+          subscription: { user: { id: userA }, invoice_payload: payload, state: "canceled" }
+        })
+      }));
+      expect(canceled.status).toBe(200);
+      const renewalState = await env.DB.prepare(
+        "SELECT auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<{auto_renew_enabled:number}>();
+      expect(renewalState?.auto_renew_enabled).toBe(0);
+
+      const refunded = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710001814,
+          message: {
+            message_id: 814,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            refunded_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: payload,
+              telegram_payment_charge_id: "test-charge-710001812"
+            }
+          }
+        })
+      }));
+      expect(refunded.status).toBe(200);
+      const refundedSubscription = await env.DB.prepare(
+        "SELECT tier_key, status FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<{tier_key:string;status:string}>();
+      expect(refundedSubscription?.tier_key).toBe("free");
+      expect(refundedSubscription?.status).toBe("refunded");
     } finally {
       vi.unstubAllGlobals();
     }
