@@ -598,7 +598,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(progress?.points_awarded).toBe(0);
   });
 
-  it("reaches the adult stage at 43800 points and the ancient form only at 54000", async () => {
+  it("reaches the ancient stage at 43800 points and keeps it through the 54000-point cap", async () => {
     const userA = 710000181;
     const userB = 710000182;
     const chatId = -100710000181;
@@ -612,9 +612,9 @@ describe("Pet Together Worker + local D1 integration", () => {
     let pet = await env.DB.prepare("SELECT total_points, stage_key FROM pets WHERE pair_id = ?")
       .bind(pairId).first<{total_points:number;stage_key:string}>();
     expect(pet?.total_points).toBe(43800);
-    expect(pet?.stage_key).toBe("adult");
+    expect(pet?.stage_key).toBe("ancient");
 
-    await env.DB.prepare("UPDATE pets SET total_points = 53999, stage_key = 'adult' WHERE pair_id = ?").bind(pairId).run();
+    await env.DB.prepare("UPDATE pets SET total_points = 53999, stage_key = 'ancient' WHERE pair_id = ?").bind(pairId).run();
     for (let index = 0; index < 10; index++) {
       await webhook(710001820 + index, 710001820 + index, userA, chatId, `ancient threshold ${index}`);
     }
