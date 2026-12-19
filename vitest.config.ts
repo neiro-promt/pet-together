@@ -15,7 +15,7 @@ export default defineConfig({
             TELEGRAM_BOT_TOKEN: "synthetic-test-bot-token",
             TELEGRAM_WEBHOOK_SECRET: "synthetic-test-webhook-secret",
             APP_ENV: "test",
-            PLUS_MONTHLY_STARS: "150",
+            PLUS_MONTHLY_STARS: "200",
             TEST_MIGRATIONS: migrations
           }
         }
