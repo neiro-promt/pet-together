@@ -680,12 +680,26 @@ export default {
             prices: [{ label: "Pet Together Plus — 30 дней", amount: price }],
             subscription_period: 2592000
           });
-          return json({ ok: true, invoice_url: invoiceUrl, amount_stars: price, period_days: 30 });
+          return json({ ok: true, invoice_url: invoiceUrl, intent_id: intentId, amount_stars: price, period_days: 30 });
         } catch {
           await env.DB.prepare("UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE id = ?")
             .bind(Date.now(), intentId).run();
           return json({ error: "invoice_creation_failed" }, 502);
         }
+      }
+
+
+      if (membership && url.pathname === "/api/pair/plus/invoice/revoke" && request.method === "POST") {
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { intent_id?: string } | null;
+        if (!body?.intent_id || typeof body.intent_id !== "string") return json({ error: "intent_id_required" }, 400);
+        const result = await env.DB.prepare(
+          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE id = ? AND pair_id = ? AND payer_telegram_user_id = ? AND status = 'pending'"
+        ).bind(Date.now(), body.intent_id, membership.pair_id, user.id).run();
+        return result.meta.changes
+          ? json({ ok: true, status: "revoked" })
+          : json({ error: "pending_invoice_not_found" }, 404);
       }
 
       if (membership && url.pathname === "/api/pair/plus/cancel" && request.method === "POST") {
