@@ -133,6 +133,123 @@ async function replyInTelegramGroup(env: Env, chatId: string, text: string): Pro
   }
 }
 
+
+async function callTelegramApi(env: Env, method: string, payload: Record<string, unknown>): Promise<any> {
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(7000)
+  });
+  const result = await response.json() as any;
+  if (!response.ok || !result?.ok) {
+    console.error("telegram_api_call_failed", method, response.status, result?.error_code || "unknown");
+    throw new Error("telegram_api_call_failed");
+  }
+  return result.result;
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+async function handlePreCheckout(query: any, env: Env): Promise<Response> {
+  let valid = false;
+  try {
+    const payload = typeof query.invoice_payload === "string" ? query.invoice_payload : "";
+    const payloadHash = await sha256Hex(payload);
+    const intent = await env.DB.prepare(
+      `SELECT payer_telegram_user_id, amount_stars, currency, status
+       FROM plus_invoice_intents WHERE invoice_payload_hash = ? LIMIT 1`
+    ).bind(payloadHash).first<{payer_telegram_user_id:string;amount_stars:number;currency:string;status:string}>();
+    valid = Boolean(intent && intent.status === "active" &&
+      intent.payer_telegram_user_id === String(query.from?.id) &&
+      intent.amount_stars === 200 && query.total_amount === 200 && query.currency === "XTR" &&
+      intent.currency === "XTR");
+  } catch (error) {
+    console.error("pre_checkout_validation_failed", error instanceof Error ? error.name : "unknown");
+  }
+  try {
+    await callTelegramApi(env, "answerPreCheckoutQuery", {
+      pre_checkout_query_id: query.id,
+      ok: valid,
+      ...(!valid ? { error_message: "Счёт недействителен или его нужно создать заново в Pet Together." } : {})
+    });
+    return json({ ok: true, pre_checkout: valid ? "approved" : "rejected" });
+  } catch {
+    return json({ error: "pre_checkout_response_failed" }, 503);
+  }
+}
+
+async function handleSuccessfulPlusPayment(message: any, updateId: number, env: Env): Promise<Response> {
+  const payment = message.successful_payment;
+  const payerId = String(message.from?.id || "");
+  const payload = typeof payment?.invoice_payload === "string" ? payment.invoice_payload : "";
+  const chargeId = typeof payment?.telegram_payment_charge_id === "string" ? payment.telegram_payment_charge_id : "";
+  const amount = Number(payment?.total_amount);
+  const expirySeconds = Number(payment?.subscription_expiration_date);
+  if (!payerId || !payload || !chargeId || payment?.currency !== "XTR" || amount !== 200 ||
+      !Number.isSafeInteger(expirySeconds) || expirySeconds <= Math.floor(Date.now() / 1000)) {
+    console.error("plus_payment_rejected_invalid_fields", updateId);
+    return json({ error: "invalid_successful_payment" }, 400);
+  }
+
+  const payloadHash = await sha256Hex(payload);
+  const now = Date.now();
+  const expiresAt = expirySeconds * 1000;
+  const txId = crypto.randomUUID();
+  const batch = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO payment_transactions
+       (id, pair_id, provider, telegram_payment_charge_id, invoice_payload_hash,
+        payer_telegram_user_id, amount_stars, currency, status, is_recurring,
+        subscription_expires_at, created_at, updated_at)
+       SELECT ?, i.pair_id, 'telegram_stars', ?, ?, ?, ?, 'XTR', 'paid', ?, ?, ?, ?
+       FROM plus_invoice_intents i
+       WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
+         AND i.amount_stars = ? AND i.currency = 'XTR' AND i.status = 'active'`
+    ).bind(txId, chargeId, payloadHash, payerId, amount, payment.is_recurring ? 1 : 0,
+      expiresAt, now, now, payloadHash, payerId, amount),
+    env.DB.prepare(
+      `INSERT INTO pair_subscriptions
+       (pair_id, tier_key, status, provider_charge_id, payer_telegram_user_id,
+        auto_renew_enabled, starts_at, expires_at, updated_at)
+       SELECT pair_id, 'plus', 'active', telegram_payment_charge_id,
+              payer_telegram_user_id, 1, ?, subscription_expires_at, ?
+       FROM payment_transactions WHERE telegram_payment_charge_id = ?
+       ON CONFLICT(pair_id) DO UPDATE SET
+         tier_key = 'plus', status = 'active',
+         provider_charge_id = excluded.provider_charge_id,
+         payer_telegram_user_id = excluded.payer_telegram_user_id,
+         auto_renew_enabled = 1,
+         starts_at = COALESCE(pair_subscriptions.starts_at, excluded.starts_at),
+         expires_at = MAX(COALESCE(pair_subscriptions.expires_at, 0), excluded.expires_at),
+         updated_at = excluded.updated_at
+       WHERE excluded.expires_at >= COALESCE(pair_subscriptions.expires_at, 0)`
+    ).bind(now, now, chargeId),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'successful_payment', ?, ?, 'processed')"
+    ).bind(updateId, now, now)
+  ]);
+  const tx = await env.DB.prepare(
+    "SELECT pair_id, payer_telegram_user_id, amount_stars FROM payment_transactions WHERE telegram_payment_charge_id = ?"
+  ).bind(chargeId).first<{pair_id:string;payer_telegram_user_id:string;amount_stars:number}>();
+  if (!tx || tx.payer_telegram_user_id !== payerId || tx.amount_stars !== 200) {
+    console.error("plus_payment_intent_not_found", updateId);
+    return json({ error: "payment_intent_not_found" }, 400);
+  }
+  if (!batch[0]?.meta?.changes) {
+    const existing = await env.DB.prepare(
+      "SELECT pair_id, payer_telegram_user_id, amount_stars, subscription_expires_at FROM payment_transactions WHERE telegram_payment_charge_id = ?"
+    ).bind(chargeId).first<any>();
+    if (!existing || existing.pair_id !== tx.pair_id || existing.payer_telegram_user_id !== payerId ||
+        Number(existing.amount_stars) !== 200 || Number(existing.subscription_expires_at) !== expiresAt) {
+      return json({ error: "payment_charge_conflict" }, 409);
+    }
+  }
+  return json({ ok: true, payment_recorded: true, pair_id: tx.pair_id });
+}
+
 async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
   const configuredSecret = env.TELEGRAM_WEBHOOK_SECRET;
   const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
@@ -173,6 +290,8 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     return json({ error: "invalid_update" }, 400);
   }
   if (!update || !Number.isSafeInteger(update.update_id) || update.update_id < 0) return json({ error: "invalid_update" }, 400);
+  if (update.pre_checkout_query) return handlePreCheckout(update.pre_checkout_query, env);
+  if (update.message?.successful_payment) return handleSuccessfulPlusPayment(update.message, update.update_id, env);
   const message = update.message;
   if (!message || message.from?.is_bot || !message.chat?.id || !message.message_id || !message.from?.id) {
     await env.DB.prepare(
@@ -448,6 +567,76 @@ export default {
       const membership = await env.DB.prepare(
         "SELECT pair_id FROM pair_members WHERE telegram_user_id = ? ORDER BY joined_at DESC LIMIT 1"
       ).bind(user.id).first<{ pair_id: string }>();
+
+
+      if (membership && url.pathname === "/api/pair/plus/invoice" && request.method === "POST") {
+        const pair = await env.DB.prepare(
+          "SELECT status FROM pairs WHERE id = ?"
+        ).bind(membership.pair_id).first<{status:string}>();
+        const members = await env.DB.prepare(
+          "SELECT COUNT(*) AS count FROM pair_members WHERE pair_id = ?"
+        ).bind(membership.pair_id).first<{count:number}>();
+        if (!pair || pair.status === "closed" || Number(members?.count || 0) !== 2) {
+          return json({ error: "pair_not_ready_for_plus" }, 409);
+        }
+        const now = Date.now();
+        const active = await env.DB.prepare(
+          "SELECT expires_at FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
+        ).bind(membership.pair_id).first<{expires_at:number}>();
+        if (Number(active?.expires_at || 0) > now) {
+          return json({ error: "plus_already_active", expires_at: active!.expires_at }, 409);
+        }
+        const payload = `ptplus_${crypto.randomUUID()}`;
+        const payloadHash = await sha256Hex(payload);
+        const intentId = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at) VALUES (?, ?, ?, ?, 200, 'XTR', 'active', ?)"
+        ).bind(intentId, membership.pair_id, user.id, payloadHash, now).run();
+        try {
+          const invoiceUrl = await callTelegramApi(env, "createInvoiceLink", {
+            title: "Pet Together Plus",
+            description: "Подписка Plus для вашей пары на 30 дней",
+            payload,
+            provider_token: "",
+            currency: "XTR",
+            prices: [{ label: "Pet Together Plus — 30 дней", amount: 200 }],
+            subscription_period: 2592000
+          });
+          return json({ ok: true, invoice_url: invoiceUrl, amount_stars: 200, period_days: 30 });
+        } catch {
+          await env.DB.prepare("UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE id = ?")
+            .bind(Date.now(), intentId).run();
+          return json({ error: "invoice_creation_failed" }, 502);
+        }
+      }
+
+      if (membership && url.pathname === "/api/pair/plus/cancel" && request.method === "POST") {
+        const subscription = await env.DB.prepare(
+          "SELECT payer_telegram_user_id, provider_charge_id, expires_at, auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
+        ).bind(membership.pair_id).first<{payer_telegram_user_id:string|null;provider_charge_id:string|null;expires_at:number;auto_renew_enabled:number}>();
+        if (!subscription || !subscription.provider_charge_id || !subscription.payer_telegram_user_id) {
+          return json({ error: "active_telegram_subscription_not_found" }, 404);
+        }
+        if (subscription.payer_telegram_user_id !== user.id) {
+          return json({ error: "only_payer_can_cancel_renewal" }, 403);
+        }
+        if (!subscription.auto_renew_enabled) {
+          return json({ ok: true, auto_renew_enabled: false, expires_at: subscription.expires_at });
+        }
+        try {
+          await callTelegramApi(env, "editUserStarSubscription", {
+            user_id: Number(user.id),
+            telegram_payment_charge_id: subscription.provider_charge_id,
+            is_canceled: true
+          });
+          await env.DB.prepare(
+            "UPDATE pair_subscriptions SET auto_renew_enabled = 0, updated_at = ? WHERE pair_id = ? AND payer_telegram_user_id = ?"
+          ).bind(Date.now(), membership.pair_id, user.id).run();
+          return json({ ok: true, auto_renew_enabled: false, expires_at: subscription.expires_at });
+        } catch {
+          return json({ error: "telegram_subscription_cancel_failed" }, 502);
+        }
+      }
 
       if (membership && url.pathname === "/api/pair/invite" && request.method === "POST") {
         const pair = await env.DB.prepare("SELECT status FROM pairs WHERE id = ?").bind(membership.pair_id).first<{ status: string }>();
