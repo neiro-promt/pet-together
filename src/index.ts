@@ -474,6 +474,22 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       `
     ).bind(crypto.randomUUID(), pair.id, chatId, String(message.message_id), senderId, day, now, update.update_id, pair.id, day, pair.id, update.update_id, pair.id, now),
     env.DB.prepare(
+      `INSERT INTO pair_quest_progress (pair_id, quest_id, progress, completed_at)
+       SELECT pair_id, 'welcome_together', 1, ?
+       FROM activity_events WHERE source_update_id = ? AND counted = 1
+       ON CONFLICT(pair_id, quest_id) DO UPDATE SET
+         progress = 1, completed_at = COALESCE(pair_quest_progress.completed_at, excluded.completed_at)`
+    ).bind(now, update.update_id),
+    env.DB.prepare(
+      `INSERT INTO pair_quest_progress (pair_id, quest_id, progress, completed_at)
+       SELECT pair_id, 'daily_hello', 1, NULL
+       FROM activity_events WHERE source_update_id = ? AND counted = 1
+       ON CONFLICT(pair_id, quest_id) DO UPDATE SET
+         progress = MIN(100, pair_quest_progress.progress + 1),
+         completed_at = CASE WHEN pair_quest_progress.progress + 1 >= 100
+           THEN COALESCE(pair_quest_progress.completed_at, ?) ELSE pair_quest_progress.completed_at END`
+    ).bind(update.update_id, now),
+    env.DB.prepare(
       `INSERT INTO daily_progress (pair_id, event_day, counted_messages, points_awarded, tier_key, multiplier, updated_at)
        SELECT pair_id, event_day, 1, points_delta,
          CASE WHEN EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?) THEN 'plus' ELSE 'free' END,
@@ -926,6 +942,73 @@ export default {
           "SELECT i.item_id, i.acquired_at, i.source, c.category, c.rarity, c.title, c.description FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? ORDER BY i.acquired_at DESC"
         ).bind(membership!.pair_id).all();
         return json({ items: inventory.results });
+      }
+
+      if (url.pathname === "/api/pair/quests/claim" && request.method === "POST") {
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
+        const body = parsedBody.value as { quest_id?: string } | null;
+        if (!body || typeof body.quest_id !== "string" || !/^[a-z0-9_]{1,64}$/.test(body.quest_id)) {
+          return json({ error: "valid_quest_id_required" }, 400);
+        }
+        const now = Date.now();
+        const claimed = await env.DB.batch([
+          env.DB.prepare(
+            `UPDATE pair_quest_progress SET claimed_at = ?
+             WHERE pair_id = ? AND quest_id = ? AND completed_at IS NOT NULL AND claimed_at IS NULL
+               AND EXISTS (
+                 SELECT 1 FROM quests q WHERE q.quest_id = pair_quest_progress.quest_id
+                   AND q.is_available = 1
+                   AND (q.plus_only = 0 OR EXISTS (
+                     SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = pair_quest_progress.pair_id
+                       AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?
+                   ))
+                   AND (q.reward_points = 0 OR EXISTS (
+                     SELECT 1 FROM pets p WHERE p.pair_id = pair_quest_progress.pair_id
+                   ))
+               )`
+          ).bind(now, membership!.pair_id, body.quest_id, now),
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO pair_inventory (pair_id, item_id, acquired_at, source)
+             SELECT p.pair_id, q.reward_item_id, ?, 'quest'
+             FROM pair_quest_progress p JOIN quests q ON q.quest_id = p.quest_id
+             WHERE p.pair_id = ? AND p.quest_id = ? AND p.claimed_at = ?
+               AND q.reward_item_id IS NOT NULL`
+          ).bind(now, membership!.pair_id, body.quest_id, now),
+          env.DB.prepare(
+            `UPDATE pets SET
+               total_points = MIN(54000, total_points + (
+                 SELECT q.reward_points FROM quests q
+                 WHERE q.quest_id = ? AND EXISTS (
+                   SELECT 1 FROM pair_quest_progress p WHERE p.pair_id = pets.pair_id
+                     AND p.quest_id = q.quest_id AND p.claimed_at = ?
+                 )
+               )),
+               stage_key = CASE
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 54000 THEN 'ancient'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 43800 THEN 'adult'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 33600 THEN 'teen'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 23400 THEN 'young'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 13200 THEN 'baby'
+                 ELSE stage_key END,
+               hatched_at = CASE WHEN hatched_at IS NULL AND total_points + (
+                 SELECT q.reward_points FROM quests q WHERE q.quest_id = ?
+               ) >= 3000 THEN ? ELSE hatched_at END,
+               updated_at = ?
+             WHERE pair_id = ? AND EXISTS (
+               SELECT 1 FROM pair_quest_progress p WHERE p.pair_id = pets.pair_id
+                 AND p.quest_id = ? AND p.claimed_at = ?
+             )`
+          ).bind(body.quest_id, now, body.quest_id, body.quest_id, body.quest_id, body.quest_id,
+            body.quest_id, body.quest_id, now, now, membership!.pair_id, body.quest_id, now)
+        ]);
+        if (!claimed[0]?.meta?.changes) {
+          return json({ error: "quest_not_completed_or_already_claimed" }, 409);
+        }
+        const reward = await env.DB.prepare(
+          "SELECT reward_points, reward_item_id FROM quests WHERE quest_id = ?"
+        ).bind(body.quest_id).first<{reward_points:number;reward_item_id:string|null}>();
+        return json({ ok: true, claimed: true, reward: reward || null });
       }
 
       if (url.pathname === "/api/pair/quests" && request.method === "GET") {
