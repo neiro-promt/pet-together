@@ -1,0 +1,26 @@
+# Shared pet room and progress dashboard
+
+## Added to the Mini App
+
+After a pair is fully connected (two members, both activity consents, Telegram group linked), `index.html` displays a shared pet dashboard with:
+
+- a starter-room scene and animated pet/egg placeholder;
+- current stage and total progress toward 54,000 points;
+- today's pair-wide points and counted-message totals;
+- current Free/Plus tier and daily limits;
+- shared inventory from `GET /api/pair/inventory`;
+- pair quests from `GET /api/pair/quests`;
+- room theme from `GET /api/pair/room`;
+- hatch reveal scene after the 3,000-point threshold, using `GET /api/pair/pet/reveal`.
+
+The reveal is requested only after the progress endpoint reports that the hatch threshold has been reached. The client then displays the creature mapping returned by the server. No species name or species key is added to the egg-selection screen.
+
+## Visual asset status
+
+The room is currently a CSS concept scene with placeholder emoji creatures and simple motion. These are not final pixel-art sprite assets. Each creature still needs production pixel-art sprites for all six states (egg plus five evolution stages), plus idle and interaction animations.
+
+## Data and deployment status
+
+The dashboard uses existing Worker read endpoints and does not add schema migrations. It expects migrations 0001–0008 to be applied and the Worker to be deployed. It has not been tested against a live D1 database or a real Telegram Mini App session.
+
+The hatch reveal is presented once per pet on the current browser using local storage. This is a presentation convenience, not a server-side reward or progression event.
