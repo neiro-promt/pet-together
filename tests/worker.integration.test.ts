@@ -152,6 +152,29 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(pairs?.count).toBe(1);
   });
 
+  it("links a pair correctly when both /link confirmations arrive concurrently", async () => {
+    const userA = 710000161;
+    const userB = 710000162;
+    const chatId = -100710000161;
+    const created = await api(userA, "/api/pair/create", "POST", {});
+    expect(created.response.status).toBe(201);
+    const invite = await api(userA, "/api/pair/invite", "POST", {});
+    expect(invite.response.status).toBe(201);
+    expect((await api(userB, "/api/pair/join", "POST", { token: invite.data.invite_token })).response.status).toBe(200);
+    expect((await api(userA, "/api/pair/consent", "POST", { consent: true })).response.status).toBe(200);
+    expect((await api(userB, "/api/pair/consent", "POST", { consent: true })).response.status).toBe(200);
+
+    const confirmations = await Promise.all([
+      webhook(710001601, 61, userA, chatId, "/link"),
+      webhook(710001602, 62, userB, chatId, "/link")
+    ]);
+    expect(confirmations.every(result => result.data.link_status !== "link_conflict")).toBe(true);
+    const pair = await env.DB.prepare("SELECT status, telegram_chat_id FROM pairs WHERE id = ?")
+      .bind(created.data.pair_id).first<{status:string;telegram_chat_id:string|null}>();
+    expect(pair?.status).toBe("active");
+    expect(pair?.telegram_chat_id).toBe(String(chatId));
+  });
+
   it("rejects linking one Telegram group to two different pairs", async () => {
     const firstChat = -100710000901;
     await createLinkedPair(710000901, 710000902, firstChat);
