@@ -659,9 +659,17 @@ export default {
         const payload = `ptplus_${crypto.randomUUID()}`;
         const payloadHash = await sha256Hex(payload);
         const intentId = crypto.randomUUID();
-        await env.DB.prepare(
-          "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'XTR', 'pending', ?, ?)"
-        ).bind(intentId, membership.pair_id, user.id, payloadHash, price, now, now + 900000).run();
+        try {
+          await env.DB.prepare(
+            "INSERT INTO plus_invoice_intents (id, pair_id, payer_telegram_user_id, invoice_payload_hash, amount_stars, currency, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'XTR', 'pending', ?, ?)"
+          ).bind(intentId, membership.pair_id, user.id, payloadHash, price, now, now + 900000).run();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (message.includes("UNIQUE constraint failed: plus_invoice_intents.pair_id")) {
+            return json({ error: "plus_invoice_already_exists" }, 409);
+          }
+          throw error;
+        }
         try {
           const invoiceUrl = await callTelegramApi(env, "createInvoiceLink", {
             title: "Pet Together Plus",
