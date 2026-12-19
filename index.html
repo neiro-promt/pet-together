@@ -64,6 +64,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .room-plant{position:absolute;right:30px;top:8px;font-size:24px;filter:drop-shadow(2px 2px #30243c)}
 .pet-avatar{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:76px;line-height:1;filter:drop-shadow(4px 5px 0 #21182d);image-rendering:pixelated;animation:petBob 2.8s steps(4,end) infinite}
 .pet-avatar.egg{font-size:82px;animation:eggBob 2s steps(4,end) infinite}
+.creature-sprite{width:76px;height:76px;display:block;font-size:0;background-image:url("assets/creatures/creature-roster.svg");background-repeat:no-repeat;background-size:1000% 100%;image-rendering:pixelated;background-position:0 center}.hatch-creature.creature-sprite{width:104px;height:104px;margin:10px auto}
 .pet-platform{position:absolute;left:50%;bottom:23px;transform:translateX(-50%);width:130px;height:17px;border-radius:50%;background:#1b172b88;box-shadow:0 6px 0 #261d36}
 .pet-room-label{position:absolute;left:10px;bottom:8px;font-size:10px;font-weight:900;color:#fff0d6;text-shadow:1px 2px #21182d}
 @keyframes petBob{0%,100%{transform:translate(-50%,-50%) translateY(0)}50%{transform:translate(-50%,-54%) translateY(-4px)}}
@@ -206,15 +207,15 @@ confirm.addEventListener("click",async()=>{if(!chosen)return;try{const current=a
 refresh();
 
 const creatureData={
- moon_cat:{name:"Лунный кот",title:"Небесный страж",emoji:"🐈‍⬛",intro:"Тихий хранитель звёзд теперь часть вашей истории."},
- dawn_axolotl:{name:"Аксолотль Зари",title:"Водный дух",emoji:"🦎",intro:"Любопытный водный дух выбрал вас своей семьёй."},
- forest_bear:{name:"Лесной медведь",title:"Хранитель леса",emoji:"🐻",intro:"Добрый хранитель леса проснулся рядом с вами."},
- fire_dragon:{name:"Огненный дракончик",title:"Наследник вулкана",emoji:"🐉",intro:"Маленькая искра большого драконьего приключения."},
- garden_fairy:{name:"Садовая фея",title:"Цветочный дух",emoji:"🧚",intro:"В вашей комнате расцвела маленькая магия."},
- storm_wolf:{name:"Грозовой волк",title:"Дух бури",emoji:"🐺",intro:"Верный дух бури нашёл свою пару."},
- desert_fennec:{name:"Пустынный фенек",title:"Странник песков",emoji:"🦊",intro:"Проворный странник песков начинает путь вместе с вами."},
- polar_owl:{name:"Полярная сова",title:"Ледяной оракул",emoji:"🦉",intro:"Мудрый ледяной оракул открыл глаза."},
- mechanical_golem:{name:"Механический голем",title:"Страж технологий",emoji:"🤖",intro:"Ваш маленький механизм ожил и выбрал вас."},
+ moon_cat:{name:"Лунный кот",title:"Небесный страж",emoji:"🐈‍⬛",intro:"Тихий хранитель звёзд теперь часть вашей истории.",spriteIndex:0},
+ dawn_axolotl:{name:"Аксолотль Зари",title:"Водный дух",emoji:"🦎",intro:"Любопытный водный дух выбрал вас своей семьёй.",spriteIndex:1},
+ forest_bear:{name:"Лесной медведь",title:"Хранитель леса",emoji:"🐻",intro:"Добрый хранитель леса проснулся рядом с вами.",spriteIndex:2},
+ fire_dragon:{name:"Огненный дракончик",title:"Наследник вулкана",emoji:"🐉",intro:"Маленькая искра большого драконьего приключения.",spriteIndex:3},
+ garden_fairy:{name:"Садовая фея",title:"Цветочный дух",emoji:"🧚",intro:"В вашей комнате расцвела маленькая магия.",spriteIndex:4},
+ storm_wolf:{name:"Грозовой волк",title:"Дух бури",emoji:"🐺",intro:"Верный дух бури нашёл свою пару.",spriteIndex:5},
+ desert_fennec:{name:"Пустынный фенек",title:"Странник песков",emoji:"🦊",intro:"Проворный странник песков начинает путь вместе с вами.",spriteIndex:6},
+ polar_owl:{name:"Полярная сова",title:"Ледяной оракул",emoji:"🦉",intro:"Мудрый ледяной оракул открыл глаза.",spriteIndex:7},
+ mechanical_golem:{name:"Механический голем",title:"Страж технологий",emoji:"🤖",intro:"Ваш маленький механизм ожил и выбрал вас.",spriteIndex:8},
  shadow_kitsune:{name:"Теневой кицунэ",title:"Дух сумерек",emoji:"🦊",intro:"Загадочный дух сумерек вышел из своей тайны."}
 };
 const stageNames={egg:"Яйцо",baby:"Малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Древняя форма"};
@@ -252,7 +253,7 @@ async function loadPetDashboard(){
     const creature=creatureData[reveal.species_key]||{name:"Новый питомец",title:"Неизведанная форма",emoji:"✨",intro:"Ваш питомец наконец показался!"};
     $("petName").textContent=creature.name;
     $("petDescription").textContent=creature.title;
-    $("petAvatar").textContent=creature.emoji;$("petAvatar").classList.remove("egg");
+    $("petAvatar").textContent="";$("petAvatar").classList.remove("egg");$("petAvatar").classList.add("creature-sprite");$("petAvatar").style.backgroundPosition=(Number(creature.spriteIndex)*100/9)+"% center";$("petAvatar").setAttribute("aria-label",creature.name);
     $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
     if(!revealShown){const key="pet-together-hatched-"+pet.id;const already=localStorage.getItem(key)==="1";revealShown=true;if(!already){localStorage.setItem(key,"1");showHatch(creature);}}
    }
@@ -272,7 +273,7 @@ function showHatch(creature){
  $("hatchTitle").textContent="Яйцо раскрывает тайну!";
  $("hatchCopy").textContent="Три тысячи очков общей заботы — и вот кто всё это время ждал вас…";
  $("hatchEgg").classList.remove("hidden");$("hatchCreature").classList.add("hidden");$("hatchClose").classList.add("hidden");
- setTimeout(()=>{$("hatchEgg").classList.add("hidden");$("hatchCreature").textContent=creature.emoji;$("hatchCreature").classList.remove("hidden");$("hatchTitle").textContent=creature.name+"!";$("hatchCopy").textContent=creature.intro+" "+creature.title+"."; $("hatchClose").classList.remove("hidden");},1900);
+ setTimeout(()=>{$("hatchEgg").classList.add("hidden");$("hatchCreature").textContent="";$("hatchCreature").classList.add("creature-sprite");$("hatchCreature").style.backgroundPosition=(Number(creature.spriteIndex)*100/9)+"% center";$("hatchCreature").classList.remove("hidden");$("hatchTitle").textContent=creature.name+"!";$("hatchCopy").textContent=creature.intro+" "+creature.title+"."; $("hatchClose").classList.remove("hidden");,spriteIndex:9},1900);
 }
 $("hatchClose").addEventListener("click",()=>$("hatchOverlay").classList.remove("show"));
 $("refreshPet").addEventListener("click",loadPetDashboard);
