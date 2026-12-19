@@ -31,8 +31,10 @@ class MigrationChainTests(unittest.TestCase):
             "pairs", "pair_members", "egg_catalog_public", "egg_species_secret",
             "pair_egg_selections", "pets", "activity_events", "daily_progress",
             "pair_subscriptions", "payment_transactions", "telegram_update_receipts",
-            "inventory_items", "pair_inventory", "pair_room", "quests",
-            "pair_quests", "pair_invites", "member_privacy_consents",
+            "shop_catalog", "pair_inventory", "room_layout", "quests",
+            "pair_quest_progress", "plus_monthly_gifts", "pair_invites", "member_privacy_consents",
+            "achievements", "pair_achievements", "gift_transfers", "seasonal_collections",
+            "seasonal_collection_items", "pair_collection_progress",
             "pair_group_link_confirmations",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
@@ -56,11 +58,14 @@ class MigrationChainTests(unittest.TestCase):
         self.assertTrue(forbidden.isdisjoint(columns))
 
     def test_update_and_message_idempotency_constraints_exist(self):
-        indexes = {
-            row[1] for row in self.db.execute("PRAGMA index_list(activity_events)")
+        indexes = self.db.execute("PRAGMA index_list(activity_events)").fetchall()
+        index_columns = {
+            tuple(row[2] for row in self.db.execute(f"PRAGMA index_info('{index[1]}')"))
+            for index in indexes
         }
-        self.assertTrue(any("source_update_id" in name for name in indexes))
-        self.assertTrue(any("telegram_chat_id" in name for name in indexes))
+        index_names = {index[1] for index in indexes}
+        self.assertIn(("telegram_chat_id", "telegram_message_id"), index_columns)
+        self.assertIn("idx_activity_source_update", index_names)
 
     def test_one_account_cannot_join_two_pairs(self):
         indexes = self.db.execute("PRAGMA index_list(pair_members)").fetchall()
