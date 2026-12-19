@@ -83,6 +83,16 @@ async function createLinkedPair(userA: number, userB: number, chatId: number) {
   return created.data.pair_id as string;
 }
 
+async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
+  const proposal = await api(userA, "/api/pair/egg-selection", "POST", { egg_id: eggId });
+  expect(proposal.response.status).toBe(201);
+  const confirmation = await api(userB, "/api/pair/egg-selection/confirm", "POST", {
+    selection_id: proposal.data.selection_id
+  });
+  expect(confirmation.response.status).toBe(200);
+  expect(confirmation.data.pet_created).toBe(true);
+}
+
 describe("Pet Together Worker + local D1 integration", () => {
   it("authenticates Telegram Mini App sessions and creates a pair", async () => {
     const userId = 710000001;
@@ -129,6 +139,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     const userB = 710000202;
     const chatId = -100710000201;
     const pairId = await createLinkedPair(userA, userB, chatId);
+    await confirmSharedEgg(userA, userB, "egg_01");
     expect((await webhook(710002001, 1, userA, chatId, "before revocation")).data.counted).toBe(true);
     expect((await api(userB, "/api/pair/consent", "POST", { consent: false })).data.activity_enabled).toBe(false);
     const after = await webhook(710002002, 2, userA, chatId, "after revocation");
@@ -170,6 +181,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     const freeB = 710000302;
     const freeChat = -100710000301;
     const freePair = await createLinkedPair(freeA, freeB, freeChat);
+    await confirmSharedEgg(freeA, freeB, "egg_01");
     const now = Date.now();
     const day = new Date(now).toISOString().slice(0, 10);
     await env.DB.prepare(
@@ -186,6 +198,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     const plusB = 710000402;
     const plusChat = -100710000401;
     const plusPair = await createLinkedPair(plusA, plusB, plusChat);
+    await confirmSharedEgg(plusA, plusB, "egg_02");
     await env.DB.prepare(
       "INSERT INTO pair_subscriptions (pair_id, tier_key, status, starts_at, expires_at, updated_at) VALUES (?, 'plus', 'active', ?, ?, ?)"
     ).bind(plusPair, now, now + 30 * 86400000, now).run();
