@@ -1,1 +1,34 @@
-# pet-together
+# Pet Together
+
+> **One pet. Two people. One story.**  
+> Один питомец. Два человека. Одна общая история.
+
+Pet Together is a Telegram Mini App and companion bot about two people raising one shared creature in a richly detailed pixel-art world.
+
+## Project status
+The repository contains the first mobile web prototype. Product rules and the agreed design baseline are documented in docs/GAME_DESIGN.md.
+
+## Core principles
+- One shared pet for two people.
+- Ten genuinely distinct egg families and unique evolution paths.
+- Five evolution stages after the egg.
+- A 540-day intended free-path journey at the maximum free earning rate.
+- Shared pair-wide message limits: Free 1,000/day; Plus 1,500/day.
+- One point per ten eligible messages; second pet unlocks after completing the first and earns 2× points without increasing message caps.
+- The pet never dies and never loses earned progress due to inactivity.
+- Privacy-first bot design: do not store message text.
+- Free-to-play core with cosmetic purchases and shared Plus; real payments require explicit approval.
+
+## Planned architecture
+- Telegram Mini App frontend
+- Telegram Bot API webhook
+- Cloudflare Pages
+- Cloudflare Workers
+- Cloudflare D1
+- GitHub source control
+
+## Quality bar
+Mobile-first, high-detail pixel-art direction; distinct creature silhouettes; polished animations and interaction states; reliable shared progression; secure server-side validation; and thorough testing. A feature is not complete just because it appears on screen.
+
+## Development
+The initial prototype is available in index.html. The full product baseline and delivery sequence are in docs/GAME_DESIGN.md.
