@@ -40,3 +40,9 @@ The sheet is a first-pass compact pixel-art set built from SVG shapes. It is not
 ## Creature idle and reaction animations
 
 The Mini App now animates the revealed creature in the shared room: a subtle idle breathing loop, occasional eye blink, a short happy hop with sparkle when a new counted group message is detected, and a sleepy idle look after three minutes without a newly counted group message while the dashboard is open. Tapping the creature also triggers the happy reaction. These are client-side visual effects only; they do not award points or change game state. Animations respect the operating system's reduced-motion preference.
+
+## Pair quests and reward claims
+
+Counted group activity now updates two shared quests server-side: the first eligible message completes the welcome quest, and 100 eligible messages complete the pair's cumulative message milestone. Quest progress is derived only from accepted, deduplicated activity events; uncounted or replayed Telegram updates do not advance it.
+
+Completed rewards are claimed through the authenticated `POST /api/pair/quests/claim` endpoint. A conditional single-use claim records the claim before granting the configured inventory item and/or points. Duplicate claims return a conflict and cannot grant rewards twice. Plus-only claims require an active pair subscription. The Mini App currently exposes quest status; a dedicated claim button and broader quest rotation remain UI work.
