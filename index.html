@@ -86,7 +86,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .pet-progress-head{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:12px 0 7px}.pet-progress-track{height:13px;border-radius:99px;background:#17152b;overflow:hidden;border:1px solid #66577d}.pet-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#a9efd0,#ffabd0,#ffdf9c);border-radius:99px;transition:width .8s ease}
 .pet-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}.pet-stat{background:#ffffff0b;border-radius:12px;padding:10px}.pet-stat b{display:block;font-size:17px}.pet-stat small{font-size:10px;color:var(--muted)}
 .pet-stage{display:inline-block;border:1px solid #8e789f;border-radius:99px;padding:5px 9px;font-size:10px;color:#ffe0ad;margin-top:8px}
-.pet-section-title{font-size:14px;margin:14px 0 8px}.pet-list{display:grid;gap:7px}.pet-list-item{border-radius:12px;background:#ffffff0b;padding:10px;font-size:12px;line-height:1.45}.pet-list-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.pet-section-title{font-size:14px;margin:14px 0 8px}.pet-list{display:grid;gap:7px}.pet-list-item{border-radius:12px;background:#ffffff0b;padding:10px;font-size:12px;line-height:1.45}.pet-list-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}.quest-claim{margin-top:8px;border:1px solid #c9a5df;border-radius:9px;padding:7px 11px;background:#604a78;color:#fff;font:inherit;font-size:11px;font-weight:700}.quest-claim:disabled{opacity:.55}
 .hatch-overlay{position:fixed;inset:0;z-index:20;background:#100e20ed;display:none;place-items:center;padding:22px;text-align:center}.hatch-overlay.show{display:grid}.hatch-card{width:min(100%,360px);padding:24px 18px;border:2px solid #d5a9e7;border-radius:24px;background:radial-gradient(circle at 50% 20%,#65517c,#29233f 65%,#17152b);box-shadow:0 0 55px #dca9ff55}.hatch-egg{font-size:86px;display:block;animation:crack .65s steps(3,end) infinite alternate}.hatch-title{font-size:24px;margin:12px 0 5px}.hatch-copy{font-size:13px;color:#e4d9ee;line-height:1.5}.hatch-creature{font-size:78px;display:block;margin:10px 0;animation:petBob 1.5s steps(4,end) infinite}.hatch-close{margin-top:16px;border:0;border-radius:13px;padding:12px 18px;background:#ffb6d2;color:#38243e;font:inherit;font-weight:900}
 @keyframes crack{from{transform:rotate(-5deg) scale(1)}to{transform:rotate(5deg) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.pet-avatar,.pet-avatar.egg,.hatch-egg,.hatch-creature{animation:none!important}}
@@ -286,6 +286,30 @@ function renderList(id,items,empty){
  if(!items?.length){const d=document.createElement("div");d.className="pet-list-item";d.textContent=empty;node.append(d);return;}
  items.forEach(item=>{const d=document.createElement("div");d.className="pet-list-item";const title=document.createElement("b");title.textContent=item.title||item.item_id||item.quest_id||"Предмет";d.append(title);const small=document.createElement("small");small.textContent=item.description||item.category||"Общий предмет пары";d.append(small);node.append(d);});
 }
+function renderQuests(quests,subscription){
+ const node=$("petQuests");node.replaceChildren();
+ if(!quests?.length){const empty=document.createElement("div");empty.className="pet-list-item";empty.textContent="Новых заданий пока нет.";node.append(empty);return;}
+ quests.forEach(quest=>{
+  const card=document.createElement("div");card.className="pet-list-item";
+  const title=document.createElement("b");title.textContent=quest.title+(quest.completed_at?" ✓":"");card.append(title);
+  const description=document.createElement("small");description.textContent=quest.description||"Совместное задание";card.append(description);
+  const progress=document.createElement("small");progress.textContent=quest.quest_id==="daily_hello"?(Math.min(100,Number(quest.progress||0))+" / 100 сообщений"):(quest.completed_at?"Выполнено":"Совместный старт");card.append(progress);
+  const reward=document.createElement("small");reward.textContent="Награда: "+(Number(quest.reward_points||0)>0?(quest.reward_points+" очков"):"косметический предмет");card.append(reward);
+  if(quest.claimed_at){const claimed=document.createElement("small");claimed.textContent="Награда получена";card.append(claimed);}
+  else if(quest.completed_at && (!quest.plus_only || subscription?.tier==="plus")){
+   const button=document.createElement("button");button.className="quest-claim";button.type="button";button.textContent="Получить награду";
+   button.addEventListener("click",async()=>{
+    button.disabled=true;button.textContent="Получаем…";
+    try{await api("/pair/quests/claim","POST",{quest_id:quest.quest_id});message("Награда за задание добавлена в общую коллекцию.");await loadPetDashboard();}
+    catch(error){button.disabled=false;button.textContent="Получить награду";message(error.message,true);}
+   });
+   card.append(button);
+  }else if(quest.plus_only && subscription?.tier!=="plus"){
+   const locked=document.createElement("small");locked.textContent="Доступно с Plus";card.append(locked);
+  }
+  node.append(card);
+ });
+}
 async function loadPetDashboard(){
  try{
   const [progress,inventory,quests,room]=await Promise.all([
@@ -352,7 +376,7 @@ async function loadPetDashboard(){
   }
   $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
   renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
-  renderList("petQuests",quests.quests?.map(q=>({...q,title:q.title+(q.completed_at?" ✓":"")})),"Новых заданий пока нет.");
+  renderQuests(quests.quests,progress.subscription);
  }catch(e){$("petDescription").textContent="Не удалось загрузить питомца: "+e.message;}
 }
 function showHatch(creature,stageKey){
