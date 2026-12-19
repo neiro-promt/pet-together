@@ -24,3 +24,9 @@ The room is currently a CSS concept scene with placeholder emoji creatures and s
 The dashboard uses existing Worker read endpoints and does not add schema migrations. It expects migrations 0001–0008 to be applied and the Worker to be deployed. It has not been tested against a live D1 database or a real Telegram Mini App session.
 
 The hatch reveal is presented once per pet on the current browser using local storage. This is a presentation convenience, not a server-side reward or progression event.
+
+## First pixel-style creature sprites
+
+A first 10-creature sprite strip now lives at `assets/creatures/creature-roster.svg`. The Mini App selects the corresponding sprite only after the reveal endpoint returns the hidden species key. The same sprite is used in the room and reveal scene.
+
+This is an initial 32×32-style pixel-block concept sheet, not final production art. It currently contains one representative sprite per species. The five post-egg evolution stages, multiple animation frames, transparent export variants, and detailed animation states still need to be created.
