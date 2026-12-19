@@ -110,9 +110,9 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 describe("Pet Together Worker + local D1 integration", () => {
 
   it("creates pair-wide Plus invoices and activates both members after verified Stars payment", async () => {
-    const userA = 710000181;
-    const userB = 710000182;
-    const chatId = -100710000181;
+    const userA = 710000901;
+    const userB = 710000902;
+    const chatId = -100710000901;
     const pairId = await createLinkedPair(userA, userB, chatId);
 
     let invoicePayload = "";
@@ -152,9 +152,9 @@ describe("Pet Together Worker + local D1 integration", () => {
           "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
         },
         body: JSON.stringify({
-          update_id: 710001811,
+          update_id: 710009811,
           pre_checkout_query: {
-            id: "precheckout-710001811",
+            id: "precheckout-710009811",
             from: { id: userA },
             currency: "XTR",
             total_amount: 200,
@@ -171,7 +171,7 @@ describe("Pet Together Worker + local D1 integration", () => {
           "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
         },
         body: JSON.stringify({
-          update_id: 710001812,
+          update_id: 710009812,
           message: {
             message_id: 812,
             from: { id: userA, is_bot: false },
@@ -180,7 +180,7 @@ describe("Pet Together Worker + local D1 integration", () => {
               currency: "XTR",
               total_amount: 200,
               invoice_payload: payload,
-              telegram_payment_charge_id: "test-charge-710001812",
+              telegram_payment_charge_id: "test-charge-710009812",
               is_recurring: false,
               is_first_recurring: true,
               subscription_expiration_date: Math.floor(Date.now() / 1000) + 2592000
@@ -207,7 +207,7 @@ describe("Pet Together Worker + local D1 integration", () => {
           "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
         },
         body: JSON.stringify({
-          update_id: 710001813,
+          update_id: 710009813,
           subscription: { user: { id: userA }, invoice_payload: payload, state: "canceled" }
         })
       }));
@@ -224,7 +224,7 @@ describe("Pet Together Worker + local D1 integration", () => {
           "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
         },
         body: JSON.stringify({
-          update_id: 710001814,
+          update_id: 710009814,
           message: {
             message_id: 814,
             from: { id: userA, is_bot: false },
@@ -233,7 +233,7 @@ describe("Pet Together Worker + local D1 integration", () => {
               currency: "XTR",
               total_amount: 200,
               invoice_payload: payload,
-              telegram_payment_charge_id: "test-charge-710001812"
+              telegram_payment_charge_id: "test-charge-710009812"
             }
           }
         })
