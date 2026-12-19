@@ -116,11 +116,18 @@ describe("Pet Together Worker + local D1 integration", () => {
     const pairId = await createLinkedPair(userA, userB, chatId);
 
     let invoicePayload = "";
+    let canceledChargeId = "";
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/createInvoiceLink")) {
         invoicePayload = String((JSON.parse(String(init?.body || "{}")) as any).payload || "");
         return new Response(JSON.stringify({ ok: true, result: "https://t.me/$test_plus_invoice" }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      if (url.endsWith("/editUserStarSubscription")) {
+        canceledChargeId = String((JSON.parse(String(init?.body || "{}")) as any).telegram_payment_charge_id || "");
+        return new Response(JSON.stringify({ ok: true, result: true }), {
           status: 200, headers: { "content-type": "application/json" }
         });
       }
@@ -200,8 +207,44 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(subscription?.payer_telegram_user_id).toBe(String(userA));
       expect(Number(subscription?.expires_at)).toBeGreaterThan(Date.now());
 
+      const firstChargeId = "test-charge-710009812";
+      const renewalResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009815,
+          message: {
+            message_id: 815,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            successful_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: payload,
+              telegram_payment_charge_id: "renewal-charge-710009815",
+              is_recurring: true,
+              subscription_expiration_date: Math.floor(Date.now() / 1000) + 2 * 2592000
+            }
+          }
+        })
+      }));
+      expect(renewalResponse.status).toBe(200);
+      const chargeState = await env.DB.prepare(
+        "SELECT provider_charge_id, subscription_charge_id FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(chargeState?.provider_charge_id).toBe("renewal-charge-710009815");
+      expect(chargeState?.subscription_charge_id).toBe(firstChargeId);
+
       const partnerProgress = await api(userB, "/api/pair/progress");
       expect(partnerProgress.data.subscription.tier).toBe("plus");
+      const partnerCancel = await api(userB, "/api/pair/plus/cancel", "POST", {});
+      expect(partnerCancel.response.status).toBe(403);
+      const payerCancel = await api(userA, "/api/pair/plus/cancel", "POST", {});
+      expect(payerCancel.response.status).toBe(200);
+      expect(canceledChargeId).toBe(firstChargeId);
 
       const canceled = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
@@ -236,7 +279,7 @@ describe("Pet Together Worker + local D1 integration", () => {
               currency: "XTR",
               total_amount: 200,
               invoice_payload: payload,
-              telegram_payment_charge_id: "test-charge-710009812"
+              telegram_payment_charge_id: "renewal-charge-710009815"
             }
           }
         })
