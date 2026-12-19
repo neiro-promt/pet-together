@@ -94,6 +94,21 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
 }
 
 describe("Pet Together Worker + local D1 integration", () => {
+  it("blocks egg selection until both consents and the group link are active", async () => {
+    const userA = 710000601;
+    const userB = 710000602;
+    const created = await api(userA, "/api/pair/create", "POST", {});
+    expect(created.response.status).toBe(201);
+    const invite = await api(userA, "/api/pair/invite", "POST", {});
+    expect(invite.response.status).toBe(201);
+    expect((await api(userB, "/api/pair/join", "POST", { token: invite.data.invite_token })).response.status).toBe(200);
+    expect((await api(userA, "/api/pair/consent", "POST", { consent: true })).response.status).toBe(200);
+    expect((await api(userB, "/api/pair/consent", "POST", { consent: true })).response.status).toBe(200);
+    const selection = await api(userA, "/api/pair/egg-selection", "POST", { egg_id: "egg_01" });
+    expect(selection.response.status).toBe(409);
+    expect(selection.data.error).toBe("pair_not_ready_for_egg_selection");
+  });
+
   it("authenticates Telegram Mini App sessions and creates a pair", async () => {
     const userId = 710000001;
     const created = await api(userId, "/api/pair/create", "POST", {});
