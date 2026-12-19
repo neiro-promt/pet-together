@@ -179,6 +179,10 @@ describe("Pet Together Worker + local D1 integration", () => {
         })
       }));
       expect(preCheckout.status).toBe(200);
+      // Once Telegram approved pre-checkout, webhook delivery may arrive after the local invoice timeout.
+      await env.DB.prepare(
+        "UPDATE plus_invoice_intents SET expires_at = ? WHERE pair_id = ?"
+      ).bind(Date.now() - 1, pairId).run();
 
       const paymentResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
