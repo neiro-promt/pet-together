@@ -254,6 +254,50 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
   return json({ ok: true, payment_recorded: true, pair_id: tx.pair_id });
 }
 
+
+async function handleSubscriptionStateUpdate(subscription: any, updateId: number, env: Env): Promise<Response> {
+  const payload = typeof subscription.invoice_payload === "string" ? subscription.invoice_payload : "";
+  const payerId = String(subscription.user?.id || "");
+  const state = subscription.state;
+  if (!payload || !payerId || !["active", "canceled", "failed"].includes(state)) {
+    return json({ error: "invalid_subscription_update" }, 400);
+  }
+  const payloadHash = await sha256Hex(payload);
+  const intent = await env.DB.prepare(
+    "SELECT pair_id FROM plus_invoice_intents WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?"
+  ).bind(payloadHash, payerId).first<{pair_id:string}>();
+  if (!intent) return json({ ok: true, ignored: true, reason: "subscription_intent_not_found" });
+  const autoRenew = state === "active" ? 1 : 0;
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE pair_subscriptions SET auto_renew_enabled = ?, updated_at = ? WHERE pair_id = ? AND payer_telegram_user_id = ? AND tier_key = 'plus'"
+    ).bind(autoRenew, Date.now(), intent.pair_id, payerId),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'subscription_state', ?, ?, 'processed')"
+    ).bind(updateId, Date.now(), Date.now())
+  ]);
+  return json({ ok: true, subscription_state: state });
+}
+
+async function handleRefundedPayment(message: any, updateId: number, env: Env): Promise<Response> {
+  const payment = message.refunded_payment;
+  const chargeId = typeof payment?.telegram_payment_charge_id === "string" ? payment.telegram_payment_charge_id : "";
+  if (!chargeId) return json({ error: "invalid_refunded_payment" }, 400);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE payment_transactions SET status = 'refunded', updated_at = ? WHERE telegram_payment_charge_id = ? AND status = 'paid'"
+    ).bind(now, chargeId),
+    env.DB.prepare(
+      "UPDATE pair_subscriptions SET tier_key = 'free', status = 'refunded', auto_renew_enabled = 0, updated_at = ? WHERE provider_charge_id = ? AND status = 'active'"
+    ).bind(now, chargeId),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'refunded_payment', ?, ?, 'processed')"
+    ).bind(updateId, now, now)
+  ]);
+  return json({ ok: true, refund_recorded: true });
+}
+
 async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
   const configuredSecret = env.TELEGRAM_WEBHOOK_SECRET;
   const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
@@ -295,7 +339,9 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   }
   if (!update || !Number.isSafeInteger(update.update_id) || update.update_id < 0) return json({ error: "invalid_update" }, 400);
   if (update.pre_checkout_query) return handlePreCheckout(update.pre_checkout_query, env);
+  if (update.subscription) return handleSubscriptionStateUpdate(update.subscription, update.update_id, env);
   if (update.message?.successful_payment) return handleSuccessfulPlusPayment(update.message, update.update_id, env);
+  if (update.message?.refunded_payment) return handleRefundedPayment(update.message, update.update_id, env);
   const message = update.message;
   if (!message || message.from?.is_bot || !message.chat?.id || !message.message_id || !message.from?.id) {
     await env.DB.prepare(
