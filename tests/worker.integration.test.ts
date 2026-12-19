@@ -139,6 +139,44 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(count?.count).toBe(1);
   });
 
+  it("enforces the shared Free and Plus daily message caps", async () => {
+    const freeA = 710000301;
+    const freeB = 710000302;
+    const freeChat = -100710000301;
+    const freePair = await createLinkedPair(freeA, freeB, freeChat);
+    const now = Date.now();
+    const day = new Date(now).toISOString().slice(0, 10);
+    await env.DB.prepare(
+      "INSERT INTO daily_progress (pair_id, event_day, counted_messages, points_awarded, tier_key, multiplier, updated_at) VALUES (?, ?, 1000, 100, 'free', 1, ?)"
+    ).bind(freePair, day, now).run();
+    const freeOverCap = await webhook(710003001, 710003001, freeA, freeChat, "over Free cap");
+    expect(freeOverCap.data.counted).toBe(false);
+    const freeProgress = await env.DB.prepare(
+      "SELECT counted_messages FROM daily_progress WHERE pair_id = ? AND event_day = ?"
+    ).bind(freePair, day).first<{counted_messages:number}>();
+    expect(freeProgress?.counted_messages).toBe(1000);
+
+    const plusA = 710000401;
+    const plusB = 710000402;
+    const plusChat = -100710000401;
+    const plusPair = await createLinkedPair(plusA, plusB, plusChat);
+    await env.DB.prepare(
+      "INSERT INTO pair_subscriptions (pair_id, tier_key, status, starts_at, expires_at, updated_at) VALUES (?, 'plus', 'active', ?, ?, ?)"
+    ).bind(plusPair, now, now + 30 * 86400000, now).run();
+    await env.DB.prepare(
+      "INSERT INTO daily_progress (pair_id, event_day, counted_messages, points_awarded, tier_key, multiplier, updated_at) VALUES (?, ?, 1499, 149, 'plus', 1, ?)"
+    ).bind(plusPair, day, now).run();
+    const lastPlusMessage = await webhook(710004001, 710004001, plusA, plusChat, "last Plus message");
+    expect(lastPlusMessage.data.counted).toBe(true);
+    const plusOverCap = await webhook(710004002, 710004002, plusA, plusChat, "over Plus cap");
+    expect(plusOverCap.data.counted).toBe(false);
+    const plusProgress = await env.DB.prepare(
+      "SELECT counted_messages, points_awarded FROM daily_progress WHERE pair_id = ? AND event_day = ?"
+    ).bind(plusPair, day).first<{counted_messages:number;points_awarded:number}>();
+    expect(plusProgress?.counted_messages).toBe(1500);
+    expect(plusProgress?.points_awarded).toBe(150);
+  });
+
   it("runs invite, consent, group linking, egg confirmation, activity and hatch reveal", async () => {
     const userA = 710000101;
     const userB = 710000102;
