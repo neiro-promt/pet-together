@@ -216,6 +216,11 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(subscription?.status).toBe("active");
       expect(subscription?.payer_telegram_user_id).toBe(String(userA));
       expect(Number(subscription?.expires_at)).toBeGreaterThan(Date.now());
+      const plusQuest = await env.DB.prepare(
+        "SELECT progress, completed_at FROM pair_quest_progress WHERE pair_id = ? AND quest_id = 'plus_creator'"
+      ).bind(pairId).first<any>();
+      expect(plusQuest?.progress).toBe(1);
+      expect(plusQuest?.completed_at).not.toBeNull();
 
       const firstChargeId = "test-charge-710009812";
       const renewalResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
