@@ -52,6 +52,30 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .mini-btn:disabled{opacity:.45}.statusline{border-radius:12px;padding:10px;background:#ffffff0b;color:#d9d1e8;font-size:12px;line-height:1.5;margin:10px 0}
 .consentbox{display:flex;gap:9px;align-items:flex-start;color:#ddd5e8;font-size:12px;line-height:1.45;margin:10px 0}.consentbox input{margin-top:3px;accent-color:#ffabd0}
 .hidden{display:none!important}.api-warning{color:#ffd49d}
+ 
+.pet-dashboard{display:none;margin:18px 0 24px;animation:fadeIn .45s ease both}
+.pet-dashboard.visible{display:block}
+.pet-panel{border:1px solid #66577d;background:linear-gradient(145deg,#302747,#211e37);border-radius:20px;padding:15px;margin:12px 0;box-shadow:0 12px 28px #08071444}
+.pet-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.pet-top h2{margin:0;font-size:19px}.pet-sub{color:var(--muted);font-size:11px;margin-top:4px}
+.pet-room{height:210px;border-radius:16px;position:relative;overflow:hidden;margin-top:12px;border:3px solid #59476d;background-color:#292b4b;background-image:linear-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(90deg,#ffffff0c 1px,transparent 1px),linear-gradient(180deg,#46446e,#393052 72%,#5a3f55 72%,#4a344d);background-size:12px 12px,12px 12px,100% 100%}
+.room-window{position:absolute;top:17px;left:18px;width:62px;height:62px;border:5px solid #a68bb9;border-radius:8px;background:linear-gradient(#6f83a9,#f2b9cb);box-shadow:inset 0 0 0 4px #393052}
+.room-window:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;background:#a68bb9}.room-window:before{content:"";position:absolute;top:50%;left:0;right:0;height:4px;background:#a68bb9}
+.room-shelf{position:absolute;right:15px;top:32px;width:58px;height:9px;background:#a77b72;box-shadow:0 9px 0 #5c405c}
+.room-plant{position:absolute;right:30px;top:8px;font-size:24px;filter:drop-shadow(2px 2px #30243c)}
+.pet-avatar{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:76px;line-height:1;filter:drop-shadow(4px 5px 0 #21182d);image-rendering:pixelated;animation:petBob 2.8s steps(4,end) infinite}
+.pet-avatar.egg{font-size:82px;animation:eggBob 2s steps(4,end) infinite}
+.pet-platform{position:absolute;left:50%;bottom:23px;transform:translateX(-50%);width:130px;height:17px;border-radius:50%;background:#1b172b88;box-shadow:0 6px 0 #261d36}
+.pet-room-label{position:absolute;left:10px;bottom:8px;font-size:10px;font-weight:900;color:#fff0d6;text-shadow:1px 2px #21182d}
+@keyframes petBob{0%,100%{transform:translate(-50%,-50%) translateY(0)}50%{transform:translate(-50%,-54%) translateY(-4px)}}
+@keyframes eggBob{0%,100%{transform:translate(-50%,-50%) rotate(-3deg)}50%{transform:translate(-50%,-54%) rotate(3deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.pet-progress-head{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:12px 0 7px}.pet-progress-track{height:13px;border-radius:99px;background:#17152b;overflow:hidden;border:1px solid #66577d}.pet-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#a9efd0,#ffabd0,#ffdf9c);border-radius:99px;transition:width .8s ease}
+.pet-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}.pet-stat{background:#ffffff0b;border-radius:12px;padding:10px}.pet-stat b{display:block;font-size:17px}.pet-stat small{font-size:10px;color:var(--muted)}
+.pet-stage{display:inline-block;border:1px solid #8e789f;border-radius:99px;padding:5px 9px;font-size:10px;color:#ffe0ad;margin-top:8px}
+.pet-section-title{font-size:14px;margin:14px 0 8px}.pet-list{display:grid;gap:7px}.pet-list-item{border-radius:12px;background:#ffffff0b;padding:10px;font-size:12px;line-height:1.45}.pet-list-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.hatch-overlay{position:fixed;inset:0;z-index:20;background:#100e20ed;display:none;place-items:center;padding:22px;text-align:center}.hatch-overlay.show{display:grid}.hatch-card{width:min(100%,360px);padding:24px 18px;border:2px solid #d5a9e7;border-radius:24px;background:radial-gradient(circle at 50% 20%,#65517c,#29233f 65%,#17152b);box-shadow:0 0 55px #dca9ff55}.hatch-egg{font-size:86px;display:block;animation:crack .65s steps(3,end) infinite alternate}.hatch-title{font-size:24px;margin:12px 0 5px}.hatch-copy{font-size:13px;color:#e4d9ee;line-height:1.5}.hatch-creature{font-size:78px;display:block;margin:10px 0;animation:petBob 1.5s steps(4,end) infinite}.hatch-close{margin-top:16px;border:0;border-radius:13px;padding:12px 18px;background:#ffb6d2;color:#38243e;font:inherit;font-weight:900}
+@keyframes crack{from{transform:rotate(-5deg) scale(1)}to{transform:rotate(5deg) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.pet-avatar,.pet-avatar.egg,.hatch-egg,.hatch-creature{animation:none!important}}
 </style>
 </head>
 <body>
@@ -83,6 +107,31 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 <button class="egg-card" data-id="egg_10" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#725c9e,#40365f 70%,#24233f)"><span class="egg j"><i></i></span></div><div class="label"><b>Чернильная комета</b><span class="number">10</span></div><div class="mystery">Что-то мерцает в темноте…</div></button>
 </section>
 <div class="bottom hidden" id="eggControls"><p class="selection" id="selection" aria-live="polite">Выберите яйцо, которое вам приглянулось</p><button class="action" id="confirm" disabled>Предложить это яйцо 💗</button><p class="note">Выбор сохраняется для вашей пары. Второй участник должен подтвердить яйцо. Вид питомца останется секретом до вылупления.</p></div>
+<section class="pet-dashboard" id="petDashboard" aria-live="polite">
+ <div class="pet-panel">
+  <div class="pet-top"><div><h2 id="petName">Ваш общий питомец</h2><div class="pet-sub" id="petDescription">Ваш маленький общий мир начинается здесь.</div></div><button class="mini-btn" id="refreshPet">↻ Обновить</button></div>
+  <div class="pet-room" aria-label="Комната вашего питомца">
+   <div class="room-window"></div><div class="room-shelf"></div><div class="room-plant">🪴</div>
+   <div class="pet-platform"></div><div class="pet-avatar egg" id="petAvatar">🥚</div>
+   <div class="pet-room-label" id="roomLabel">НАША КОМНАТА · СТАРТОВАЯ</div>
+  </div>
+  <div class="pet-stage" id="petStage">Яйцо · начало истории</div>
+  <div class="pet-progress-head"><b>Путь развития</b><span id="petPoints">0 / 54 000</span></div>
+  <div class="pet-progress-track"><div class="pet-progress-fill" id="petProgressFill"></div></div>
+  <div class="pet-stats">
+   <div class="pet-stat"><b id="todayPoints">0</b><small>очков сегодня</small></div>
+   <div class="pet-stat"><b id="todayMessages">0</b><small>засчитанных сообщений</small></div>
+   <div class="pet-stat"><b id="dailyCap">100 / 100</b><small>дневной лимит очков</small></div>
+   <div class="pet-stat"><b id="petTier">FREE</b><small>план пары</small></div>
+  </div>
+  <p class="pet-sub" id="petHint">Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс.</p>
+ </div>
+ <div class="pet-panel"><h3 class="pet-section-title">🎒 Наш инвентарь</h3><div class="pet-list" id="petInventory"><div class="pet-list-item">Пока здесь пусто.<small>Украшения и предметы появятся по мере игры.</small></div></div></div>
+ <div class="pet-panel"><h3 class="pet-section-title">📜 Совместные задания</h3><div class="pet-list" id="petQuests"><div class="pet-list-item">Загружаем задания…</div></div></div>
+</section>
+<div class="hatch-overlay" id="hatchOverlay" role="dialog" aria-modal="true" aria-labelledby="hatchTitle">
+ <div class="hatch-card"><span class="hatch-egg" id="hatchEgg">🥚</span><h2 class="hatch-title" id="hatchTitle">Что-то просыпается…</h2><p class="hatch-copy" id="hatchCopy">Ваша общая история открывает первую тайну.</p><span class="hatch-creature hidden" id="hatchCreature"></span><button class="hatch-close hidden" id="hatchClose">Познакомиться 💗</button></div>
+</div>
 </main>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -119,7 +168,7 @@ async function refresh(){
   show("consentStep",pairState.member_count===2);show("groupStep",pairState.member_count===2&&pairState.consented_members===2);
   $("consentCheck").checked=!!pairState.my_consent;
   show("eggs",!!connected());show("eggControls",!!connected());
-  if(connected()){await loadEggs();}
+  if(connected()){await loadEggs();await loadPetDashboard();}else{$("petDashboard").classList.remove("visible");}
  }catch(e){message(e.message,true);}
 }
 async function loadEggs(){
@@ -155,5 +204,76 @@ const cards=[...document.querySelectorAll(".egg-card")],confirm=$("confirm"),sel
 cards.forEach(card=>card.addEventListener("click",()=>{if(card.disabled)return;chosen=card.dataset.id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});selection.textContent="Вы выбрали яйцо «"+card.querySelector(".label b").textContent+"»";confirm.disabled=false;}));
 confirm.addEventListener("click",async()=>{if(!chosen)return;try{const current=await api("/pair/egg-selection");if(current.status==="pending"&&!current.selection.proposed_by_me){await api("/pair/egg-selection/confirm","POST",{selection_id:current.selection.id});toast.textContent="Вы вместе выбрали яйцо! ✨";}else if(current.status==="pending"&&current.selection.proposed_by_me){toast.textContent="Ждём подтверждения второго участника."; }else{await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}await refreshEggSelection();}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
 refresh();
+
+const creatureData={
+ moon_cat:{name:"Лунный кот",title:"Небесный страж",emoji:"🐈‍⬛",intro:"Тихий хранитель звёзд теперь часть вашей истории."},
+ dawn_axolotl:{name:"Аксолотль Зари",title:"Водный дух",emoji:"🦎",intro:"Любопытный водный дух выбрал вас своей семьёй."},
+ forest_bear:{name:"Лесной медведь",title:"Хранитель леса",emoji:"🐻",intro:"Добрый хранитель леса проснулся рядом с вами."},
+ fire_dragon:{name:"Огненный дракончик",title:"Наследник вулкана",emoji:"🐉",intro:"Маленькая искра большого драконьего приключения."},
+ garden_fairy:{name:"Садовая фея",title:"Цветочный дух",emoji:"🧚",intro:"В вашей комнате расцвела маленькая магия."},
+ storm_wolf:{name:"Грозовой волк",title:"Дух бури",emoji:"🐺",intro:"Верный дух бури нашёл свою пару."},
+ desert_fennec:{name:"Пустынный фенек",title:"Странник песков",emoji:"🦊",intro:"Проворный странник песков начинает путь вместе с вами."},
+ polar_owl:{name:"Полярная сова",title:"Ледяной оракул",emoji:"🦉",intro:"Мудрый ледяной оракул открыл глаза."},
+ mechanical_golem:{name:"Механический голем",title:"Страж технологий",emoji:"🤖",intro:"Ваш маленький механизм ожил и выбрал вас."},
+ shadow_kitsune:{name:"Теневой кицунэ",title:"Дух сумерек",emoji:"🦊",intro:"Загадочный дух сумерек вышел из своей тайны."}
+};
+const stageNames={egg:"Яйцо",baby:"Малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Древняя форма"};
+let revealShown=false;
+function renderList(id,items,empty){
+ const node=$(id);node.replaceChildren();
+ if(!items?.length){const d=document.createElement("div");d.className="pet-list-item";d.textContent=empty;node.append(d);return;}
+ items.forEach(item=>{const d=document.createElement("div");d.className="pet-list-item";const title=document.createElement("b");title.textContent=item.title||item.item_id||item.quest_id||"Предмет";d.append(title);const small=document.createElement("small");small.textContent=item.description||item.category||"Общий предмет пары";d.append(small);node.append(d);});
+}
+async function loadPetDashboard(){
+ try{
+  const [progress,inventory,quests,room]=await Promise.all([
+   api("/pair/progress"),api("/pair/inventory"),api("/pair/quests"),api("/pair/room")
+  ]);
+  const pet=progress.pet;
+  $("petDashboard").classList.add("visible");
+  if(!pet){
+   $("petName").textContent="Ваш питомец ещё не появился";
+   $("petDescription").textContent="Сначала выберите яйцо вместе — оно появится здесь.";
+   $("petAvatar").textContent="💗";$("petAvatar").classList.remove("egg");
+   $("petStage").textContent="Ожидаем общее яйцо";
+   $("petPoints").textContent="0 / 54 000";$("petProgressFill").style.width="0%";
+  }else{
+   const total=Number(pet.total_points||0),pct=Math.min(100,total/54000*100);
+   $("petPoints").textContent=total.toLocaleString("ru-RU")+" / 54 000";
+   $("petProgressFill").style.width=pct+"%";
+   $("petStage").textContent=stageNames[pet.stage_key]||"Ваш питомец";
+   if(total<3000){
+    $("petName").textContent="Кто-то внутри просыпается…";
+    $("petDescription").textContent="Вылупление станет сюрпризом на отметке 3 000 очков.";
+    $("petAvatar").textContent="🥚";$("petAvatar").classList.add("egg");
+    $("petHint").textContent="До вылупления осталось "+(3000-total).toLocaleString("ru-RU")+" очков. Вид питомца пока секрет.";
+   }else{
+    const reveal=await api("/pair/pet/reveal");
+    const creature=creatureData[reveal.species_key]||{name:"Новый питомец",title:"Неизведанная форма",emoji:"✨",intro:"Ваш питомец наконец показался!"};
+    $("petName").textContent=creature.name;
+    $("petDescription").textContent=creature.title;
+    $("petAvatar").textContent=creature.emoji;$("petAvatar").classList.remove("egg");
+    $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
+    if(!revealShown){revealShown=true;showHatch(creature);}
+   }
+  }
+  $("todayPoints").textContent=Number(progress.daily?.points_awarded||0).toLocaleString("ru-RU");
+  $("todayMessages").textContent=Number(progress.daily?.counted_messages||0).toLocaleString("ru-RU");
+  $("dailyCap").textContent=(progress.daily?.point_cap||100)+" / "+(progress.daily?.point_cap||100);
+  $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase();
+  $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
+  renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
+  renderList("petQuests",quests.quests?.map(q=>({...q,title:q.title+(q.completed_at?" ✓":"")})),"Новых заданий пока нет.");
+ }catch(e){$("petDescription").textContent="Не удалось загрузить питомца: "+e.message;}
+}
+function showHatch(creature){
+ $("hatchOverlay").classList.add("show");
+ $("hatchTitle").textContent="Яйцо раскрывает тайну!";
+ $("hatchCopy").textContent="Три тысячи очков общей заботы — и вот кто всё это время ждал вас…";
+ $("hatchEgg").classList.remove("hidden");$("hatchCreature").classList.add("hidden");$("hatchClose").classList.add("hidden");
+ setTimeout(()=>{$("hatchEgg").classList.add("hidden");$("hatchCreature").textContent=creature.emoji;$("hatchCreature").classList.remove("hidden");$("hatchTitle").textContent=creature.name+"!";$("hatchCopy").textContent=creature.intro+" "+creature.title+"."; $("hatchClose").classList.remove("hidden");},1900);
+}
+$("hatchClose").addEventListener("click",()=>$("hatchOverlay").classList.remove("show"));
+$("refreshPet").addEventListener("click",loadPetDashboard);
 </script>
 </body></html>
