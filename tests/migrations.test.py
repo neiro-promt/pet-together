@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 9:
-            raise AssertionError(f"Expected 9 ordered migrations, found {len(files)}")
+        if len(files) != 10:
+            raise AssertionError(f"Expected 10 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -104,6 +104,34 @@ class MigrationChainTests(unittest.TestCase):
                 if cols == ["pair_id"]:
                     unique_pair = True
         self.assertTrue(unique_pair)
+
+
+    def test_recurring_star_payments_allow_reused_invoice_payloads(self):
+        columns = {
+            row[1] for row in self.db.execute("PRAGMA table_info(payment_transactions)")
+        }
+        self.assertTrue({
+            "payer_telegram_user_id", "is_recurring", "subscription_expires_at"
+        }.issubset(columns))
+        indexes = self.db.execute("PRAGMA index_list(payment_transactions)").fetchall()
+        unique_columns = []
+        for index in indexes:
+            if index[2]:
+                unique_columns.append(tuple(
+                    row[2] for row in self.db.execute(
+                        f"PRAGMA index_info('{index[1]}')"
+                    )
+                ))
+        self.assertIn(("telegram_payment_charge_id",), unique_columns)
+        self.assertNotIn(("invoice_payload_hash",), unique_columns)
+
+    def test_pair_subscription_tracks_the_payer_and_renewal_preference(self):
+        columns = {
+            row[1] for row in self.db.execute("PRAGMA table_info(pair_subscriptions)")
+        }
+        self.assertTrue({
+            "payer_telegram_user_id", "auto_renew_enabled"
+        }.issubset(columns))
 
     def test_foreign_keys_are_consistent(self):
         for table in (
