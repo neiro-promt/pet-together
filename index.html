@@ -320,7 +320,7 @@ async function loadPetDashboard(){
     $("petName").textContent=creature.name;
     $("petDescription").textContent=creature.title;
     setCreatureSprite($("petAvatar"),creature,pet.stage_key);
-    $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:43800,adult:54000,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
+    $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
     if(!revealShown){const key="pet-together-hatched-"+pet.id;const already=localStorage.getItem(key)==="1";revealShown=true;if(!already){localStorage.setItem(key,"1");showHatch(creature,pet.stage_key);}}
    }
   }
