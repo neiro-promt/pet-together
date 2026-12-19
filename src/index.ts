@@ -222,14 +222,15 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
     ).bind(payloadHash, payerId, chargeId),
     env.DB.prepare(
       `INSERT INTO pair_subscriptions
-       (pair_id, tier_key, status, provider_charge_id, payer_telegram_user_id,
+       (pair_id, tier_key, status, provider_charge_id, subscription_charge_id, payer_telegram_user_id,
         auto_renew_enabled, starts_at, expires_at, updated_at)
-       SELECT pair_id, 'plus', 'active', telegram_payment_charge_id,
+       SELECT pair_id, 'plus', 'active', telegram_payment_charge_id, telegram_payment_charge_id,
               payer_telegram_user_id, 1, ?, subscription_expires_at, ?
        FROM payment_transactions WHERE telegram_payment_charge_id = ?
        ON CONFLICT(pair_id) DO UPDATE SET
          tier_key = 'plus', status = 'active',
          provider_charge_id = excluded.provider_charge_id,
+         subscription_charge_id = COALESCE(pair_subscriptions.subscription_charge_id, excluded.subscription_charge_id),
          payer_telegram_user_id = excluded.payer_telegram_user_id,
          auto_renew_enabled = 1,
          starts_at = COALESCE(pair_subscriptions.starts_at, excluded.starts_at),
@@ -681,9 +682,9 @@ export default {
 
       if (membership && url.pathname === "/api/pair/plus/cancel" && request.method === "POST") {
         const subscription = await env.DB.prepare(
-          "SELECT payer_telegram_user_id, provider_charge_id, expires_at, auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
-        ).bind(membership.pair_id).first<{payer_telegram_user_id:string|null;provider_charge_id:string|null;expires_at:number;auto_renew_enabled:number}>();
-        if (!subscription || !subscription.provider_charge_id || !subscription.payer_telegram_user_id) {
+          "SELECT payer_telegram_user_id, subscription_charge_id, expires_at, auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
+        ).bind(membership.pair_id).first<{payer_telegram_user_id:string|null;subscription_charge_id:string|null;expires_at:number;auto_renew_enabled:number}>();
+        if (!subscription || !subscription.subscription_charge_id || !subscription.payer_telegram_user_id) {
           return json({ error: "active_telegram_subscription_not_found" }, 404);
         }
         if (subscription.payer_telegram_user_id !== user.id) {
@@ -695,7 +696,7 @@ export default {
         try {
           await callTelegramApi(env, "editUserStarSubscription", {
             user_id: Number(user.id),
-            telegram_payment_charge_id: subscription.provider_charge_id,
+            telegram_payment_charge_id: subscription.subscription_charge_id,
             is_canceled: true
           });
           await env.DB.prepare(
