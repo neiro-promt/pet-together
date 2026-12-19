@@ -216,7 +216,7 @@ const creatureData={
  desert_fennec:{name:"Пустынный фенек",title:"Странник песков",emoji:"🦊",intro:"Проворный странник песков начинает путь вместе с вами.",spriteIndex:6},
  polar_owl:{name:"Полярная сова",title:"Ледяной оракул",emoji:"🦉",intro:"Мудрый ледяной оракул открыл глаза.",spriteIndex:7},
  mechanical_golem:{name:"Механический голем",title:"Страж технологий",emoji:"🤖",intro:"Ваш маленький механизм ожил и выбрал вас.",spriteIndex:8},
- shadow_kitsune:{name:"Теневой кицунэ",title:"Дух сумерек",emoji:"🦊",intro:"Загадочный дух сумерек вышел из своей тайны."}
+ shadow_kitsune:{name:"Теневой кицунэ",title:"Дух сумерек",emoji:"🦊",intro:"Загадочный дух сумерек вышел из своей тайны.",spriteIndex:9}
 };
 const stageNames={egg:"Яйцо",baby:"Малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Древняя форма"};
 let revealShown=false;
@@ -273,7 +273,7 @@ function showHatch(creature){
  $("hatchTitle").textContent="Яйцо раскрывает тайну!";
  $("hatchCopy").textContent="Три тысячи очков общей заботы — и вот кто всё это время ждал вас…";
  $("hatchEgg").classList.remove("hidden");$("hatchCreature").classList.add("hidden");$("hatchClose").classList.add("hidden");
- setTimeout(()=>{$("hatchEgg").classList.add("hidden");$("hatchCreature").textContent="";$("hatchCreature").classList.add("creature-sprite");$("hatchCreature").style.backgroundPosition=(Number(creature.spriteIndex)*100/9)+"% center";$("hatchCreature").classList.remove("hidden");$("hatchTitle").textContent=creature.name+"!";$("hatchCopy").textContent=creature.intro+" "+creature.title+"."; $("hatchClose").classList.remove("hidden");,spriteIndex:9},1900);
+ setTimeout(()=>{$("hatchEgg").classList.add("hidden");$("hatchCreature").textContent="";$("hatchCreature").classList.add("creature-sprite");$("hatchCreature").style.backgroundPosition=(Number(creature.spriteIndex)*100/9)+"% center";$("hatchCreature").classList.remove("hidden");$("hatchTitle").textContent=creature.name+"!";$("hatchCopy").textContent=creature.intro+" "+creature.title+"."; $("hatchClose").classList.remove("hidden");},1900);
 }
 $("hatchClose").addEventListener("click",()=>$("hatchOverlay").classList.remove("show"));
 $("refreshPet").addEventListener("click",loadPetDashboard);
