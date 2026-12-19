@@ -235,7 +235,9 @@ async function loadPetDashboard(){
   if(!pet){
    $("petName").textContent="Ваш питомец ещё не появился";
    $("petDescription").textContent="Сначала выберите яйцо вместе — оно появится здесь.";
-   $("petAvatar").textContent="💗";$("petAvatar").classList.remove("egg");
+   $("petAvatar").textContent="💗";$("petAvatar").classList.remove("egg","creature-sprite");
+   $("petAvatar").style.backgroundPosition="0 center";$("petAvatar").removeAttribute("aria-label");
+   $("petHint").textContent="Создайте пару, подключите общую группу и выберите яйцо вместе.";
    $("petStage").textContent="Ожидаем общее яйцо";
    $("petPoints").textContent="0 / 54 000";$("petProgressFill").style.width="0%";
   }else{
@@ -246,7 +248,7 @@ async function loadPetDashboard(){
    if(total<3000){
     $("petName").textContent="Кто-то внутри просыпается…";
     $("petDescription").textContent="Вылупление станет сюрпризом на отметке 3 000 очков.";
-    $("petAvatar").textContent="🥚";$("petAvatar").classList.add("egg");
+    $("petAvatar").textContent="🥚";$("petAvatar").classList.remove("creature-sprite");$("petAvatar").classList.add("egg");$("petAvatar").style.backgroundPosition="0 center";$("petAvatar").removeAttribute("aria-label");
     $("petHint").textContent="До вылупления осталось "+(3000-total).toLocaleString("ru-RU")+" очков. Вид питомца пока секрет.";
    }else{
     const reveal=await api("/pair/pet/reveal");
@@ -262,7 +264,15 @@ async function loadPetDashboard(){
   $("todayMessages").textContent=Number(progress.daily?.counted_messages||0).toLocaleString("ru-RU");
   $("dailyCap").textContent=Number(progress.daily?.points_awarded||0)+" / "+(progress.daily?.point_cap||100);
   $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase();
-  $("petHint").textContent="Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс. Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
+  const economyHint="Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс. Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
+  if(pet && Number(pet.total_points)>=3000 && Number(pet.total_points)<54000){
+   const next={baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000;
+   $("petHint").textContent="До следующей стадии — "+Math.max(0,next-Number(pet.total_points)).toLocaleString("ru-RU")+" очков. "+economyHint;
+  }else if(pet && Number(pet.total_points)>=54000){
+   $("petHint").textContent="Вы достигли древней формы! Спасибо, что прошли этот путь вместе. "+economyHint;
+  }else if(pet){
+   $("petHint").textContent="До вылупления осталось "+Math.max(0,3000-Number(pet.total_points)).toLocaleString("ru-RU")+" очков. Вид питомца пока секрет. "+economyHint;
+  }
   $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
   renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
   renderList("petQuests",quests.quests?.map(q=>({...q,title:q.title+(q.completed_at?" ✓":"")})),"Новых заданий пока нет.");
