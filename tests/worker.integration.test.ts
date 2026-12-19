@@ -208,6 +208,22 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(expired.data.error).toBe("invite_invalid_or_expired");
   });
 
+  it("allows only one pending egg proposal under concurrent requests", async () => {
+    const userA = 710000141;
+    const userB = 710000142;
+    const chatId = -100710000141;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    const proposals = await Promise.all([
+      api(userA, "/api/pair/egg-selection", "POST", { egg_id: "egg_01" }),
+      api(userB, "/api/pair/egg-selection", "POST", { egg_id: "egg_02" })
+    ]);
+    expect(proposals.map(result => result.response.status).sort()).toEqual([201, 409]);
+    const pending = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM pair_egg_selections WHERE pair_id = ? AND status = 'pending'"
+    ).bind(pairId).first<{count:number}>();
+    expect(pending?.count).toBe(1);
+  });
+
   it("blocks egg selection until both consents and the group link are active", async () => {
     const userA = 710000601;
     const userB = 710000602;
