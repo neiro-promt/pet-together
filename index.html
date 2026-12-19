@@ -202,7 +202,7 @@ $("revokeConsent").addEventListener("click",async()=>{try{await api("/pair/conse
 $("refreshPair").addEventListener("click",refresh);$("refreshAll").addEventListener("click",refresh);
 const cards=[...document.querySelectorAll(".egg-card")],confirm=$("confirm"),selection=$("selection"),toast=$("toast");
 cards.forEach(card=>card.addEventListener("click",()=>{if(card.disabled)return;chosen=card.dataset.id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});selection.textContent="Вы выбрали яйцо «"+card.querySelector(".label b").textContent+"»";confirm.disabled=false;}));
-confirm.addEventListener("click",async()=>{if(!chosen)return;try{const current=await api("/pair/egg-selection");if(current.status==="pending"&&!current.selection.proposed_by_me){await api("/pair/egg-selection/confirm","POST",{selection_id:current.selection.id});toast.textContent="Вы вместе выбрали яйцо! ✨";}else if(current.status==="pending"&&current.selection.proposed_by_me){toast.textContent="Ждём подтверждения второго участника."; }else{await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}await refreshEggSelection();}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
+confirm.addEventListener("click",async()=>{if(!chosen)return;try{const current=await api("/pair/egg-selection");if(current.status==="pending"&&!current.selection.proposed_by_me){await api("/pair/egg-selection/confirm","POST",{selection_id:current.selection.id});toast.textContent="Вы вместе выбрали яйцо! ✨";}else if(current.status==="pending"&&current.selection.proposed_by_me){toast.textContent="Ждём подтверждения второго участника."; }else{await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}await refreshEggSelection();await loadPetDashboard();}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
 refresh();
 
 const creatureData={
@@ -254,13 +254,13 @@ async function loadPetDashboard(){
     $("petDescription").textContent=creature.title;
     $("petAvatar").textContent=creature.emoji;$("petAvatar").classList.remove("egg");
     $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
-    if(!revealShown){revealShown=true;showHatch(creature);}
+    if(!revealShown){const key="pet-together-hatched-"+pet.id;const already=localStorage.getItem(key)==="1";revealShown=true;if(!already){localStorage.setItem(key,"1");showHatch(creature);}}
    }
   }
   $("todayPoints").textContent=Number(progress.daily?.points_awarded||0).toLocaleString("ru-RU");
   $("todayMessages").textContent=Number(progress.daily?.counted_messages||0).toLocaleString("ru-RU");
-  $("dailyCap").textContent=(progress.daily?.point_cap||100)+" / "+(progress.daily?.point_cap||100);
-  $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase();
+  $("dailyCap").textContent=Number(progress.daily?.points_awarded||0)+" / "+(progress.daily?.point_cap||100);
+  $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase();\n  $("petHint").textContent+=" Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
   $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
   renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
   renderList("petQuests",quests.quests?.map(q=>({...q,title:q.title+(q.completed_at?" ✓":"")})),"Новых заданий пока нет.");
