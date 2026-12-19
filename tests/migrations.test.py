@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 11:
-            raise AssertionError(f"Expected 11 ordered migrations, found {len(files)}")
+        if len(files) != 12:
+            raise AssertionError(f"Expected 12 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -152,6 +152,21 @@ class MigrationChainTests(unittest.TestCase):
                     )
                 ))
         self.assertIn(("invoice_payload_hash",), unique_columns)
+
+
+    def test_only_one_open_plus_invoice_intent_per_pair(self):
+        indexes = self.db.execute("PRAGMA index_list(plus_invoice_intents)").fetchall()
+        index = next(
+            (item for item in indexes if item[1] == "idx_plus_invoice_one_open_per_pair"),
+            None,
+        )
+        self.assertIsNotNone(index)
+        self.assertEqual(index[2], 1)
+        self.assertEqual(index[4], 1)
+        columns = {
+            row[1] for row in self.db.execute("PRAGMA table_info(plus_invoice_intents)")
+        }
+        self.assertIn("expires_at", columns)
 
     def test_foreign_keys_are_consistent(self):
         for table in (
