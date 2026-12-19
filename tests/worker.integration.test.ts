@@ -361,6 +361,23 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(plusProgress?.points_awarded).toBe(150);
   });
 
+  it("deduplicates the same Telegram message even if it arrives with a new update id", async () => {
+    const userA = 710000151;
+    const userB = 710000152;
+    const chatId = -100710000151;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    await confirmSharedEgg(userA, userB, "egg_05");
+    const first = await webhook(710001501, 51, userA, chatId, "hello");
+    expect(first.data.counted).toBe(true);
+    const replayWithNewUpdateId = await webhook(710001502, 51, userA, chatId, "hello");
+    expect(replayWithNewUpdateId.data.counted).toBe(false);
+    const progress = await env.DB.prepare(
+      "SELECT counted_messages, points_awarded FROM daily_progress WHERE pair_id = ?"
+    ).bind(pairId).first<{counted_messages:number;points_awarded:number}>();
+    expect(progress?.counted_messages).toBe(1);
+    expect(progress?.points_awarded).toBe(0);
+  });
+
   it("runs invite, consent, group linking, egg confirmation, activity and hatch reveal", async () => {
     const userA = 710000101;
     const userB = 710000102;
