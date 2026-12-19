@@ -16,6 +16,19 @@ The intended flow is:
 
 The schema is committed, but the pair creation, invitation acceptance, consent UI, and group-link verification endpoints are not implemented yet. Do not treat the onboarding flow as live.
 
+## Implemented pair onboarding endpoints
+
+All routes require validated Telegram Mini App init data.
+
+- `POST /api/pair/create` — creates a forming pair and adds the authenticated user as owner. A Telegram user may belong to only one pair in v1.
+- `POST /api/pair/invite` — creates a cryptographically random, 24-hour invitation token. Only its SHA-256 hash is stored; the raw token is returned once.
+- `POST /api/pair/join` — accepts an invitation using JSON body `{"token":"..."}`. The invite must be valid, unused, unexpired, and created by another user. Pair capacity is two.
+- `POST /api/pair/consent` — accepts JSON body `{"consent":true}` or `{"consent":false}`. Consent is versioned as `activity-v1`; revocation immediately pauses activity counting for the pair until both members have active consent again.
+
+Migration `0007_one_pair_per_user.sql` enforces one pair membership per Telegram user. A leave/re-pair workflow is not implemented.
+
+The activity webhook now accepts only group/supergroup messages and counts them only when both pair members have active `activity-v1` consent. It still requires a separately verified group-linking process and an active pair before any activity can be counted.
+
 ## Implemented read endpoints
 
 All endpoints below require valid, unexpired Telegram Mini App init data in `X-Telegram-Init-Data`.
@@ -46,4 +59,4 @@ Returns the species key only after the pet reaches 3,000 points. Before that, re
 
 ## Important implementation boundary
 
-The current Worker has pair-scoped routes, but does not yet create pairs or invitations. The schema and API notes describe the next implementation milestone, not a deployed feature.
+The current Worker has pair-scoped routes, but does not yet create pairs or invitations. The schema and API notes describe implemented Worker routes that still require deployment and migrations before they are usable.
