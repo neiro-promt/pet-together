@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 12:
-            raise AssertionError(f"Expected 12 ordered migrations, found {len(files)}")
+        if len(files) != 13:
+            raise AssertionError(f"Expected 13 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -130,7 +130,7 @@ class MigrationChainTests(unittest.TestCase):
             row[1] for row in self.db.execute("PRAGMA table_info(pair_subscriptions)")
         }
         self.assertTrue({
-            "payer_telegram_user_id", "auto_renew_enabled"
+            "payer_telegram_user_id", "auto_renew_enabled", "subscription_charge_id"
         }.issubset(columns))
 
 
