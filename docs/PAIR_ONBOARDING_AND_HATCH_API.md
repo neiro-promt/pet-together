@@ -27,7 +27,7 @@ All routes require validated Telegram Mini App init data.
 
 Migration `0007_one_pair_per_user.sql` enforces one pair membership per Telegram user. A leave/re-pair workflow is not implemented.
 
-The activity webhook now accepts only group/supergroup messages and counts them only when both pair members have active `activity-v1` consent. It still requires a separately verified group-linking process and an active pair before any activity can be counted.
+The activity webhook accepts only group/supergroup messages. After both members have joined and consented, each member must send `/link` in the same Telegram group. Only after both confirmations does the Worker set that group as the pair's active chat. The webhook then counts eligible group messages only while both members retain active `activity-v1` consent. The bot must be present in the group and receive command updates.
 
 ## Implemented read endpoints
 
