@@ -1,43 +1,69 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#17152b">
-  <title>Pet Together — One pet. Two people. One story.</title>
-  <style>
-    :root{color-scheme:dark;--bg:#17152b;--panel:#24213d;--ink:#fff8ee;--muted:#b9b2d0;--pink:#ff8fbd;--mint:#9ee6c4;--gold:#ffd58a}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#40305b 0,#211d3a 42%,var(--bg) 78%);font-family:ui-rounded,system-ui,-apple-system,sans-serif;color:var(--ink);display:flex;justify-content:center;padding:24px 16px}
-    main{width:min(100%,520px)}header{text-align:center;margin:10px 0 22px} .eyebrow{color:var(--mint);font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}h1{font-size:clamp(32px,8vw,46px);margin:8px 0 4px;letter-spacing:-.04em}header p{color:var(--muted);margin:0}
-    .card{background:linear-gradient(145deg,rgba(49,43,78,.96),rgba(31,29,55,.98));border:1px solid #55496e;border-radius:26px;padding:22px;box-shadow:0 20px 60px #08071466}
-    .scene{height:245px;border-radius:20px;background:linear-gradient(#8d79ad 0 55%,#5b527e 55% 100%);position:relative;overflow:hidden;display:grid;place-items:center;margin-bottom:18px}
-    .stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1px,transparent 1.5px);background-size:35px 31px;opacity:.5}
-    .egg{z-index:1;width:116px;height:150px;border-radius:52% 48% 48% 52% / 58% 58% 42% 42%;background:repeating-linear-gradient(135deg,#ffd58a 0 12px,#f6a96f 12px 24px);border:5px solid #ffe7b8;box-shadow:0 12px 0 #9c6480,0 20px 25px #21152b88;transform:rotate(-8deg);display:grid;place-items:center;font-size:42px}
-    .ground{position:absolute;bottom:-28px;width:115%;height:80px;border-radius:50%;background:#83b78f}
-    .status{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;margin:12px 0 6px}.bar{height:10px;border-radius:20px;background:#17152b;overflow:hidden}.bar span{display:block;width:12%;height:100%;background:linear-gradient(90deg,var(--mint),#d2f3a5);border-radius:20px}
-    h2{font-size:20px;margin:18px 0 8px}.desc{color:var(--muted);line-height:1.55;font-size:14px;margin:0}
-    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}button{border:0;border-radius:14px;padding:13px 10px;font:inherit;font-weight:800;cursor:pointer}.primary{background:var(--pink);color:#382039}.secondary{background:#393451;color:var(--ink);border:1px solid #625878}
-    .hint{text-align:center;color:var(--muted);font-size:12px;margin:16px 0 0}.toast{min-height:20px;text-align:center;color:var(--mint);font-size:13px;margin-top:10px}
-    @media(min-width:480px){.card{padding:26px}.scene{height:270px}}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17152b">
+<title>Pet Together — Выберите тайну</title>
+<style>
+:root{color-scheme:dark;--bg:#17152b;--panel:#292541;--ink:#fff8ee;--muted:#c0bad2;--pink:#ff9bc6;--mint:#a9efd0;--gold:#ffdf9c}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#59416f 0,#29233f 38%,#17152b 78%);font-family:ui-rounded,system-ui,-apple-system,sans-serif;color:var(--ink);padding:18px 14px 36px}
+main{width:min(100%,560px);margin:auto}header{text-align:center;padding:12px 8px 18px}.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--mint);font-weight:900}h1{font-size:clamp(34px,9vw,46px);letter-spacing:-.05em;margin:7px 0 2px}header p{margin:0;color:var(--muted);font-size:14px}
+.intro{border:1px solid #625477;background:#292541dd;border-radius:20px;padding:15px 16px;margin-bottom:16px;box-shadow:0 12px 35px #08071444}.intro strong{display:block;font-size:16px;margin-bottom:5px}.intro p{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.egg-card{position:relative;min-width:0;border:1px solid #5b506e;border-radius:19px;background:linear-gradient(155deg,#39324f,#242139);padding:9px 9px 12px;color:var(--ink);text-align:left;overflow:hidden;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
+.egg-card:active{transform:scale(.975)}.egg-card.selected{border:2px solid var(--gold);padding:8px 8px 11px;box-shadow:0 0 0 3px #ffdf9c25,0 8px 25px #09071466}
+.art{height:142px;border-radius:13px;position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate}
+.art:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#fff9 1px,transparent 1.5px);background-size:27px 25px;opacity:.5}
+.art:after{content:"";position:absolute;width:130%;height:34px;border-radius:50%;bottom:-22px;background:#ffffff20;filter:blur(2px)}
+.egg{position:relative;z-index:1;width:70px;height:94px;display:block;filter:drop-shadow(0 11px 8px #08071488);animation:float 3s ease-in-out infinite}
+.egg:before{content:"";position:absolute;inset:0;border-radius:49% 51% 47% 53% / 59% 59% 41% 41%;background:var(--shell);border:3px solid var(--edge);box-shadow:inset -9px -5px 0 #00000018,inset 7px 5px 0 #ffffff35}
+.egg:after{content:var(--mark);position:absolute;inset:0;display:grid;place-items:center;font-size:29px;color:var(--ornament);text-shadow:0 2px 6px #0005}
+.egg i{position:absolute;z-index:2;left:8px;right:8px;top:45%;height:5px;border-radius:50%;background:var(--ornament);opacity:.85;transform:rotate(-22deg);box-shadow:0 0 8px var(--ornament)}
+.egg.a{--shell:repeating-linear-gradient(135deg,#293d75 0 8px,#536ba1 8px 11px,#202c58 11px 19px);--edge:#b4c9ff;--ornament:#e8e5ff;--mark:"✦"}
+.egg.b{width:78px;height:86px;--shell:radial-gradient(ellipse at 35% 25%,#fff4d9,#e9a5a9 48%,#986d9b);--edge:#ffe0dc;--ornament:#fff0bd;--mark:"❋"}
+.egg.c{width:86px;height:75px;border-radius:45% 45% 40% 40%;--shell:repeating-linear-gradient(0deg,#547b60 0 8px,#75936c 8px 12px,#3c654f 12px 20px);--edge:#c2d39a;--ornament:#d9df9c;--mark:"❧"}
+.egg.d{height:100px;width:72px;--shell:linear-gradient(120deg,#292a35,#633c3d 55%,#e77b43);--edge:#ffc078;--ornament:#ffcb6d;--mark:"✧"}
+.egg.e{width:78px;height:96px;--shell:linear-gradient(145deg,#f8c6b7,#e98eb0 52%,#829e7b);--edge:#ffe0ce;--ornament:#fff1b5;--mark:"✿"}
+.egg.f{height:94px;width:67px;--shell:repeating-linear-gradient(145deg,#252c50 0 9px,#536a9d 9px 12px,#303858 12px 20px);--edge:#a9d9f7;--ornament:#c5f8ff;--mark:"ϟ"}
+.egg.g{height:92px;width:73px;--shell:linear-gradient(100deg,#a66b3c,#edc17a 45%,#986044);--edge:#ffdfa0;--ornament:#4d7775;--mark:"◇"}
+.egg.h{height:99px;width:69px;--shell:linear-gradient(135deg,#eaffff,#a6d9e9 50%,#6e9fb7);--edge:#f0ffff;--ornament:#fff;--mark:"❄"}
+.egg.i{height:86px;width:78px;border-radius:22px;--shell:linear-gradient(135deg,#b77d48,#e2bb79 45%,#4c7475);--edge:#ffe1a0;--ornament:#ffe8a6;--mark:"⚙"}
+.egg.j{height:96px;width:67px;--shell:radial-gradient(ellipse at 35% 25%,#65518d,#29243f 70%);--edge:#bba2ed;--ornament:#f0b5ff;--mark:"☄"}
+@keyframes float{0%,100%{transform:translateY(2px) rotate(-3deg)}50%{transform:translateY(-5px) rotate(3deg)}}
+.label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 2px 0}.label b{font-size:13px}.number{font-size:10px;color:#d9c9f2;letter-spacing:.1em}.mystery{font-size:11px;color:var(--muted);margin:3px 2px 0}
+.bottom{position:sticky;bottom:0;padding:14px 0 max(8px,env(safe-area-inset-bottom));margin-top:14px;background:linear-gradient(transparent,#17152b 22%);z-index:3}
+.selection{font-size:13px;text-align:center;color:var(--muted);margin:0 0 9px;min-height:19px}
+button.action{width:100%;border:0;border-radius:16px;padding:15px 14px;font:inherit;font-weight:900;font-size:15px;background:linear-gradient(100deg,#ffabd0,#ffd49d);color:#39243d;box-shadow:0 8px 22px #09071466;cursor:pointer}
+button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
+.note{text-align:center;color:#aaa2bf;font-size:11px;line-height:1.45;margin:12px 14px 0}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;background:#f8e9d8;color:#35243c;padding:12px 18px;border-radius:14px;font-size:13px;font-weight:800;transition:.25s;z-index:10;max-width:90%;text-align:center;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:480px){.art{height:160px}.egg{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
 <main>
-  <header><div class="eyebrow">A tiny world for two</div><h1>Pet Together</h1><p>One pet. Two people. One story.</p></header>
-  <section class="card">
-    <div class="scene" aria-label="Волшебное яйцо будущего питомца"><div class="stars"></div><div class="egg">✦</div><div class="ground"></div></div>
-    <div class="status"><span>Ваше общее приключение</span><strong>День 1 / 540</strong></div><div class="bar"><span></span></div>
-    <h2>Кто-то скоро появится… 🥚</h2>
-    <p class="desc">Выберите яйцо вместе, заботьтесь о питомце и наблюдайте, как ваша общая история превращается в маленький волшебный мир.</p>
-    <div class="actions"><button class="primary" id="choose">Выбрать яйцо</button><button class="secondary" id="care">Позаботиться ✨</button></div>
-    <div class="toast" id="toast" role="status"></div>
-  </section>
-  <p class="hint">Демо-экран Pet Together · Скоро здесь появятся 10 уникальных яиц</p>
+<header><div class="eyebrow">A tiny world for two</div><h1>Pet Together</h1><p>Одна находка. Два сердца. Общая история.</p></header>
+<section class="intro"><strong>Какое яйцо позовёт вас? ✨</strong><p>В каждом спрятана своя тайна. Выбирайте сердцем — кто появится внутри, узнаете только в день вылупления. Ни подсказок, ни силуэтов. Только сюрприз.</p></section>
+<section class="grid" id="eggs" aria-label="Десять загадочных яиц">
+<button class="egg-card" data-id="01" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#52618c,#292c52 70%,#1e2543)"><span class="egg a"><i></i></span></div><div class="label"><b>Лунный осколок</b><span class="number">01</span></div><div class="mystery">Там, где начинается ночь…</div></button>
+<button class="egg-card" data-id="02" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a66c91,#55466f 70%,#302b4d)"><span class="egg b"><i></i></span></div><div class="label"><b>Мшистый секрет</b><span class="number">02</span></div><div class="mystery">Тихая тайна старого мира…</div></button>
+<button class="egg-card" data-id="03" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#4a9caa,#305c7a 70%,#253c60)"><span class="egg c"><i></i></span></div><div class="label"><b>Жемчужина прилива</b><span class="number">03</span></div><div class="mystery">Шёпот далёких глубин…</div></button>
+<button class="egg-card" data-id="04" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#b66a52,#633d50 70%,#322943)"><span class="egg d"><i></i></span></div><div class="label"><b>Искра глубин</b><span class="number">04</span></div><div class="mystery">Внутри что-то светится…</div></button>
+<button class="egg-card" data-id="05" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#c68a9c,#746080 70%,#3b385d)"><span class="egg e"><i></i></span></div><div class="label"><b>Садовый фонарь</b><span class="number">05</span></div><div class="mystery">Кажется, оно умеет цвести…</div></button>
+<button class="egg-card" data-id="06" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#526b99,#333b65 70%,#252541)"><span class="egg f"><i></i></span></div><div class="label"><b>Грозовой минерал</b><span class="number">06</span></div><div class="mystery">В воздухе тихо потрескивает…</div></button>
+<button class="egg-card" data-id="07" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#bd9567,#78604e 70%,#44394a)"><span class="egg g"><i></i></span></div><div class="label"><b>Песочная реликвия</b><span class="number">07</span></div><div class="mystery">Послание из забытых времён…</div></button>
+<button class="egg-card" data-id="08" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#91c8d6,#557f9d 70%,#344568)"><span class="egg h"><i></i></span></div><div class="label"><b>Полярный кристалл</b><span class="number">08</span></div><div class="mystery">Хранит холодное сияние…</div></button>
+<button class="egg-card" data-id="09" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a78360,#5e6b70 70%,#363d50)"><span class="egg i"><i></i></span></div><div class="label"><b>Механическое сердце</b><span class="number">09</span></div><div class="mystery">Внутри слышен тихий ритм…</div></button>
+<button class="egg-card" data-id="10" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#725c9e,#40365f 70%,#24233f)"><span class="egg j"><i></i></span></div><div class="label"><b>Чернильная комета</b><span class="number">10</span></div><div class="mystery">Что-то мерцает в темноте…</div></button>
+</section>
+<div class="bottom"><p class="selection" id="selection" aria-live="polite">Выберите яйцо, которое вам приглянулось</p><button class="action" id="confirm" disabled>Предложить это яйцо 💗</button><p class="note">Это демонстрация интерфейса. Совместное подтверждение и сохранение выбора подключим к серверу на следующем этапе. Вид питомца останется секретом до вылупления.</p></div>
 </main>
+<div class="toast" id="toast" role="status"></div>
 <script>
-  const toast=document.getElementById('toast');
-  document.getElementById('choose').addEventListener('click',()=>toast.textContent='Выбор из 10 яиц скоро откроется 🥚');
-  document.getElementById('care').addEventListener('click',()=>toast.textContent='Ваш питомец чувствует вашу заботу 💗');
+const cards=[...document.querySelectorAll('.egg-card')],confirm=document.getElementById('confirm'),selection=document.getElementById('selection'),toast=document.getElementById('toast');let chosen=null;
+cards.forEach(card=>card.addEventListener('click',()=>{chosen=card.dataset.id;cards.forEach(c=>{const active=c===card;c.classList.toggle('selected',active);c.setAttribute('aria-pressed',String(active))});selection.textContent='Вы выбрали яйцо «'+card.querySelector('.label b').textContent+'»';confirm.disabled=false;confirm.textContent='Предложить это яйцо 💗'}));
+confirm.addEventListener('click',()=>{if(!chosen)return;toast.textContent='Красивый выбор! Совместное подтверждение подключим следующим этапом ✨';toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2800)});
 </script>
-</body>
-</html>
+</body></html>
