@@ -569,9 +569,17 @@ export default {
         const pending = await env.DB.prepare("SELECT id FROM pair_egg_selections WHERE pair_id = ? AND status = 'pending'").bind(membership!.pair_id).first();
         if (pending) return json({ error: "selection_already_pending" }, 409);
         const selectionId = crypto.randomUUID();
-        await env.DB.prepare(
-          "INSERT INTO pair_egg_selections (id, pair_id, egg_id, proposed_by_user_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)"
-        ).bind(selectionId, membership!.pair_id, body.egg_id, user.id, Date.now()).run();
+        try {
+          await env.DB.prepare(
+            "INSERT INTO pair_egg_selections (id, pair_id, egg_id, proposed_by_user_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)"
+          ).bind(selectionId, membership!.pair_id, body.egg_id, user.id, Date.now()).run();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (message.includes("UNIQUE constraint failed: pair_egg_selections.pair_id")) {
+            return json({ error: "selection_already_pending" }, 409);
+          }
+          throw error;
+        }
         return json({ ok: true, selection_id: selectionId, status: "pending" }, 201);
       }
 
