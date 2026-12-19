@@ -125,7 +125,8 @@ async function refresh(){
 async function loadEggs(){
  try{const data=await api("/eggs");if(!data.eggs?.length)return;
   // The visual demo catalog remains available; server catalog controls availability.
-  const allowed=new Set(data.eggs.map(x=>String(x.egg_id)));\n  data.eggs.forEach(egg=>{const card=document.querySelector('.egg-card[data-id="'+egg.egg_id+'"]');if(card){const label=card.querySelector('.label b');if(label)label.textContent=egg.display_name;}});
+  const allowed=new Set(data.eggs.map(x=>String(x.egg_id)));
+  data.eggs.forEach(egg=>{const card=document.querySelector('.egg-card[data-id="'+egg.egg_id+'"]');if(card){const label=card.querySelector('.label b');if(label)label.textContent=egg.display_name;}});
   document.querySelectorAll(".egg-card").forEach(card=>{card.disabled=!allowed.has(card.dataset.id);card.style.opacity=card.disabled?".35":"1";});
  }catch(e){message(e.message,true);}
 }
