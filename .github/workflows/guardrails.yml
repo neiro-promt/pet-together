@@ -19,6 +19,6 @@ jobs:
       - name: Validate the complete D1 migration chain in SQLite
         run: python tests/migrations.test.py
       - name: Install Worker test dependencies
-        run: npm install --no-audit --no-fund
+        run: npm cache clean --force && npm install --no-audit --no-fund --legacy-peer-deps
       - name: Run Worker and local D1 integration tests
         run: npm run test:worker
