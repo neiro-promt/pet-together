@@ -172,9 +172,17 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       await replyInTelegramGroup(env, chatId, "Pet Together: подтверждение принято. Ждём, пока второй участник отправит /link в этой же группе.");
       return json({ ok: true, link_status: "waiting_for_partner_confirmation" });
     }
-    const linked = await env.DB.prepare(
-      "UPDATE pairs SET telegram_chat_id = ?, status = 'active', updated_at = ? WHERE id = ? AND status = 'forming' AND (telegram_chat_id IS NULL OR telegram_chat_id = ?)"
-    ).bind(chatId, now, formingPair.id, chatId).run();
+    let linked: D1Result;
+    try {
+      linked = await env.DB.prepare(
+        "UPDATE pairs SET telegram_chat_id = ?, status = 'active', updated_at = ? WHERE id = ? AND status = 'forming' AND (telegram_chat_id IS NULL OR telegram_chat_id = ?)"
+      ).bind(chatId, now, formingPair.id, chatId).run();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes("UNIQUE constraint failed: pairs.telegram_chat_id")) throw error;
+      await replyInTelegramGroup(env, chatId, "Pet Together: эта группа уже привязана к другой паре. Каждой паре нужна отдельная группа.");
+      return json({ ok: true, link_status: "link_conflict" }, 409);
+    }
     if (!linked.meta.changes) {
       await replyInTelegramGroup(env, chatId, "Pet Together: не удалось привязать эту группу. Возможно, она уже связана с другой парой.");
       return json({ ok: true, link_status: "link_conflict" }, 409);
