@@ -369,9 +369,12 @@ $("buyPlus").addEventListener("click",async()=>{
  try{
   const invoice=await api("/pair/plus/invoice","POST",{});
   if(!tg?.openInvoice)throw new Error("Оплата доступна только внутри Telegram.");
-  tg.openInvoice(invoice.invoice_url,status=>{
+  tg.openInvoice(invoice.invoice_url,async status=>{
    if(status==="paid"){ $("toast").textContent="Plus активирован для вашей пары! ⭐";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);loadPetDashboard();}
-   else if(status==="failed"){ $("toast").textContent="Не удалось завершить оплату. Попробуйте ещё раз.";$("toast").classList.add("show");}
+   else{
+    try{await api("/pair/plus/invoice/revoke","POST",{intent_id:invoice.intent_id});}catch{}
+    if(status==="failed"){ $("toast").textContent="Не удалось завершить оплату. Попробуйте ещё раз.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
+   }
   });
  }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
 });
