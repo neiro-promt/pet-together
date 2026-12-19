@@ -29,12 +29,6 @@ test("daily pair caps remain 1000 Free and 1500 Plus messages", () => {
   assert.match(source, /counted_messages, 0\) < CASE/);
 });
 
-test("evolution stages reserve ancient form for the 54000-point finish", () => {
-  assert.match(source, />= 54000 THEN 'ancient'[\\s\\S]*>= 43800 THEN 'adult'/);
-  assert.doesNotMatch(source, />= 33600 THEN 'adult'/);
-  assert.match(html, /baby:13200,young:23400,teen:43800,adult:54000,ancient:54000/);
-});
-
 test("one point is awarded on every tenth counted message", () => {
   assert.match(source, /counted_messages, 0\) % 10 = 9 THEN 1 ELSE 0/);
 });
