@@ -239,6 +239,16 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        WHERE excluded.expires_at >= COALESCE(pair_subscriptions.expires_at, 0)`
     ).bind(now, now, chargeId),
     env.DB.prepare(
+      `INSERT INTO pair_quest_progress (pair_id, quest_id, progress, completed_at)
+       SELECT t.pair_id, 'plus_creator', 1, ?
+       FROM payment_transactions t
+       JOIN pair_subscriptions s ON s.pair_id = t.pair_id
+       WHERE t.telegram_payment_charge_id = ? AND s.tier_key = 'plus'
+         AND s.status = 'active' AND s.expires_at > ?
+       ON CONFLICT(pair_id, quest_id) DO UPDATE SET
+         progress = 1, completed_at = COALESCE(pair_quest_progress.completed_at, excluded.completed_at)`
+    ).bind(now, chargeId, now),
+    env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'successful_payment', ?, ?, 'processed')"
     ).bind(updateId, now, now)
   ]);
