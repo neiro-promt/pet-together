@@ -67,12 +67,14 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .pet-avatar.creature-sprite{transform-origin:50% 85%;animation:petBreath 3.6s steps(4,end) infinite;cursor:pointer}
 .pet-avatar.creature-sprite.pet-happy{animation:petHappy .72s steps(5,end) 2}
 .pet-avatar.creature-sprite.pet-sleepy{animation:petSleep 5s steps(4,end) infinite;filter:drop-shadow(3px 4px 0 #21182d) brightness(.82)}
+.pet-avatar.creature-sprite::before{content:"";position:absolute;left:26px;top:38px;width:5px;height:2px;background:#40345f;box-shadow:21px 0 0 #40345f;opacity:0;animation:petBlink 6.4s steps(1,end) infinite}
 .pet-avatar.creature-sprite.pet-happy::after{content:"✦";position:absolute;right:-8px;top:-8px;color:#ffe58a;font-size:22px;text-shadow:2px 2px #6b4c85;animation:petSparkle .72s steps(3,end) 2}
 @keyframes petBreath{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-51%) scale(1.035)}}
 @keyframes petHappy{0%,100%{transform:translate(-50%,-50%) scale(1) rotate(0)}25%{transform:translate(-50%,-58%) scale(1.08) rotate(-5deg)}50%{transform:translate(-50%,-50%) scale(1.04) rotate(5deg)}75%{transform:translate(-50%,-56%) scale(1.08) rotate(-3deg)}}
 @keyframes petSleep{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-49%) scale(1.025)}}
+@keyframes petBlink{0%,94%,100%{opacity:0}95%,96%{opacity:1}}
 @keyframes petSparkle{0%,100%{opacity:0;transform:scale(.6)}40%,70%{opacity:1;transform:scale(1.15)}}
-@media(prefers-reduced-motion:reduce){.pet-avatar.creature-sprite,.pet-avatar.creature-sprite.pet-happy,.pet-avatar.creature-sprite.pet-sleepy,.pet-avatar.creature-sprite.pet-happy::after{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.pet-avatar.creature-sprite,.pet-avatar.creature-sprite.pet-happy,.pet-avatar.creature-sprite.pet-sleepy,.pet-avatar.creature-sprite::before,.pet-avatar.creature-sprite.pet-happy::after{animation:none!important}}
 .creature-sprite{width:76px;height:76px;display:block;font-size:0;background-image:url("assets/creatures/evolution-sprites.svg");background-repeat:no-repeat;background-size:1000% 500%;image-rendering:pixelated;background-position:0 0}.hatch-creature.creature-sprite{width:104px;height:104px;margin:10px auto}
 .pet-platform{position:absolute;left:50%;bottom:23px;transform:translateX(-50%);width:130px;height:17px;border-radius:50%;background:#1b172b88;box-shadow:0 6px 0 #261d36}
 .pet-room-label{position:absolute;left:10px;bottom:8px;font-size:10px;font-weight:900;color:#fff0d6;text-shadow:1px 2px #21182d}
