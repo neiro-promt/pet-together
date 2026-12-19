@@ -85,7 +85,38 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     return json({ error: "invalid_webhook_secret" }, 403);
   }
 
-  const update = await request.json().catch(() => null) as any;
+  const maxBodyBytes = 64 * 1024;
+  const declaredLength = Number(request.headers.get("content-length") || "0");
+  if (declaredLength > maxBodyBytes) return json({ error: "webhook_body_too_large" }, 413);
+  let rawBody = "";
+  if (request.body) {
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      totalBytes += part.value.byteLength;
+      if (totalBytes > maxBodyBytes) {
+        await reader.cancel();
+        return json({ error: "webhook_body_too_large" }, 413);
+      }
+      chunks.push(part.value);
+    }
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    rawBody = new TextDecoder().decode(combined);
+  }
+  let update: any = null;
+  try {
+    update = JSON.parse(rawBody);
+  } catch {
+    return json({ error: "invalid_update" }, 400);
+  }
   if (!update || !Number.isInteger(update.update_id)) return json({ error: "invalid_update" }, 400);
   const message = update.message;
   if (!message || message.from?.is_bot || !message.chat?.id || !message.message_id || !message.from?.id) {
