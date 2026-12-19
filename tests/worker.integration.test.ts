@@ -399,7 +399,11 @@ describe("Pet Together Worker + local D1 integration", () => {
 
     const beforeHatch = await api(userA, "/api/pair/pet/reveal");
     expect(beforeHatch.response.status).toBe(403);
+    const publicEggs = await api(userA, "/api/eggs");
+    expect(publicEggs.response.status).toBe(200);
+    expect(JSON.stringify(publicEggs.data)).not.toMatch(/moon_cat|dawn_axolotl|forest_bear|fire_dragon|garden_fairy|storm_wolf|desert_fennec|polar_owl|mechanical_golem|shadow_kitsune/);
     const progressBeforeHatch = await api(userA, "/api/pair/progress");
+    expect(JSON.stringify(progressBeforeHatch.data)).not.toContain("species_key");
     expect(JSON.stringify(progressBeforeHatch.data)).not.toContain("fire_dragon");
 
     for (let index = 0; index < 10; index++) {
