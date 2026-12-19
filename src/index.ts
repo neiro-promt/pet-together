@@ -694,7 +694,7 @@ export default {
           "SELECT counted_messages, points_awarded, tier_key FROM daily_progress WHERE pair_id = ? AND event_day = ?"
         ).bind(membership!.pair_id, today).first<Record<string, unknown>>();
         const subscription = await env.DB.prepare(
-          "SELECT tier_key, status, expires_at FROM pair_subscriptions WHERE pair_id = ?"
+          "SELECT tier_key, status, expires_at, payer_telegram_user_id, auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ?"
         ).bind(membership!.pair_id).first<Record<string, unknown>>();
         const plusActive = subscription?.tier_key === "plus" && subscription?.status === "active" &&
           Number(subscription.expires_at || 0) > Date.now();
@@ -719,7 +719,9 @@ export default {
           subscription: {
             tier: plusActive ? "plus" : "free",
             status: plusActive ? "active" : "inactive",
-            expires_at: plusActive ? subscription?.expires_at : null
+            expires_at: plusActive ? subscription?.expires_at : null,
+            is_payer: plusActive && subscription?.payer_telegram_user_id === user.id,
+            auto_renew_enabled: plusActive ? Boolean(subscription?.auto_renew_enabled) : false
           }
         });
       }
