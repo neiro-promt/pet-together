@@ -492,8 +492,8 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       `UPDATE pets SET
          total_points = MIN(54000, total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?)),
          stage_key = CASE
-           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 43800 THEN 'ancient'
-           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 33600 THEN 'adult'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 54000 THEN 'ancient'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 43800 THEN 'adult'
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 23400 THEN 'teen'
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 13200 THEN 'young'
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 3000 THEN 'baby'
