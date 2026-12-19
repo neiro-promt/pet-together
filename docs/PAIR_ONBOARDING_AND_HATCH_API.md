@@ -60,3 +60,6 @@ Returns the species key only after the pet reaches 3,000 points. Before that, re
 ## Important implementation boundary
 
 The current Worker has pair-scoped routes, but does not yet create pairs or invitations. The schema and API notes describe implemented Worker routes that still require deployment and migrations before they are usable.
+
+
+Activity messages are counted only after the pair has confirmed its shared egg and the pet record exists. Messages sent in the linked group before egg confirmation are ignored and do not consume the daily pair cap.
