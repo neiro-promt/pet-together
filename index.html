@@ -260,7 +260,8 @@ async function loadPetDashboard(){
   $("todayPoints").textContent=Number(progress.daily?.points_awarded||0).toLocaleString("ru-RU");
   $("todayMessages").textContent=Number(progress.daily?.counted_messages||0).toLocaleString("ru-RU");
   $("dailyCap").textContent=Number(progress.daily?.points_awarded||0)+" / "+(progress.daily?.point_cap||100);
-  $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase();\n  $("petHint").textContent+=" Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
+  $("petTier").textContent=(progress.subscription?.tier||"free").toUpperCase(); 
+  $("petHint").textContent+=" Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
   $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
   renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
   renderList("petQuests",quests.quests?.map(q=>({...q,title:q.title+(q.completed_at?" ✓":"")})),"Новых заданий пока нет.");
