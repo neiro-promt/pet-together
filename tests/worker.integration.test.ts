@@ -137,6 +137,9 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(invoice.response.status).toBe(200);
       expect(invoice.data.amount_stars).toBe(200);
       expect(invoice.data.invoice_url).toBe("https://t.me/$test_plus_invoice");
+      const duplicateInvoice = await api(userB, "/api/pair/plus/invoice", "POST", {});
+      expect(duplicateInvoice.response.status).toBe(409);
+      expect(duplicateInvoice.data.error).toBe("plus_invoice_already_exists");
 
       expect(invoicePayload.length).toBeGreaterThan(10);
       const payload = invoicePayload;
