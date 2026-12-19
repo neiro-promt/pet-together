@@ -32,3 +32,7 @@ Mobile-first, high-detail pixel-art direction; distinct creature silhouettes; po
 
 ## Development
 The initial prototype is available in index.html. The full product baseline and delivery sequence are in docs/GAME_DESIGN.md.
+
+## Mini App onboarding
+
+The mobile onboarding and shared egg-selection interface is in `index.html`. It uses Telegram Mini App `initData` and the Worker routes documented in [docs/MINI_APP_ONBOARDING_UI.md](docs/MINI_APP_ONBOARDING_UI.md). The page assumes the API is same-origin unless `window.PET_API_BASE` is configured before the app script. It must be hosted over HTTPS and opened inside Telegram.
