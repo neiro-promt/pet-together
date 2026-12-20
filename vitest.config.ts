@@ -11,11 +11,13 @@ export default defineConfig({
         miniflare: {
           compatibilityDate: "2026-12-19",
           d1Databases: { DB: "pet-together-test-db" },
+          durableObjects: { SOCIAL_ROOMS: "SocialRoomSession" },
           bindings: {
             TELEGRAM_BOT_TOKEN: "synthetic-test-bot-token",
             TELEGRAM_WEBHOOK_SECRET: "synthetic-test-webhook-secret",
             APP_ENV: "test",
             PLUS_MONTHLY_STARS: "200",
+            ROOM_SESSION_SECRET: "synthetic-room-session-secret-with-at-least-32-bytes",
             TEST_MIGRATIONS: migrations
           }
         }
