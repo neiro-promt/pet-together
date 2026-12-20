@@ -282,7 +282,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
     env.DB.prepare(
       `UPDATE plus_invoice_intents SET status = 'active', expires_at = NULL, revoked_at = NULL
        WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?
-         AND EXISTS (SELECT 1 FROM payment_transactions WHERE telegram_payment_charge_id = ?)`
+         AND EXISTS (SELECT 1 FROM payment_transactions WHERE telegram_payment_charge_id = ? AND status = 'paid')`
     ).bind(payloadHash, payerId, chargeId),
     env.DB.prepare(
       `INSERT INTO pair_subscriptions
@@ -290,7 +290,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
         auto_renew_enabled, starts_at, expires_at, updated_at)
        SELECT pair_id, 'plus', 'active', telegram_payment_charge_id, telegram_payment_charge_id,
               payer_telegram_user_id, 1, ?, subscription_expires_at, ?
-       FROM payment_transactions WHERE telegram_payment_charge_id = ?
+       FROM payment_transactions WHERE telegram_payment_charge_id = ? AND status = 'paid'
        ON CONFLICT(pair_id) DO UPDATE SET
          tier_key = 'plus', status = 'active',
          provider_charge_id = excluded.provider_charge_id,
@@ -307,7 +307,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        SELECT t.pair_id, 'plus_creator', 1, ?
        FROM payment_transactions t
        JOIN pair_subscriptions s ON s.pair_id = t.pair_id
-       WHERE t.telegram_payment_charge_id = ? AND s.tier_key = 'plus'
+       WHERE t.telegram_payment_charge_id = ? AND t.status = 'paid' AND s.tier_key = 'plus'
          AND s.status = 'active' AND s.expires_at > ?
        ON CONFLICT(pair_id, quest_id) DO UPDATE SET
          progress = 1, completed_at = COALESCE(pair_quest_progress.completed_at, excluded.completed_at)`
@@ -317,20 +317,19 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
     ).bind(updateId, now, now)
   ]);
   const tx = await env.DB.prepare(
-    "SELECT pair_id, payer_telegram_user_id, amount_stars FROM payment_transactions WHERE telegram_payment_charge_id = ?"
-  ).bind(chargeId).first<{pair_id:string;payer_telegram_user_id:string;amount_stars:number}>();
-  if (!tx || tx.payer_telegram_user_id !== payerId || tx.amount_stars !== expectedPrice) {
+    "SELECT pair_id, payer_telegram_user_id, amount_stars, invoice_payload_hash, subscription_expires_at, status FROM payment_transactions WHERE telegram_payment_charge_id = ?"
+  ).bind(chargeId).first<{pair_id:string;payer_telegram_user_id:string;amount_stars:number;invoice_payload_hash:string;subscription_expires_at:number;status:string}>();
+  if (!tx || tx.payer_telegram_user_id !== payerId || tx.amount_stars !== expectedPrice ||
+      tx.invoice_payload_hash !== payloadHash) {
     console.error("plus_payment_intent_not_found", updateId);
     return json({ error: "payment_intent_not_found" }, 400);
   }
-  if (!batch[0]?.meta?.changes) {
-    const existing = await env.DB.prepare(
-      "SELECT pair_id, payer_telegram_user_id, amount_stars, subscription_expires_at FROM payment_transactions WHERE telegram_payment_charge_id = ?"
-    ).bind(chargeId).first<any>();
-    if (!existing || existing.pair_id !== tx.pair_id || existing.payer_telegram_user_id !== payerId ||
-        Number(existing.amount_stars) !== expectedPrice || Number(existing.subscription_expires_at) !== expiresAt) {
-      return json({ error: "payment_charge_conflict" }, 409);
-    }
+  // A replay of an already-refunded charge must never reactivate Plus.
+  if (tx.status === "refunded") {
+    return json({ ok: true, payment_recorded: false, reason: "charge_already_refunded" });
+  }
+  if (!batch[0]?.meta?.changes && Number(tx.subscription_expires_at) !== expiresAt) {
+    return json({ error: "payment_charge_conflict" }, 409);
   }
   return json({ ok: true, payment_recorded: true, pair_id: tx.pair_id });
 }
