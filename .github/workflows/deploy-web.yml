@@ -40,3 +40,4 @@ jobs:
           printf '%s' "$html" | grep -F 'Диагностика:'
           printf '%s' "$html" | grep -F '#pairStatus{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}'
           printf '%s' "$html" | grep -F 'raw_percent_escape_count'
+          printf '%s' "$html" | grep -F 'ed25519_check_stage'
