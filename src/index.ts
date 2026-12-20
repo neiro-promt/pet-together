@@ -1081,6 +1081,7 @@ export default {
         }
 
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
+          await env.DB.prepare("UPDATE social_friend_requests SET status = 'cancelled', updated_at = ? WHERE status = 'pending' AND expires_at <= ? AND (from_pet_id = ? OR to_pet_id = ?)").bind(now,now,pet.id,pet.id).run();
           const rows = await env.DB.prepare(
             `SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name,
              CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key,
@@ -1097,11 +1098,11 @@ export default {
              ORDER BY is_online DESC, f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100`
           ).bind(now-90000,pet.id).all();
           const incoming = await env.DB.prepare(
-            "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
-          ).bind(pet.id).all();
+            "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at, r.expires_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' AND r.expires_at > ? ORDER BY r.created_at DESC LIMIT 50"
+          ).bind(pet.id,now).all();
           const outgoing = await env.DB.prepare(
-            "SELECT r.id, r.to_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.to_pet_id WHERE r.from_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
-          ).bind(pet.id).all();
+            "SELECT r.id, r.to_pet_id, sp.public_handle, sp.display_name, r.created_at, r.expires_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.to_pet_id WHERE r.from_pet_id = ? AND r.status = 'pending' AND r.expires_at > ? ORDER BY r.created_at DESC LIMIT 50"
+          ).bind(pet.id,now).all();
           return json({ friends: rows.results, incoming: incoming.results, outgoing: outgoing.results });
         }
 
@@ -1114,6 +1115,8 @@ export default {
             "SELECT s.visibility, EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = s.pet_id) OR (b.blocker_pet_id = s.pet_id AND b.blocked_pet_id = ?)) AS blocked FROM social_pet_profiles s WHERE s.pet_id = ?"
           ).bind(pet.id,pet.id,targetId).first<{visibility:string;blocked:number}>();
           if (!target || target.visibility === "private" || target.blocked) return json({ error: "pet_not_found" }, 404);
+          await env.DB.prepare("UPDATE social_friend_requests SET status = 'cancelled', updated_at = ? WHERE status = 'pending' AND expires_at <= ? AND ((from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?))")
+            .bind(now,now,pet.id,targetId,targetId,pet.id).run();
           const existing = await env.DB.prepare(
             "SELECT id, status FROM social_friend_requests WHERE (from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?) ORDER BY created_at DESC LIMIT 1"
           ).bind(pet.id,targetId,targetId,pet.id).first<{id:string;status:string}>();
@@ -1121,8 +1124,8 @@ export default {
           if (existing?.status === "pending") return json({ error: "friend_request_exists" }, 409);
           const requestId = crypto.randomUUID();
           try {
-            await env.DB.prepare("INSERT INTO social_friend_requests (id, from_pet_id, to_pet_id, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)")
-              .bind(requestId, pet.id, targetId, now, now).run();
+            await env.DB.prepare("INSERT INTO social_friend_requests (id, from_pet_id, to_pet_id, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, 'pending', ?, ?, ?)")
+              .bind(requestId, pet.id, targetId, now, now, now + 7 * 86400000).run();
           } catch { return json({ error: "friend_request_conflict" }, 409); }
           return json({ ok: true, request_id: requestId }, 201);
         }
@@ -1133,20 +1136,21 @@ export default {
           const requestId = parsed.value?.request_id;
           const accept = parsed.value?.accept;
           if (typeof requestId !== "string" || typeof accept !== "boolean") return json({ error: "request_id_and_accept_required" }, 400);
-          const req = await env.DB.prepare("SELECT id, from_pet_id, to_pet_id FROM social_friend_requests WHERE id = ? AND to_pet_id = ? AND status = 'pending'")
-            .bind(requestId, pet.id).first<{id:string;from_pet_id:string;to_pet_id:string}>();
+          const req = await env.DB.prepare("SELECT id, from_pet_id, to_pet_id FROM social_friend_requests WHERE id = ? AND to_pet_id = ? AND status = 'pending' AND expires_at > ?")
+            .bind(requestId, pet.id, now).first<{id:string;from_pet_id:string;to_pet_id:string}>();
           if (!req) return json({ error: "pending_request_not_found" }, 404);
           if (accept) {
             const friendshipId = crypto.randomUUID();
             const reciprocalId = crypto.randomUUID();
             const result = await env.DB.batch([
-              env.DB.prepare("UPDATE social_friend_requests SET status = 'accepted', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending'").bind(now,requestId,pet.id),
+              env.DB.prepare("UPDATE social_friend_requests SET status = 'accepted', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending' AND expires_at > ?").bind(now,requestId,pet.id,now),
               env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at, last_progress_at) SELECT ?, ?, ?, 1, ?, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(friendshipId,req.from_pet_id,req.to_pet_id,now,now,now,requestId),
               env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at, last_progress_at) SELECT ?, ?, ?, 1, ?, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(reciprocalId,req.to_pet_id,req.from_pet_id,now,now,now,requestId)
             ]);
             if (!result[0]?.meta?.changes) return json({ error: "request_already_handled" }, 409);
           } else {
-            await env.DB.prepare("UPDATE social_friend_requests SET status = 'declined', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending'").bind(now,requestId,pet.id).run();
+            const declined = await env.DB.prepare("UPDATE social_friend_requests SET status = 'declined', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending' AND expires_at > ?").bind(now,requestId,pet.id,now).run();
+            if (!declined.meta.changes) return json({ error: "request_already_handled" }, 409);
           }
           return json({ ok: true, status: accept ? "accepted" : "declined" });
         }
@@ -1309,12 +1313,14 @@ export default {
         }
 
         if (url.pathname === "/api/social/party-invitations" && request.method === "GET") {
+          await env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE invitee_pet_id = ? AND status = 'pending' AND expires_at <= ?").bind(now,pet.id,now).run();
+          await env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE inviter_pet_id = ? AND status = 'pending' AND expires_at <= ?").bind(now,pet.id,now).run();
           const incoming = await env.DB.prepare(
-            "SELECT i.id, i.party_id, i.inviter_pet_id, sp.display_name AS inviter_name, sp.public_handle AS inviter_handle, e.title, e.theme_key, e.starts_at, r.id AS room_id, r.title AS room_title FROM social_party_invitations i JOIN social_parties e ON e.id = i.party_id JOIN social_rooms r ON r.id = e.room_id JOIN social_pet_profiles sp ON sp.pet_id = i.inviter_pet_id WHERE i.invitee_pet_id = ? AND i.status = 'pending' ORDER BY i.created_at DESC LIMIT 50"
-          ).bind(pet.id).all();
+            "SELECT i.id, i.party_id, i.inviter_pet_id, sp.display_name AS inviter_name, sp.public_handle AS inviter_handle, e.title, e.theme_key, e.starts_at, r.id AS room_id, r.title AS room_title FROM social_party_invitations i JOIN social_parties e ON e.id = i.party_id JOIN social_rooms r ON r.id = e.room_id JOIN social_pet_profiles sp ON sp.pet_id = i.inviter_pet_id WHERE i.invitee_pet_id = ? AND i.status = 'pending' AND i.expires_at > ? ORDER BY i.created_at DESC LIMIT 50"
+          ).bind(pet.id,now).all();
           const outgoing = await env.DB.prepare(
-            "SELECT i.id, i.party_id, i.invitee_pet_id, sp.display_name AS invitee_name, sp.public_handle AS invitee_handle, e.title, e.theme_key, e.starts_at FROM social_party_invitations i JOIN social_parties e ON e.id = i.party_id JOIN social_pet_profiles sp ON sp.pet_id = i.invitee_pet_id WHERE i.inviter_pet_id = ? AND i.status = 'pending' ORDER BY i.created_at DESC LIMIT 50"
-          ).bind(pet.id).all();
+            "SELECT i.id, i.party_id, i.invitee_pet_id, sp.display_name AS invitee_name, sp.public_handle AS invitee_handle, e.title, e.theme_key, e.starts_at, i.expires_at FROM social_party_invitations i JOIN social_parties e ON e.id = i.party_id JOIN social_pet_profiles sp ON sp.pet_id = i.invitee_pet_id WHERE i.inviter_pet_id = ? AND i.status = 'pending' AND i.expires_at > ? ORDER BY i.created_at DESC LIMIT 50"
+          ).bind(pet.id,now).all();
           return json({ incoming: incoming.results, outgoing: outgoing.results });
         }
 
@@ -1324,18 +1330,32 @@ export default {
           const partyId = parsed.value?.party_id;
           const inviteeId = parsed.value?.pet_id;
           if (typeof partyId !== "string" || typeof inviteeId !== "string" || inviteeId.length > 64 || inviteeId === pet.id) return json({ error: "invalid_party_invitation" }, 400);
-          const party = await env.DB.prepare("SELECT id FROM social_parties WHERE id = ? AND owner_pet_id = ? AND status IN ('scheduled','live')").bind(partyId,pet.id).first();
+          const party = await env.DB.prepare("SELECT id, starts_at FROM social_parties WHERE id = ? AND owner_pet_id = ? AND status IN ('scheduled','live')").bind(partyId,pet.id).first<{id:string;starts_at:number|null}>();
           if (!party) return json({ error: "party_not_found_or_not_owner" }, 404);
           const relationship = await env.DB.prepare(
             "SELECT 1 AS ok FROM social_friendships f WHERE f.pet_id = ? AND f.friend_pet_id = ? AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = ?) OR (b.blocker_pet_id = ? AND b.blocked_pet_id = ?))"
           ).bind(pet.id,inviteeId,pet.id,inviteeId,inviteeId,pet.id).first();
           if (!relationship) return json({ error: "party_invites_require_unblocked_friends" }, 403);
+          await env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE party_id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at <= ?")
+            .bind(now,partyId,inviteeId,now).run();
           const inviteId = crypto.randomUUID();
+          const expiresAt = Math.max(now + 86400000, Number(party.starts_at || now) + 7 * 86400000);
           try {
-            await env.DB.prepare("INSERT INTO social_party_invitations (id, party_id, inviter_pet_id, invitee_pet_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
-              .bind(inviteId,partyId,pet.id,inviteeId,now,now).run();
+            await env.DB.prepare("INSERT INTO social_party_invitations (id, party_id, inviter_pet_id, invitee_pet_id, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)")
+              .bind(inviteId,partyId,pet.id,inviteeId,now,now,expiresAt).run();
           } catch { return json({ error: "party_invitation_already_pending" }, 409); }
           return json({ ok: true, invitation_id: inviteId }, 201);
+        }
+
+        if (url.pathname === "/api/social/parties/revoke" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const invitationId = parsed.value?.invitation_id;
+          if (typeof invitationId !== "string" || invitationId.length > 64) return json({ error: "invalid_invitation_id" }, 400);
+          const revoked = await env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND inviter_pet_id = ? AND status = 'pending' AND expires_at > ?")
+            .bind(now,invitationId,pet.id,now).run();
+          if (!revoked.meta.changes) return json({ error: "pending_party_invitation_not_found" }, 404);
+          return json({ ok: true, status: "revoked" });
         }
 
         if (url.pathname === "/api/social/parties/respond" && request.method === "POST") {
@@ -1345,11 +1365,11 @@ export default {
           const accept = parsed.value?.accept;
           if (typeof invitationId !== "string" || typeof accept !== "boolean") return json({ error: "invitation_id_and_accept_required" }, 400);
           const invitation = await env.DB.prepare(
-            "SELECT i.id, i.party_id, i.inviter_pet_id, i.invitee_pet_id, p.room_id, p.status, r.capacity, r.status AS room_status FROM social_party_invitations i JOIN social_parties p ON p.id = i.party_id JOIN social_rooms r ON r.id = p.room_id WHERE i.id = ? AND i.invitee_pet_id = ? AND i.status = 'pending'"
-          ).bind(invitationId,pet.id).first<{id:string;party_id:string;inviter_pet_id:string;invitee_pet_id:string;room_id:string;status:string;capacity:number;room_status:string}>();
+            "SELECT i.id, i.party_id, i.inviter_pet_id, i.invitee_pet_id, p.room_id, p.status, r.capacity, r.status AS room_status FROM social_party_invitations i JOIN social_parties p ON p.id = i.party_id JOIN social_rooms r ON r.id = p.room_id WHERE i.id = ? AND i.invitee_pet_id = ? AND i.status = 'pending' AND i.expires_at > ?"
+          ).bind(invitationId,pet.id,now).first<{id:string;party_id:string;inviter_pet_id:string;invitee_pet_id:string;room_id:string;status:string;capacity:number;room_status:string}>();
           if (!invitation) return json({ error: "pending_party_invitation_not_found" }, 404);
           if (!accept) {
-            const declined = await env.DB.prepare("UPDATE social_party_invitations SET status = 'declined', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending'").bind(now,invitationId,pet.id).run();
+            const declined = await env.DB.prepare("UPDATE social_party_invitations SET status = 'declined', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ?").bind(now,invitationId,pet.id,now).run();
             if (!declined.meta.changes) return json({ error: "invitation_already_handled" }, 409);
             return json({ ok: true, status: "declined" });
           }
@@ -1357,10 +1377,10 @@ export default {
           const blocked = await env.DB.prepare("SELECT 1 AS blocked FROM social_pet_blocks WHERE (blocker_pet_id = ? AND blocked_pet_id = ?) OR (blocker_pet_id = ? AND blocked_pet_id = ?)").bind(pet.id,invitation.inviter_pet_id,invitation.inviter_pet_id,pet.id).first();
           if (blocked) return json({ error: "party_inviter_blocked" }, 403);
           const results = await env.DB.batch([
-            env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'cheer', ?, ? WHERE EXISTS (SELECT 1 FROM social_party_invitations WHERE id = ? AND invitee_pet_id = ? AND status = 'pending') AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
-              .bind(invitation.room_id,pet.id,pairId,now,now,invitationId,pet.id,invitation.room_id,now-90000,pet.id,invitation.capacity),
-            env.DB.prepare("UPDATE social_party_invitations SET status = 'accepted', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM social_room_members WHERE room_id = ? AND pet_id = ?)")
-              .bind(now,invitationId,pet.id,invitation.room_id,pet.id)
+            env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'cheer', ?, ? WHERE EXISTS (SELECT 1 FROM social_party_invitations WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ?) AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
+              .bind(invitation.room_id,pet.id,pairId,now,now,invitationId,pet.id,now,invitation.room_id,now-90000,pet.id,invitation.capacity),
+            env.DB.prepare("UPDATE social_party_invitations SET status = 'accepted', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ? AND EXISTS (SELECT 1 FROM social_room_members WHERE room_id = ? AND pet_id = ?)")
+              .bind(now,invitationId,pet.id,now,invitation.room_id,pet.id)
           ]);
           if (!results[1]?.meta?.changes) return json({ error: "party_room_full_or_invitation_handled" }, 409);
           return json({ ok: true, status: "accepted", room_id: invitation.room_id });
