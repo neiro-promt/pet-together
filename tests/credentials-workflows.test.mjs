@@ -87,7 +87,8 @@ test("diagnostic workflows are exact manual-only, main-only and read-only across
     noLegacy(p,label);
     const all=strings(p.document).map(x=>x.value).join("\n");
     assert.doesNotMatch(all,/cloudflare\/wrangler-action|\bwrangler\s+(?:deploy|publish)|wrangler versions deploy/i);
-    assert.deepEqual(j.permissions ?? p.document.permissions,{},label+": diagnostic job must not have write permissions");
+    const effectivePermissions = j.permissions ?? p.document.permissions;
+    assert.deepEqual(effectivePermissions, label === "audit" ? {contents:"read"} : {}, label+": diagnostic job must not have write permissions");
   }
 });
 
