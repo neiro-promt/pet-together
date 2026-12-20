@@ -30,3 +30,8 @@ python tests/migrations.test.py
 ```
 
 The Worker suite uses the Cloudflare Workers Vitest integration, local D1 migration helpers and a local Durable Object binding. The social-room tests verify the WebSocket handshake through the Worker proxy; they do not simulate large concurrent player populations or production network conditions. See the official [Workers Vitest integration documentation](https://developers.cloudflare.com/workers/testing/vitest-integration/) and [D1 database documentation](https://developers.cloudflare.com/d1/worker-api/d1-database/).
+
+
+## Six-stage server progression
+
+The server stores all six post-hatch stages independently: baby (3,000), grown_baby (8,100), young (13,200), teen (23,400), adult (33,600), and ancient/legendary (43,800). Integration tests cover the 8,100 and 13,200 transitions; the 54,000-point cap remains unchanged. Quest rewards and Telegram activity updates must use the same thresholds.
