@@ -107,6 +107,16 @@ test("refunds release only the currently entitled Plus invoice", () => {
 });
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+test("Mini App layout accounts for Telegram safe areas and narrow screens", () => {
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
+  assert.match(html, /min-height:100dvh/);
+  assert.match(html, /env\(safe-area-inset-top\)/);
+  assert.match(html, /env\(safe-area-inset-bottom\)/);
+  assert.match(html, /@media\(max-width:360px\)/);
+  assert.match(html, /overflow-x:hidden/);
+});
+
+
 const evolutionSprites = readFileSync(new URL("../assets/creatures/evolution-sprites.svg", import.meta.url), "utf8");
 const wardrobeSprites = readFileSync(new URL("../assets/wardrobe/wardrobe-sprites.svg", import.meta.url), "utf8");
 const roomSession = readFileSync(new URL("../src/social-room-session.ts", import.meta.url), "utf8");
