@@ -52,6 +52,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .mini-btn:disabled{opacity:.45}.statusline{border-radius:12px;padding:10px;background:#ffffff0b;color:#d9d1e8;font-size:12px;line-height:1.5;margin:10px 0}
 .consentbox{display:flex;gap:9px;align-items:flex-start;color:#ddd5e8;font-size:12px;line-height:1.45;margin:10px 0}.consentbox input{margin-top:3px;accent-color:#ffabd0}
 .hidden{display:none!important}.api-warning{color:#ffd49d}
+.social-panel{border-color:#6b668e;background:linear-gradient(145deg,#292644,#211e37)}.social-block{border-top:1px solid #ffffff18;padding-top:12px;margin-top:12px}.social-block>b{font-size:13px}.social-block .field{margin-bottom:4px}.social-actions{display:flex;gap:6px;flex-wrap:wrap}.social-pill{display:inline-block;border:1px solid #76658b;border-radius:20px;padding:3px 8px;font-size:10px;color:#e5d6f5;margin-left:5px}
  
 .pet-dashboard{display:none;margin:18px 0 24px;animation:fadeIn .45s ease both}.plus-panel{border:1px solid #806caa;background:linear-gradient(145deg,#29213e,#211d35)}.plus-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.plus-actions .primary-btn{min-height:44px}
 .pet-dashboard.visible{display:block}
@@ -380,6 +381,7 @@ async function loadPetDashboard(){
   $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
   renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
   renderQuests(quests.quests,progress.subscription);
+  loadSocial();
  }catch(e){$("petDescription").textContent="Не удалось загрузить питомца: "+e.message;}
 }
 function showHatch(creature,stageKey){
@@ -409,6 +411,50 @@ $("cancelPlus").addEventListener("click",async()=>{
  try{await api("/pair/plus/cancel","POST",{});await loadPetDashboard();$("toast").textContent="Автопродление отменено. Plus останется до конца оплаченного срока.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3500);}
  catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
 });
+
+async function loadSocial(){
+ try{
+  const [profile,friends,rooms,parties]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties")
+  ]);
+  $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
+  $("socialDisplayName").value=profile.profile.display_name||"";
+  const list=$("socialFriends");list.replaceChildren();
+  const addItem=(root,title,detail,buttons=[])=>{
+   const el=document.createElement("div");el.className="pet-list-item";
+   const b=document.createElement("b");b.textContent=title;el.append(b);
+   const small=document.createElement("small");small.textContent=detail;el.append(small);
+   const row=document.createElement("div");row.className="btnrow";
+   for(const [label,fn] of buttons){const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);row.append(btn);}
+   if(buttons.length)el.append(row);root.append(el);
+  };
+  if(!friends.friends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду.");
+  friends.friends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,"Уровень дружбы "+x.friendship_level+" · "+x.stage_key));
+  friends.incoming.forEach(x=>addItem(list,"Заявка от "+x.display_name,x.public_handle,[["Принять",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:true});loadSocial();}],["Отклонить",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:false});loadSocial();}]]));
+  friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle));
+  const roomList=$("socialRooms");roomList.replaceChildren();
+  rooms.public_rooms.forEach(x=>addItem(roomList,x.title,x.host_name+" · "+x.occupants+"/"+x.capacity+" питомцев",[["Войти",async()=>{await api("/social/rooms/join","POST",{room_id:x.id});const snap=await api("/social/rooms/"+x.id);$("toast").textContent="В комнате: "+snap.occupants.map(p=>p.display_name).join(", ");$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);loadSocial();}]]));
+  rooms.my_rooms.forEach(x=>addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",[["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code||"";}]]));
+  if(!rooms.public_rooms.length&&!rooms.my_rooms.length)addItem(roomList,"Пока нет комнат","Создайте свою или зайдите в открытую.");
+  const partyList=$("socialParties");partyList.replaceChildren();
+  parties.parties.forEach(x=>addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU")));
+  if(!parties.parties.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
+ }catch(e){if($("socialFriends"))$("socialFriends").textContent="Социальный раздел пока недоступен: "+e.message;}
+}
+$("saveSocialProfile").addEventListener("click",async()=>{try{await api("/social/profile","PATCH",{display_name:$("socialDisplayName").value});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("socialSearchButton").addEventListener("click",async()=>{
+ try{
+  const q=encodeURIComponent($("socialSearch").value.trim());const r=await api("/social/discover?q="+q);
+  const root=$("socialSearchResults");root.replaceChildren();
+  r.pets.forEach(p=>{const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=p.display_name+" · "+p.public_handle;el.append(b);const btn=document.createElement("button");btn.className="mini-btn";btn.textContent="Добавить в друзья";btn.addEventListener("click",async()=>{await api("/social/friends/request","POST",{pet_id:p.pet_id});loadSocial();});el.append(btn);root.append(el);});
+  if(!r.pets.length)root.textContent="Никого не нашли.";
+ }catch(e){$("socialSearchResults").textContent=e.message;}
+});
+$("createPublicRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:"Уютная комната",theme_key:"cozy",visibility:"public"});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createPrivateRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:"Приватная комната",theme_key:"cozy",visibility:"private"});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("joinSocialRoom").addEventListener("click",async()=>{try{await api("/social/rooms/join","POST",{invite_code:$("socialInviteCode").value.trim()});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:"birthday",capacity:16});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+
 $("refreshPet").addEventListener("click",loadPetDashboard);
 let dashboardRefreshBusy=false;
 async function refreshSharedDashboard(){
