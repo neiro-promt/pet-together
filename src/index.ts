@@ -701,6 +701,8 @@ export default {
         if (!app || app.redirect_uri !== body.redirect_uri) return json({ error: "app_or_redirect_uri_invalid" }, 400);
         const pet = await env.DB.prepare("SELECT id FROM pets WHERE pair_id = ?").bind(membership.pair_id).first<{id:string}>();
         if (!pet) return json({ error: "pet_not_created_yet" }, 409);
+        await env.DB.prepare("INSERT OR IGNORE INTO social_pet_profiles (pet_id, pair_id, public_handle, display_name, visibility, created_at, updated_at) VALUES (?, ?, ?, ?, 'public', ?, ?)")
+          .bind(pet.id,membership.pair_id,"pet-"+pet.id.replace(/-/g,"").slice(0,10),"Питомец",Date.now(),Date.now()).run();
         const bytes = new Uint8Array(32); crypto.getRandomValues(bytes);
         const code = btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
         const now = Date.now();
