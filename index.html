@@ -77,7 +77,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 @keyframes petBlink{0%,94%,100%{opacity:0}95%,96%{opacity:1}}
 @keyframes petSparkle{0%,100%{opacity:0;transform:scale(.6)}40%,70%{opacity:1;transform:scale(1.15)}}
 @media(prefers-reduced-motion:reduce){.pet-avatar.creature-sprite,.pet-avatar.creature-sprite.pet-happy,.pet-avatar.creature-sprite.pet-sleepy,.pet-avatar.creature-sprite.pet-evolving,.pet-avatar.creature-sprite::before,.pet-avatar.creature-sprite.pet-happy::after{animation:none!important}}
-.creature-sprite{width:76px;height:76px;display:block;font-size:0;background-image:url("assets/creatures/evolution-sprites.svg");background-repeat:no-repeat;background-size:1000% 500%;image-rendering:pixelated;background-position:0 0}.hatch-creature.creature-sprite{width:104px;height:104px;margin:10px auto}
+.creature-sprite{width:76px;height:76px;display:block;font-size:0;background-image:url("assets/creatures/evolution-sprites.svg");background-repeat:no-repeat;background-size:1000% 600%;image-rendering:pixelated;background-position:0 0}.hatch-creature.creature-sprite{width:104px;height:104px;margin:10px auto}
 .pet-platform{position:absolute;left:50%;bottom:23px;transform:translateX(-50%);width:130px;height:17px;border-radius:50%;background:#1b172b88;box-shadow:0 6px 0 #261d36}
 .pet-room-label{position:absolute;left:10px;bottom:8px;font-size:10px;font-weight:900;color:#fff0d6;text-shadow:1px 2px #21182d}
 @keyframes petBob{0%,100%{transform:translate(-50%,-50%) translateY(0)}50%{transform:translate(-50%,-54%) translateY(-4px)}}
@@ -237,15 +237,18 @@ const creatureData={
  penguinny:{name:"Пингвин",title:"Повелитель льда",emoji:"🐧",intro:"Пингвинёнок принёс с собой прохладу и уют.",spriteIndex:8},
  turtlizard:{name:"Черепашка",title:"Древний хранитель природы",emoji:"🐢",intro:"Маленькая черепашка несёт мудрость древнего леса.",spriteIndex:9}
 };
-const stageNames={egg:"Яйцо",baby:"Малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Древняя форма"};
-const evolutionStageIndex={baby:0,young:1,teen:2,adult:3,ancient:4};
-function setCreatureSprite(element,creature,stageKey){
+const stageNames={egg:"Яйцо",baby:"Малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Легендарная форма"};
+function visualEvolutionRow(totalPoints){
+ const points=Number(totalPoints||0);
+ if(points<8100)return 0; if(points<13200)return 1; if(points<23400)return 2; if(points<33600)return 3; if(points<43800)return 4; return 5;
+}
+function setCreatureSprite(element,creature,stageKey,totalPoints){
  const col=Number(creature.spriteIndex)||0;
- const row=evolutionStageIndex[stageKey]??0;
+ const row=visualEvolutionRow(totalPoints);
  element.textContent="";
  element.classList.remove("egg");
  element.classList.add("creature-sprite");
- element.style.backgroundPosition=(col/9*100)+"% "+(row/4*100)+"%";
+ element.style.backgroundPosition=(col/9*100)+"% "+(row/5*100)+"%";
  element.setAttribute("aria-label",creature.name+" — "+(stageNames[stageKey]||"питомец"));
 }
 let revealShown=false;
@@ -343,7 +346,7 @@ async function loadPetDashboard(){
     const creature=creatureData[reveal.species_key]||{name:"Новый питомец",title:"Неизведанная форма",emoji:"✨",intro:"Ваш питомец наконец показался!"};
     $("petName").textContent=creature.name;
     $("petDescription").textContent=creature.title;
-    setCreatureSprite($("petAvatar"),creature,pet.stage_key);
+    setCreatureSprite($("petAvatar"),creature,pet.stage_key,total);
     $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
     if(!revealShown){const key="pet-together-hatched-"+pet.id;const already=localStorage.getItem(key)==="1";revealShown=true;if(!already){localStorage.setItem(key,"1");showHatch(creature,pet.stage_key);}}
    }
