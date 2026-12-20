@@ -38,6 +38,11 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/social/clubs` | GET/POST | List public clubs and create a Premium club |
 | `/api/social/clubs/join` | POST | Join a public club |
 | `/api/social/clubs/leave` | POST | Leave a club unless you are its owner |
+| `/api/social/safety/blocks` | GET | List pets blocked by the current pet |
+| `/api/social/safety/block` and `/unblock` | POST | Block/unblock a pet; blocking removes reciprocal friendship and pending requests |
+| `/api/social/safety/mutes` | GET | List muted pets |
+| `/api/social/safety/mute` and `/unmute` | POST | Hide/show a pet in the local friends list |
+| `/api/social/safety/report` | POST | Submit a bounded abuse report for a pet or room |
 | `/api/federation/authorize` | POST | Owner-approved one-time code for a registered app |
 | `/api/federation/token` | POST | Exchange code with client credentials |
 | `/api/federation/pet` | GET | Read only the granted pet profile scope |
@@ -67,6 +72,9 @@ Migration `0016_social_ecosystem.sql` adds:
 - `federation_apps`, `federation_authorization_codes`, `federation_access_tokens`: opt-in external bot authorization foundation.
 
 Foreign keys, unique handles, unique pet-room membership, bounded room capacity and allow-listed state values are enforced in SQLite.
+
+
+Migration `0020_social_safety_controls.sql` adds player-to-player blocks, local mutes, and a bounded report queue with category/status constraints. Blocking removes reciprocal friendship edges and pending friend requests, hides both profiles from discovery/friend lists, and prevents new friend requests. Reports are limited to five per reporter per rolling 24-hour window. Mute is a local presentation preference and does not notify the muted player. Operator-facing report triage is not yet implemented.
 
 ## Cross-bot federation — target protocol
 
