@@ -43,7 +43,7 @@
 ## Launch gates still outstanding
 
 - Production Cloudflare Worker and D1 database are not deployed.
-- All migration files 0001–0027 must be applied to the production D1 database in order.
+- All migration files 0001–0028 must be applied to the production D1 database in order.
 - Telegram bot token and webhook secret must be configured as Cloudflare secrets.
 - The webhook must be registered with Telegram and include payment/subscription updates.
 - Cloudflare Pages must be configured to call the deployed Worker origin.
