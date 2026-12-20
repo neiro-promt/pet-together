@@ -9,6 +9,7 @@ on:
       - "wrangler.toml"
       - "package.json"
       - "package-lock.json"
+      - "scripts/**"
       - ".github/workflows/deploy-api.yml"
   workflow_dispatch:
 
@@ -31,6 +32,22 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config wrangler.toml
+
+      - name: Verify the production Worker token belongs to @RinumiBot
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --retry 5 --retry-delay 2 --retry-all-errors --fail --silent --show-error https://pet-together-api.yar-kry888.workers.dev/diagnostics/telegram-bot)"
+          printf '%s' "$response" | node --input-type=module -e '
+            let raw = "";
+            for await (const chunk of process.stdin) raw += chunk;
+            const result = JSON.parse(raw);
+            if (result.ok !== true || String(result.bot_username || "").toLowerCase() !== "rinumibot") {
+              console.error("Production Telegram token identity check failed; username did not match @RinumiBot.");
+              process.exit(1);
+            }
+            console.log(JSON.stringify({ ok: true, bot_username: result.bot_username, bot_id: result.bot_id }));
+          '
 
       - name: Verify the deployed production API revision
         shell: bash
