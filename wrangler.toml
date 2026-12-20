@@ -2,6 +2,10 @@ name = "pet-together-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-20"
 
+[observability.logs]
+enabled = true
+invocation_logs = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "pet_together_db"
