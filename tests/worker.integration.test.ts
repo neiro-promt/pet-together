@@ -13,7 +13,7 @@ async function signInitData(userId: number, includeSignature = false): Promise<s
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
     query_id: `test-${userId}`,
-    user: JSON.stringify({ id: userId, first_name: "Test" })
+    user: JSON.stringify({ id: userId, first_name: "Test + % café 🐾" })
   });
   if (includeSignature) params.set("signature", "synthetic-ed25519-signature");
   const checkParams = new URLSearchParams(params);
@@ -69,6 +69,28 @@ async function api(userId: number, path: string, method = "GET", body?: unknown,
 it("accepts valid initData containing Telegram's separate Ed25519 signature field", async () => {
   const { response } = await api(987654321, "/api/pair/create", "POST", {}, true);
   expect(response.status).toBe(201);
+});
+
+it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", async () => {
+  const userId = 987654322;
+  const initData = new URLSearchParams(await signInitData(userId, true));
+  initData.set("hash", "0".repeat(64));
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+    headers: { "X-Telegram-Init-Data": initData.toString() }
+  }));
+  const data = await response.json() as any;
+  expect(response.status).toBe(401);
+  expect(data.auth_reason).toBe("hash_mismatch");
+  expect(data.auth_diagnostics).toMatchObject({
+    worker_revision: "auth-diagnostics-2026-12-20-01",
+    init_data_present: true, has_hash: true, hash_length: 64, hash_is_hex: true,
+    has_signature: true, has_user: true, has_auth_date: true,
+    hmac_calculated: true, hash_match: false, failure_stage: "hash_mismatch"
+  });
+  expect(data.auth_diagnostics.field_names).toContain("signature");
+  expect(data.auth_diagnostics).not.toHaveProperty("init_data");
+  expect(data.auth_diagnostics).not.toHaveProperty("received_hash");
+  expect(data.auth_diagnostics).not.toHaveProperty("calculated_hash");
 });
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
