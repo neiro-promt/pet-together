@@ -733,11 +733,16 @@ describe("Pet Together Worker + local D1 integration", () => {
   it("supports social profiles, friend requests, public rooms and Premium gates", async () => {
     const pairA = await createLinkedPair(710020101, 710020102, -100710020101);
     const pairB = await createLinkedPair(710020201, 710020202, -100710020201);
+    const pairC = await createLinkedPair(710020301, 710020302, -100710020301);
+    const pairD = await createLinkedPair(710020401, 710020402, -100710020401);
     await confirmSharedEgg(710020101, 710020102, "egg_01");
     await confirmSharedEgg(710020201, 710020202, "egg_02");
+    await confirmSharedEgg(710020301, 710020302, "egg_03");
+    await confirmSharedEgg(710020401, 710020402, "egg_04");
 
     const profileA = await api(710020101, "/api/social/profile");
     const profileB = await api(710020201, "/api/social/profile");
+    const profileC = await api(710020301, "/api/social/profile");
     expect(profileA.response.status).toBe(200);
     expect(profileA.data.profile.public_handle).toMatch(/^pet-/);
     expect(profileA.data.profile.species_key).toBeNull();
@@ -750,23 +755,25 @@ describe("Pet Together Worker + local D1 integration", () => {
       env.DB.prepare("INSERT INTO social_club_members (club_id, pet_id, role, joined_at) VALUES (?, ?, 'owner', ?)")
         .bind(clubId,profileA.data.profile.pet_id,clubNow),
       env.DB.prepare("INSERT INTO social_club_members (club_id, pet_id, role, joined_at) VALUES (?, ?, 'member', ?)")
-        .bind(clubId,profileB.data.profile.pet_id,clubNow)
+        .bind(clubId,profileB.data.profile.pet_id,clubNow),
+      env.DB.prepare("INSERT INTO social_club_members (club_id, pet_id, role, joined_at) VALUES (?, ?, 'member', ?)")
+        .bind(clubId,profileC.data.profile.pet_id,clubNow)
     ]);
     const clubMembers = await api(710020101, "/api/social/clubs/members?club_id=" + clubId);
     expect(clubMembers.response.status).toBe(200);
-    expect(clubMembers.data.members).toHaveLength(2);
+    expect(clubMembers.data.members).toHaveLength(3);
     expect(clubMembers.data.my_role).toBe("owner");
-    const outsiderClubMembers = await api(710020301, "/api/social/clubs/members?club_id=" + clubId);
+    const outsiderClubMembers = await api(710020401, "/api/social/clubs/members?club_id=" + clubId);
     expect(outsiderClubMembers.response.status).toBe(403);
     const promoteMember = await api(710020101, "/api/social/clubs/moderate", "POST", {
       club_id: clubId, target_pet_id: profileB.data.profile.pet_id, action: "set_role", role: "moderator"
     });
     expect(promoteMember.response.status).toBe(200);
     const moderatorCannotChangeRoles = await api(710020201, "/api/social/clubs/moderate", "POST", {
-      club_id: clubId, target_pet_id: profileA.data.profile.pet_id, action: "set_role", role: "member"
+      club_id: clubId, target_pet_id: profileC.data.profile.pet_id, action: "set_role", role: "moderator"
     });
     expect(moderatorCannotChangeRoles.response.status).toBe(403);
-    const protectedOwner = await api(710020101, "/api/social/clubs/moderate", "POST", {
+    const protectedOwner = await api(710020201, "/api/social/clubs/moderate", "POST", {
       club_id: clubId, target_pet_id: profileA.data.profile.pet_id, action: "remove"
     });
     expect(protectedOwner.response.status).toBe(403);
