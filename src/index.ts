@@ -133,7 +133,7 @@ async function enforceAuthenticatedApiRateLimit(
   const now = Date.now();
   const windowStart = Math.floor(now / 60000) * 60000;
   const isRead = method === "GET";
-  const limit = isRead ? 120 : 30;
+  const limit = isRead ? 120 : 60;
   const bucket = isRead ? "read" : "write";
   const scopeKey = `${bucket}:${telegramUserId}`;
   const result = await env.DB.prepare(
