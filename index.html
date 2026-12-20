@@ -550,32 +550,7 @@ async function api(path,method="GET",body){
   };
   if(data.auth_reason){
     const d=data.auth_diagnostics||{};
-    const safe={worker_revision:d.worker_revision||"unknown",request_id:d.request_id||null,reason:data.auth_reason,init_data_present:d.init_data_present??null,init_data_bytes:d.init_data_bytes??null,raw_plus_count:d.raw_plus_count??null,raw_percent_escape_count:d.raw_percent_escape_count??null,raw_space_count:d.raw_space_count??null,url_params_roundtrip_changed:d.url_params_roundtrip_changed??null,parameter_count:d.parameter_count??null,field_names:d.field_names||[],duplicate_field_names:d.duplicate_field_names||[],has_signature:d.has_signature??null,hash_length:d.hash_length??null,hash_is_hex:d.hash_is_hex??null,data_check_string_bytes:d.data_check_string_bytes??null,hmac_calculated:d.hmac_calculated??null,hash_match:d.hash_match??null,auth_date_age_seconds:d.auth_date_age_seconds??null,bot_token_configured:d.bot_token_configured??null,telegram_bot_id_configured:d.telegram_bot_id_configured??null,ed25519_signature_valid:d.ed25519_signature_valid??null,ed25519_check_stage:d.ed25519_check_stage||"not_checked",token_diagnostics:d.token_diagnostics?{
-token_has_bom_prefix:d.token_diagnostics.token_has_bom_prefix??null,
-token_has_bom_anywhere:d.token_diagnostics.token_has_bom_anywhere??null,
-token_has_leading_whitespace:d.token_diagnostics.token_has_leading_whitespace??null,
-token_has_trailing_whitespace:d.token_diagnostics.token_has_trailing_whitespace??null,
-token_has_cr:d.token_diagnostics.token_has_cr??null,
-token_has_lf:d.token_diagnostics.token_has_lf??null,
-token_has_tab:d.token_diagnostics.token_has_tab??null,
-token_has_unicode_whitespace:d.token_diagnostics.token_has_unicode_whitespace??null,
-token_has_non_ascii:d.token_diagnostics.token_has_non_ascii??null,
-original_utf8_bytes:d.token_diagnostics.original_utf8_bytes??null,
-original_code_points:d.token_diagnostics.original_code_points??null,
-normalized_utf8_bytes:d.token_diagnostics.normalized_utf8_bytes??null,
-normalized_code_points:d.token_diagnostics.normalized_code_points??null,
-original_hmac_match:d.token_diagnostics.original_hmac_match??null,
-normalized_hmac_match:d.token_diagnostics.normalized_hmac_match??null,
-trimmed_hmac_match:d.token_diagnostics.trimmed_hmac_match??null,
-bom_stripped_hmac_match:d.token_diagnostics.bom_stripped_hmac_match??null,
-unicode_whitespace_removed_hmac_match:d.token_diagnostics.unicode_whitespace_removed_hmac_match??null,
-nfc_hmac_match:d.token_diagnostics.nfc_hmac_match??null,
-percent_decoded_once_hmac_match:d.token_diagnostics.percent_decoded_once_hmac_match??null,
-percent_decoded_twice_hmac_match:d.token_diagnostics.percent_decoded_twice_hmac_match??null,
-base64_decoded_once_hmac_match:d.token_diagnostics.base64_decoded_once_hmac_match??null,
-base64_decoded_twice_hmac_match:d.token_diagnostics.base64_decoded_twice_hmac_match??null,
-candidate_stage:d.token_diagnostics.candidate_stage||"unknown"
-}:null,failure_stage:d.failure_stage||data.auth_reason};
+    const safe={worker_revision:d.worker_revision||"unknown",request_id:d.request_id||null,reason:data.auth_reason,init_data_present:d.init_data_present??null,init_data_bytes:d.init_data_bytes??null,raw_plus_count:d.raw_plus_count??null,raw_percent_escape_count:d.raw_percent_escape_count??null,raw_space_count:d.raw_space_count??null,url_params_roundtrip_changed:d.url_params_roundtrip_changed??null,parameter_count:d.parameter_count??null,field_names:d.field_names||[],duplicate_field_names:d.duplicate_field_names||[],has_signature:d.has_signature??null,hash_length:d.hash_length??null,hash_is_hex:d.hash_is_hex??null,data_check_string_bytes:d.data_check_string_bytes??null,hmac_calculated:d.hmac_calculated??null,hash_match:d.hash_match??null,auth_date_age_seconds:d.auth_date_age_seconds??null,bot_token_configured:d.bot_token_configured??null,telegram_bot_id_configured:d.telegram_bot_id_configured??null,ed25519_signature_valid:d.ed25519_signature_valid??null,ed25519_check_stage:d.ed25519_check_stage||"not_checked",token_whitespace_hmac:d.token_whitespace_hmac||null,failure_stage:d.failure_stage||data.auth_reason};
     throw new Error("Ошибка Telegram-сессии: "+data.auth_reason+" | Диагностика: "+JSON.stringify(safe));
    }
   throw new Error(apiErrors[data.error]||data.message||data.error||"Ошибка сервера");
