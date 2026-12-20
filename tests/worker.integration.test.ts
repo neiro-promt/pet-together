@@ -747,6 +747,11 @@ describe("Pet Together Worker + local D1 integration", () => {
     const target = discover.data.pets.find((pet: any) => pet.pet_id === profileA.data.profile.pet_id);
     expect(target).toBeTruthy();
 
+    const oversizedFreeRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Too large", theme_key: "cozy", visibility: "public", capacity: 24 });
+    expect(oversizedFreeRoom.response.status).toBe(403);
+    const premiumThemeRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Space", theme_key: "space", visibility: "public", capacity: 8 });
+    expect(premiumThemeRoom.response.status).toBe(403);
+
     const request = await api(710020201, "/api/social/friends/request", "POST", { pet_id: profileA.data.profile.pet_id });
     expect(request.response.status).toBe(201);
     const incoming = await api(710020101, "/api/social/friends");
