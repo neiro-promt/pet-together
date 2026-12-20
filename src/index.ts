@@ -806,12 +806,15 @@ export default {
         const note = typeof parsed.value?.note === "string" ? parsed.value.note.trim().slice(0,500) : "";
         if (typeof reportId !== "string" || reportId.length > 64 || !["reviewing","resolved","dismissed","open"].includes(status) || !note) return json({ error: "invalid_moderation_update" }, 400);
         const now = Date.now();
-        const update = await env.DB.prepare("UPDATE social_content_reports SET status = ? WHERE id = ? RETURNING id, status")
-          .bind(status,reportId).first<{id:string;status:string}>();
-        if (!update) return json({ error: "report_not_found" }, 404);
-        await env.DB.prepare("INSERT INTO social_moderation_audit (id, report_id, actor, action, note, created_at) VALUES (?, ?, 'operator', ?, ?, ?)")
-          .bind(crypto.randomUUID(),reportId,status,note,now).run();
-        return json({ ok: true, report_id: update.id, status: update.status });
+        const auditId = crypto.randomUUID();
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE social_content_reports SET status = ? WHERE id = ?")
+            .bind(status,reportId),
+          env.DB.prepare("INSERT INTO social_moderation_audit (id, report_id, actor, action, note, created_at) SELECT ?, id, 'operator', ?, ?, ? FROM social_content_reports WHERE id = ?")
+            .bind(auditId,status,note,now,reportId)
+        ]);
+        if (!results[0]?.meta?.changes) return json({ error: "report_not_found" }, 404);
+        return json({ ok: true, report_id: reportId, status });
       }
       return json({ error: "moderation_route_not_found" }, 404);
     }
