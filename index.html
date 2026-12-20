@@ -769,7 +769,7 @@ async function loadSocial(){
   }
   const roomList=$("socialRooms");roomList.replaceChildren();
   rooms.public_rooms.forEach(x=>addItem(roomList,x.title,x.host_name+" · "+x.occupants+"/"+x.capacity+" питомцев",[["Войти",async()=>{try{await api("/social/rooms/join","POST",{room_id:x.id});await connectSocialRoom(x.id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
-  rooms.my_rooms.forEach(x=>addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",[["Открыть",()=>connectSocialRoom(x.id)],["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code||"";}]]));
+  rooms.my_rooms.forEach(x=>{const actions=[["Открыть",()=>connectSocialRoom(x.id)],["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code||"";}]];if(x.visibility==="private"&&x.owner_pet_id===profile.profile.pet_id)actions.push(["Сменить код",async()=>{try{const rotated=await api("/social/rooms/invite/rotate","POST",{room_id:x.id});$("socialInviteCode").value=rotated.invite_code;$("toast").textContent="Старый код больше не действует. Новый код готов к отправке.";$("toast").classList.add("show");loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]);addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",actions);});
   if(!rooms.public_rooms.length&&!rooms.my_rooms.length)addItem(roomList,"Пока нет комнат","Создайте свою или зайдите в открытую.");
   const clubList=$("socialClubs");clubList.replaceChildren();
   clubs.clubs.forEach(x=>{
