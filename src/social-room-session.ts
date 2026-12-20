@@ -102,11 +102,12 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     this.ctx.acceptWebSocket(server, [roomTag]);
     server.serializeAttachment(participant);
 
-    const participants = this.ctx.getWebSockets("room:" + claims.room_id)
+    await this.ctx.storage.setAlarm(Date.now() + 30000);
+    const participants = (await this.activeRoomSockets(claims.room_id))
       .map(socket => socket.deserializeAttachment() as Participant)
       .filter(item => item && item.pet_id !== claims.pet_id);
     safeSend(server, { type: "snapshot", room_id: claims.room_id, participants: [...participants, participant].map(this.publicParticipant) });
-    this.broadcast(claims.room_id, {
+    await this.broadcast(claims.room_id, {
       type: "presence", event: "joined", participant: this.publicParticipant(participant)
     });
 
@@ -184,7 +185,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     }
 
     socket.serializeAttachment(participant);
-    this.broadcast(participant.room_id, event);
+    await this.broadcast(participant.room_id, event);
   }
 
   async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
@@ -193,7 +194,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
       const samePetStillConnected = this.ctx.getWebSockets("room:" + participant.room_id)
         .some(peer => peer !== socket && (peer.deserializeAttachment() as Participant | null)?.pet_id === participant.pet_id);
       if (!samePetStillConnected) {
-        this.broadcast(participant.room_id, {
+        await this.broadcast(participant.room_id, {
           type: "presence", event: "left", pet_id: participant.pet_id
         }, socket);
       }
@@ -222,8 +223,53 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     };
   }
 
-  private broadcast(roomId: string, payload: unknown, except?: WebSocket): void {
-    for (const socket of this.ctx.getWebSockets("room:" + roomId)) {
+  // Re-check live D1 membership before every broadcast. This prevents a pet
+  // removed by a block, room leave, or room closure from receiving later events.
+  private async activeRoomSockets(roomId: string): Promise<WebSocket[]> {
+    const sockets = this.ctx.getWebSockets("room:" + roomId);
+    const attached = sockets.map(socket => ({
+      socket,
+      participant: socket.deserializeAttachment() as Participant | null
+    })).filter(entry => entry.participant && entry.participant.room_id === roomId);
+    if (!attached.length) return [];
+
+    const petIds = [...new Set(attached.map(entry => entry.participant!.pet_id))];
+    const placeholders = petIds.map(() => "?").join(",");
+    const activeRows = await this.env.DB.prepare(
+      `SELECT m.pet_id FROM social_room_members m
+       JOIN social_rooms r ON r.id = m.room_id
+       WHERE m.room_id = ? AND r.status = 'open' AND m.pet_id IN (${placeholders})`
+    ).bind(roomId, ...petIds).all<{pet_id:string}>();
+    const active = new Set(activeRows.results.map(row => row.pet_id));
+    const valid: WebSocket[] = [];
+    for (const entry of attached) {
+      if (active.has(entry.participant!.pet_id)) {
+        valid.push(entry.socket);
+      } else {
+        safeSend(entry.socket, { type: "error", error: "room_membership_revoked" });
+        try { entry.socket.close(4403, "room membership revoked"); } catch { /* already closed */ }
+      }
+    }
+    return valid;
+  }
+
+  // A quiet room still needs to revoke stale sockets. The alarm wakes the
+  // hibernating Durable Object periodically without pinning it in memory.
+  async alarm(): Promise<void> {
+    const sockets = this.ctx.getWebSockets();
+    const participant = sockets.length
+      ? sockets[0].deserializeAttachment() as Participant | null
+      : null;
+    if (!participant?.room_id) return;
+    await this.activeRoomSockets(participant.room_id);
+    if (this.ctx.getWebSockets("room:" + participant.room_id).length) {
+      await this.ctx.storage.setAlarm(Date.now() + 30000);
+    }
+  }
+
+  private async broadcast(roomId: string, payload: unknown, except?: WebSocket): Promise<void> {
+    const sockets = await this.activeRoomSockets(roomId);
+    for (const socket of sockets) {
       if (socket === except) continue;
       safeSend(socket, payload);
     }
