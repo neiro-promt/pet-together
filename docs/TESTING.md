@@ -4,7 +4,7 @@ The repository has three automated test layers:
 
 1. `node --test tests/guardrails.test.mjs` — fast source-level regression and privacy checks.
 2. `python tests/migrations.test.py` — applies all SQL migrations to an in-memory SQLite database and checks schema constraints, seed data, and foreign keys.
-3. `npm run test:worker` — runs the Worker inside Cloudflare's local Workers runtime with a simulated local D1 database. It signs synthetic Telegram Mini App init data and exercises pair creation, invitation acceptance, consent, two-person group linking, egg proposal/confirmation, webhook activity, duplicate-update protection, hatch reveal, social discovery/friendship, room capacity and heartbeat, one-use signed WebSocket tickets, Durable Object upgrade routing, ticket replay rejection, wardrobe equip/unequip and room-theme ownership.
+3. `npm run test:worker` — runs the Worker inside Cloudflare's local Workers runtime with a simulated local D1 database. It signs synthetic Telegram Mini App init data and exercises pair creation, invitation acceptance, consent, two-person group linking, egg proposal/confirmation, webhook activity, duplicate-update protection, hatch reveal, social discovery/friendship, room capacity and heartbeat, one-use signed WebSocket tickets, Durable Object upgrade routing, ticket replay rejection, wardrobe equip/unequip, room-theme ownership, club member role management and friend-only cosmetic gift transfers (including replay, ownership, block and equipped-item rejection).
 
 ## Safety boundaries
 
