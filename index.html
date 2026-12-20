@@ -65,8 +65,13 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .room-plant{position:absolute;right:30px;top:8px;font-size:24px;filter:drop-shadow(2px 2px #30243c)}
 .pet-avatar{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:76px;line-height:1;filter:drop-shadow(4px 5px 0 #21182d);image-rendering:pixelated;animation:petBob 2.8s steps(4,end) infinite}
 .pet-avatar.egg{font-size:82px;animation:eggBob 2s steps(4,end) infinite}
-.pet-wear-layer{position:absolute;z-index:3;display:block;font-size:18px;line-height:1;filter:drop-shadow(1px 2px 0 #21182d);pointer-events:none}
-.pet-wear-head{left:28px;top:-8px}.pet-wear-neck{left:29px;bottom:5px}.pet-wear-back{right:-9px;top:24px}.pet-wear-face{right:4px;top:18px}.pet-wear-effect{right:-13px;top:-12px;font-size:14px}
+.pet-avatar{position:relative}
+.pet-wear-layer{position:absolute;z-index:3;width:32px;height:32px;display:block;background-image:url("assets/wardrobe/wardrobe-sprites.svg");background-repeat:no-repeat;background-size:1200% 100%;image-rendering:pixelated;pointer-events:none}
+.pet-wear-head{left:20px;top:-8px}.pet-wear-neck{left:20px;bottom:0}.pet-wear-body{left:21px;top:22px}.pet-wear-legs{left:21px;bottom:0}.pet-wear-feet{left:14px;bottom:-6px}.pet-wear-back{right:-7px;top:23px}.pet-wear-face{right:6px;top:14px}.pet-wear-ears{left:20px;top:-6px}.pet-wear-effect{right:-8px;top:-11px}.pet-wear-hand{right:5px;bottom:5px}
+.wardrobe-icon{width:32px;height:32px;flex:0 0 32px;display:inline-block;background-image:url("assets/wardrobe/wardrobe-sprites.svg");background-size:1200% 100%;background-repeat:no-repeat;image-rendering:pixelated}
+.wardrobe-item-info{display:flex;align-items:center;gap:6px;min-width:0}
+.wardrobe-item-info>div{min-width:0;overflow-wrap:anywhere}
+.wardrobe-item button:disabled{opacity:.55}
 .wardrobe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .wardrobe-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #ffffff20;border-radius:12px;background:#ffffff09;font-size:11px}
 .wardrobe-item small{display:block;color:var(--muted);font-size:9px;margin-top:3px}
@@ -324,16 +329,20 @@ function renderQuests(quests,subscription){
   node.append(card);
  });
 }
-const wardrobeSlots={acc_star_crown:"head",acc_scarf_sky:"neck",fx_fireflies:"effect"};
-const wardrobeGlyphs={acc_star_crown:"👑",acc_scarf_sky:"🧣",fx_fireflies:"✨"};
+const wardrobeSlots={acc_star_crown:"head",acc_navy_cap:"head",acc_scarf_sky:"neck",acc_red_tee:"body",acc_blue_jeans:"legs",acc_white_sneakers:"feet",acc_travel_pack:"back",acc_sky_wings:"back",acc_round_glasses:"face",acc_headphones:"ears",fx_fireflies:"effect"};
+const wardrobeAtlasIndex={acc_star_crown:0,acc_scarf_sky:1,fx_fireflies:2,acc_red_tee:3,acc_blue_jeans:4,acc_white_sneakers:5,acc_navy_cap:6,acc_round_glasses:7,acc_travel_pack:8,acc_headphones:9,acc_sky_wings:10};
+function setWardrobeIcon(node,itemId){
+ const index=wardrobeAtlasIndex[itemId]??0;
+ node.style.backgroundPosition=(index*100/11)+"% 0";
+}
 function paintWardrobe(equipped){
  const avatar=$("petAvatar");
  avatar.querySelectorAll(".pet-wear-layer").forEach(n=>n.remove());
  (equipped||[]).forEach(item=>{
-  const slot=item.slot_key;
   const layer=document.createElement("span");
-  layer.className="pet-wear-layer pet-wear-"+slot;
-  layer.textContent=wardrobeGlyphs[item.item_id]||"✦";
+  layer.className="pet-wear-layer pet-wear-"+item.slot_key;
+  setWardrobeIcon(layer,item.item_id);
+  layer.setAttribute("role","img");
   layer.setAttribute("aria-label",item.title||"Аксессуар");
   avatar.append(layer);
  });
@@ -344,15 +353,25 @@ async function renderWardrobe(items,equipped){
  const current=new Map((equipped||[]).map(item=>[item.slot_key,item.item_id]));
  if(!wearable.length){
   const empty=document.createElement("div");empty.className="pet-list-item";empty.textContent="Пока нет надетых вещей.";
-  const hint=document.createElement("small");hint.textContent="Заработанные или купленные аксессуары появятся здесь.";empty.append(hint);root.append(empty);
+  const hint=document.createElement("small");hint.textContent="Предметы гардероба появятся здесь, когда вы получите их.";empty.append(hint);root.append(empty);
  }else{
   wearable.forEach(item=>{
    const slot=wardrobeSlots[item.item_id],card=document.createElement("div");card.className="wardrobe-item";
-   const info=document.createElement("div");info.textContent=(wardrobeGlyphs[item.item_id]||"✦")+" "+item.title;
-   const meta=document.createElement("small");meta.textContent=slot==="head"?"Голова":slot==="neck"?"Шея":"Эффект";info.append(meta);
-   const button=document.createElement("button");button.textContent=current.get(slot)===item.item_id?"Надето":"Надеть";
-   button.disabled=current.get(slot)===item.item_id;
-   button.addEventListener("click",async()=>{try{await api("/pair/wardrobe/equip","POST",{slot_key:slot,item_id:item.item_id});await loadPetDashboard();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+   const info=document.createElement("div");info.className="wardrobe-item-info";
+   const icon=document.createElement("span");icon.className="wardrobe-icon";setWardrobeIcon(icon,item.item_id);
+   const title=document.createElement("div");title.textContent=item.title;
+   const meta=document.createElement("small");meta.textContent=({head:"Голова",neck:"Шея",body:"Верх",legs:"Низ",feet:"Обувь",back:"Спина",face:"Лицо",ears:"Уши",effect:"Эффект",hand:"Рука"})[slot]||slot;
+   title.append(meta);info.append(icon,title);
+   const button=document.createElement("button");
+   const isEquipped=current.get(slot)===item.item_id;
+   button.textContent=isEquipped?"Снять":"Надеть";
+   button.addEventListener("click",async()=>{
+    try{
+     if(isEquipped)await api("/pair/wardrobe/unequip","POST",{slot_key:slot});
+     else await api("/pair/wardrobe/equip","POST",{slot_key:slot,item_id:item.item_id});
+     await loadPetDashboard();
+    }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+   });
    card.append(info,button);root.append(card);
   });
  }
