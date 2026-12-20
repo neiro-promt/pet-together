@@ -69,7 +69,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .pet-wear-head{left:20px;top:-8px}.pet-wear-neck{left:20px;bottom:0}.pet-wear-body{left:21px;top:22px}.pet-wear-legs{left:21px;bottom:0}.pet-wear-feet{left:14px;bottom:-6px}.pet-wear-back{right:-7px;top:23px}.pet-wear-face{right:6px;top:14px}.pet-wear-ears{left:20px;top:-6px}.pet-wear-effect{right:-8px;top:-11px}.pet-wear-hand{right:5px;bottom:5px}
 .social-panel{margin-top:12px}
 .social-controls{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
-.social-controls input,.social-panel input{min-width:0;flex:1;background:#211e37;color:var(--ink);border:1px solid #6c5a85;border-radius:10px;padding:10px;font:inherit;font-size:12px}
+.social-controls input,.social-panel input,.social-panel select{min-width:0;flex:1;background:#211e37;color:var(--ink);border:1px solid #6c5a85;border-radius:10px;padding:10px;font:inherit;font-size:12px}
 .social-live{margin-top:12px;padding:10px;border:1px solid #8e7ab0;border-radius:14px;background:#17152b88}
 .social-live-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .social-room-stage{height:180px;position:relative;overflow:hidden;border:2px solid #79658f;border-radius:10px;background:linear-gradient(#8b92bd,#b6a7ca 70%,#8c728d 70%,#765d78);background-size:100% 100%;image-rendering:pixelated}
@@ -178,13 +178,13 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
  <div class="pet-panel social-panel" id="socialPanel">
   <h3 class="pet-section-title">🌐 Мир питомцев</h3>
   <p class="pet-sub">Знакомьтесь, находите друзей и заходите в общие комнаты. Ваш питомец остаётся тем же персонажем со своей эволюцией и гардеробом.</p>
-  <div class="pet-list-item"><b id="socialHandle">Ваш социальный профиль</b><label class="pet-sub" for="socialDisplayName">Имя питомца</label><input id="socialDisplayName" maxlength="24" placeholder="Имя питомца"><button class="mini-btn" id="saveSocialProfile">Сохранить профиль</button></div>
+  <div class="pet-list-item"><b id="socialHandle">Ваш социальный профиль</b><label class="pet-sub" for="socialDisplayName">Имя питомца</label><input id="socialDisplayName" maxlength="24" placeholder="Имя питомца"><label class="pet-sub" for="socialBio">Коротко о питомце</label><input id="socialBio" maxlength="120" placeholder="Любит приключения и звёзды"><label class="pet-sub" for="socialVisibility">Кто видит профиль</label><select id="socialVisibility"><option value="public">Все игроки</option><option value="friends">Только друзья</option><option value="private">Никто</option></select><button class="mini-btn" id="saveSocialProfile">Сохранить профиль</button></div>
   <h3 class="pet-section-title">🔎 Найти друзей</h3>
   <div class="social-controls"><input id="socialSearch" maxlength="40" placeholder="Публичный код питомца"><button class="mini-btn" id="socialSearchButton">Найти</button></div>
   <div class="pet-list" id="socialSearchResults"></div>
   <h3 class="pet-section-title">💗 Друзья</h3><div class="pet-list" id="socialFriends"></div>
   <h3 class="pet-section-title">🏡 Общие комнаты</h3>
-  <div class="social-controls"><button class="mini-btn" id="createPublicRoom">Создать открытую</button><button class="mini-btn" id="createPrivateRoom">Создать приватную</button></div>
+  <div class="social-controls"><input id="socialRoomTitle" maxlength="40" value="Уютная комната" placeholder="Название комнаты"><select id="socialRoomTheme"><option value="cozy">Уютная</option><option value="beach">Пляж</option><option value="disco">Дискотека</option><option value="space">Космос</option><option value="forest">Лес</option><option value="winter">Зима</option><option value="halloween">Хэллоуин</option><option value="birthday">День рождения</option><option value="picnic">Пикник</option></select></div><div class="social-controls"><button class="mini-btn" id="createPublicRoom">Создать открытую</button><button class="mini-btn" id="createPrivateRoom">Создать приватную · Plus</button></div>
   <div class="social-controls"><input id="socialInviteCode" maxlength="100" placeholder="Код приглашения"><button class="mini-btn" id="joinSocialRoom">Войти по коду</button></div>
   <div class="pet-list" id="socialRooms"></div>
   <div class="social-live hidden" id="socialLive">
@@ -193,7 +193,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
    <div class="social-controls"><button class="mini-btn" data-room-emote="hello">👋 Привет</button><button class="mini-btn" data-room-emote="heart">💗 Сердце</button><button class="mini-btn" data-room-emote="sparkle">✨ Искры</button><button class="mini-btn" data-room-action="dance">💃 Танцевать</button><button class="mini-btn" data-room-action="sit">🪑 Сесть</button></div>
    <p class="pet-sub" id="socialLiveStatus">Подключение к комнате…</p>
   </div>
-  <h3 class="pet-section-title">🎉 Вечеринки</h3><button class="mini-btn" id="createSocialParty">Создать вечеринку · Plus</button><div class="pet-list" id="socialParties"></div>
+  <h3 class="pet-section-title">🎉 Вечеринки</h3><div class="social-controls"><select id="socialPartyTheme"><option value="birthday">День рождения</option><option value="beach">Пляж</option><option value="disco">Дискотека</option><option value="pajama">Пижамная</option><option value="new_year">Новый год</option><option value="halloween">Хэллоуин</option><option value="space">Космос</option><option value="picnic">Пикник</option><option value="animal_club">Клуб животных</option></select><button class="mini-btn" id="createSocialParty">Создать · Plus</button></div><div class="pet-list" id="socialParties"></div>
   <h3 class="pet-section-title">🐾 Клубы</h3><button class="mini-btn" id="createSocialClub">Создать клуб · Plus</button><div class="pet-list" id="socialClubs"></div>
  </div>
 </section>
@@ -612,7 +612,7 @@ async function loadSocial(){
    api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/clubs")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
-  $("socialDisplayName").value=profile.profile.display_name||"";
+  $("socialDisplayName").value=profile.profile.display_name||"";\n  $("socialBio").value=profile.profile.bio||"";\n  $("socialVisibility").value=profile.profile.visibility||"public";
   const list=$("socialFriends");list.replaceChildren();
   const addItem=(root,title,detail,buttons=[])=>{
    const el=document.createElement("div");el.className="pet-list-item";
@@ -638,7 +638,7 @@ async function loadSocial(){
   if(!parties.parties.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
  }catch(e){if($("socialFriends"))$("socialFriends").textContent="Социальный раздел пока недоступен: "+e.message;}
 }
-$("saveSocialProfile").addEventListener("click",async()=>{try{await api("/social/profile","PATCH",{display_name:$("socialDisplayName").value});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("saveSocialProfile").addEventListener("click",async()=>{try{await api("/social/profile","PATCH",{display_name:$("socialDisplayName").value,bio:$("socialBio").value,visibility:$("socialVisibility").value});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("socialSearchButton").addEventListener("click",async()=>{
  try{
   const q=encodeURIComponent($("socialSearch").value.trim());const r=await api("/social/discover?q="+q);
@@ -647,10 +647,10 @@ $("socialSearchButton").addEventListener("click",async()=>{
   if(!r.pets.length)root.textContent="Никого не нашли.";
  }catch(e){$("socialSearchResults").textContent=e.message;}
 });
-$("createPublicRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:"Уютная комната",theme_key:"cozy",visibility:"public"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
-$("createPrivateRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:"Приватная комната",theme_key:"cozy",visibility:"private"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createPublicRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:$("socialRoomTitle").value.trim()||"Уютная комната",theme_key:$("socialRoomTheme").value,visibility:"public"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createPrivateRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:$("socialRoomTitle").value.trim()||"Приватная комната",theme_key:$("socialRoomTheme").value,visibility:"private"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("joinSocialRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms/join","POST",{invite_code:$("socialInviteCode").value.trim()});await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
-$("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:"birthday",capacity:16});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:$("socialPartyTheme").value,capacity:16});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("createSocialClub").addEventListener("click",async()=>{try{const title=prompt("Название клуба");if(!title)return;const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||("club-"+Date.now());await api("/social/clubs","POST",{title,slug,description:"Клуб питомцев Pet Together"});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 
 
