@@ -27,7 +27,7 @@ This document records the current security controls and the remaining production
 - Federation uses owner-approved short-lived authorization codes, exact registered redirect URI matching, client-secret hash verification, hashed 30-day bearer tokens, a narrow profile-read scope and owner token revocation.
 
 - Social room WebSocket upgrades are proxied only through the Worker route. The Worker verifies HMAC-signed 60-second tickets and consumes a nonce from the D1 ledger; tickets are bound to room + pet and are single-use.
-- The room Durable Object verifies the signature again, stores participant identity in hibernation-safe WebSocket attachments, caps frames at 1 KiB, allow-lists actions/emotes, validates movement bounds and applies a per-connection message rate limit.
+- The room Durable Object verifies the signature again, stores participant identity in hibernation-safe WebSocket attachments, caps frames at 1 KiB, allow-lists actions/emotes, validates movement bounds and limits each pet to two simultaneous sockets and applies a shared per-pet message rate limit.
 - Social room joins use a conditional D1 INSERT with an active-occupant capacity check, avoiding a count-then-insert race. Room presence is refreshed by an authenticated heartbeat.
 
 ## Remaining production work
