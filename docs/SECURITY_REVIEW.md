@@ -79,3 +79,8 @@ Blocking a pet now removes only the blocked pet from rooms shared with the block
 ## Private room invitation revocation
 
 Private room owners can rotate the room invite code through the authenticated room invite-rotation endpoint. Rotation replaces the previous unique code immediately; a former code can no longer join the room. Only the owning pet can rotate an open private room's code. Integration coverage verifies old-code rejection, new-code acceptance, and non-owner denial.
+
+
+## Private room invite-code visibility
+
+The current private-room invite code is returned in the authenticated room list only to the room owner. Other members can use their existing membership but cannot retrieve or redistribute the owner's invitation code through the room-list API. The Mini App hides invite-code controls when no code is returned; the owner can still rotate the code to revoke a leaked invitation.
