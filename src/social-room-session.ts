@@ -74,6 +74,14 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     const claims = await verifyTicket(new URL(request.url).searchParams.get("ticket") || "", secret);
     if (!claims) return new Response("Invalid or expired room ticket", { status: 401 });
 
+    // A signed ticket is short-lived, but membership or room status can change
+    // between ticket issuance and the WebSocket upgrade. Re-check the live
+    // authorization state before accepting the socket or broadcasting presence.
+    const liveMembership = await this.env.DB.prepare(
+      "SELECT 1 AS ok FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id WHERE m.room_id = ? AND m.pet_id = ? AND m.pair_id = ? AND r.status = 'open'"
+    ).bind(claims.room_id,claims.pet_id,claims.pair_id).first();
+    if (!liveMembership) return new Response("Room membership is no longer active", { status: 403 });
+
     const roomTag = "room:" + claims.room_id;
     const samePetSockets = this.ctx.getWebSockets(roomTag)
       .filter(socket => (socket.deserializeAttachment() as Participant | null)?.pet_id === claims.pet_id);
