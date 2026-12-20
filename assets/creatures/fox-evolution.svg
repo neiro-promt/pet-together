@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="128" viewBox="0 0 768 128" shape-rendering="crispEdges">
+<title>Pet Together — Fox evolution sprites, six stages</title>
+<desc>Six original transparent-background fox sprites. The same copper-orange fox identity is preserved across all stages; only the legendary stage has nine tails.</desc>
+<defs>
+ <g id="fox-base" stroke="#542d2b" stroke-width="3" stroke-linejoin="round">
+  <path d="M25 79 Q4 70 8 48 Q13 31 32 42 L49 61 L38 81Z" fill="#d9682c"/>
+  <path d="M13 53 Q13 39 27 44 Q35 48 39 59 Q27 54 22 67Z" fill="#ffe0a2" stroke="none"/>
+  <path d="M43 72 Q56 52 83 63 Q103 69 102 89 Q86 105 53 98 Q39 91 43 72Z" fill="#d9682c"/>
+  <path d="M54 91 Q72 99 91 89 L88 101 Q67 108 50 99Z" fill="#ffe0a2" stroke="none"/>
+  <path d="M53 94 L49 113 L59 113 L66 98 M82 97 L83 113 L94 113 L93 91" fill="#d9682c"/>
+  <path d="M73 63 Q83 44 104 48 Q120 55 116 76 Q108 91 87 88 L75 80Z" fill="#e87932"/>
+  <path d="M80 53 L77 25 L98 43 L104 24 L116 52" fill="#d9682c"/>
+  <path d="M84 42 L82 31 L94 43 M106 43 L109 31 L114 51" fill="#f5b0a0" stroke="none"/>
+  <path d="M104 67 Q118 64 126 73 L115 83 L99 80Z" fill="#ffe0a2"/>
+  <path d="M116 75 L125 73 L121 80Z" fill="#542d2b" stroke="none"/>
+  <path d="M104 81 Q112 86 119 81" fill="none" stroke="#542d2b" stroke-width="2"/>
+  <circle cx="105" cy="61" r="3" fill="#33232a" stroke="none"/>
+  <path d="M45 77 Q35 76 31 85" fill="none" stroke="#f59a48" stroke-width="4"/>
+ </g>
+</defs>
+<!-- baby -->
+<g transform="translate(0 0)">
+ <ellipse cx="64" cy="116" rx="43" ry="5" fill="#5a382f" opacity=".18"/>
+ <g transform="translate(10 8) scale(.83)"><use href="#fox-base"/></g>
+ <path d="M30 90 Q13 84 17 68 Q21 57 33 65 Q40 73 38 84Z" fill="#ffe0a2" stroke="#542d2b" stroke-width="2"/>
+ <circle cx="103" cy="61" r="4" fill="#fff1ce"/>
+</g>
+<!-- grown baby -->
+<g transform="translate(128 0)">
+ <ellipse cx="64" cy="116" rx="46" ry="5" fill="#5a382f" opacity=".18"/>
+ <g transform="translate(2 2) scale(.91)"><use href="#fox-base"/></g>
+ <path d="M13 72 Q2 55 17 45 Q30 43 37 61 Q26 57 22 78Z" fill="#ffe0a2" stroke="#542d2b" stroke-width="2"/>
+ <path d="M88 43 L90 35 L95 43" fill="#ffe0a2"/>
+ <circle cx="105" cy="61" r="3.5" fill="#fff1ce"/>
+</g>
+<!-- young -->
+<g transform="translate(256 0)">
+ <ellipse cx="64" cy="116" rx="48" ry="5" fill="#5a382f" opacity=".18"/>
+ <g transform="translate(-2 -2) scale(1.02)"><use href="#fox-base"/></g>
+ <path d="M10 72 Q0 54 15 43 L36 60 Q25 60 21 80Z" fill="#ffe0a2" stroke="#542d2b" stroke-width="2"/>
+ <path d="M17 91 L14 113 L25 113 L30 96" fill="#d9682c" stroke="#542d2b" stroke-width="2"/>
+ <path d="M35 42 Q41 35 46 41" fill="none" stroke="#ffbd58" stroke-width="3"/>
+ <path d="M116 42 l4 -7 M121 47 l6 -4" stroke="#ffb74d" stroke-width="3"/>
+</g>
+<!-- teen -->
+<g transform="translate(384 0)">
+ <ellipse cx="64" cy="116" rx="50" ry="5" fill="#5a382f" opacity=".18"/>
+ <g transform="translate(-7 -6) scale(1.13)"><use href="#fox-base"/></g>
+ <path d="M7 72 Q-2 52 14 40 L37 60 Q23 61 19 82Z" fill="#ffe0a2" stroke="#542d2b" stroke-width="2"/>
+ <path d="M47 66 Q61 48 79 60 L69 71 L54 76Z" fill="#f59a48" stroke="#542d2b" stroke-width="2"/>
+ <path d="M17 90 L13 114 L26 114 L31 96 M86 96 L88 114 L101 114 L99 91" fill="#d9682c" stroke="#542d2b" stroke-width="2"/>
+ <path d="M111 48 l7 -10 M119 54 l8 -5 M113 88 l7 5" stroke="#ffb74d" stroke-width="3"/>
+</g>
+<!-- adult -->
+<g transform="translate(512 0)">
+ <ellipse cx="64" cy="116" rx="52" ry="5" fill="#5a382f" opacity=".18"/>
+ <g transform="translate(-11 -10) scale(1.19)"><use href="#fox-base"/></g>
+ <path d="M3 73 Q-8 49 12 36 L39 61 Q23 61 16 84Z" fill="#ffe0a2" stroke="#542d2b" stroke-width="3"/>
+ <path d="M45 66 Q60 44 82 59 L72 76 L53 79Z" fill="#f59a48" stroke="#542d2b" stroke-width="2"/>
+ <path d="M15 91 L10 115 L25 115 L32 97 M88 97 L90 115 L105 115 L101 91" fill="#d9682c" stroke="#542d2b" stroke-width="2"/>
+ <path d="M110 42 l7 -10 M119 49 l8 -5 M111 88 l9 6" stroke="#ffb74d" stroke-width="3"/>
+ <path d="M52 80 Q68 88 83 79" fill="none" stroke="#ffe0a2" stroke-width="5"/>
+</g>
+<!-- legendary: nine individually readable tails -->
+<g transform="translate(640 0)">
+ <ellipse cx="65" cy="116" rx="54" ry="5" fill="#5a382f" opacity=".18"/>
+ <g fill="#e87932" stroke="#542d2b" stroke-width="2.5" stroke-linejoin="round">
+  <path d="M40 82 Q4 79 2 48 Q7 27 27 39 Q44 51 51 76Z"/>
+  <path d="M42 78 Q9 54 20 24 Q34 8 48 29 Q57 49 54 77Z"/>
+  <path d="M48 75 Q31 38 51 12 Q69 2 74 28 Q74 51 62 79Z"/>
+  <path d="M56 74 Q55 34 83 15 Q102 14 99 39 Q89 62 68 82Z"/>
+  <path d="M64 76 Q83 39 111 39 Q128 48 112 69 Q94 84 72 88Z"/>
+  <path d="M40 84 Q3 92 11 112 Q24 124 43 99Z"/>
+  <path d="M52 87 Q26 105 39 123 Q56 128 62 99Z"/>
+  <path d="M65 88 Q56 113 76 124 Q93 120 79 91Z"/>
+  <path d="M73 83 Q91 99 111 89 Q121 74 96 72Z"/>
+ </g>
+ <g fill="#ffe0a2" stroke="none">
+  <path d="M8 47 Q12 34 24 44 Q32 51 35 63 Q21 55 8 57Z"/>
+  <path d="M25 28 Q34 16 43 32 Q48 43 47 54 Q36 39 25 41Z"/>
+  <path d="M56 17 Q68 8 72 27 Q73 39 67 49 Q62 33 51 31Z"/>
+  <path d="M86 22 Q99 19 95 39 Q89 49 79 57 Q86 38 77 34Z"/>
+  <path d="M111 47 Q121 49 108 65 Q99 72 88 75 Q102 60 99 54Z"/>
+ </g>
+ <path d="M38 81 Q50 55 83 62 Q108 68 108 91 Q92 107 56 99 Q37 94 38 81Z" fill="#d9682c" stroke="#542d2b" stroke-width="3"/>
+ <path d="M51 92 Q74 103 96 89 L91 103 Q68 113 47 99Z" fill="#ffe0a2"/>
+ <path d="M48 96 L43 115 L56 115 L62 99 M82 99 L84 115 L99 115 L96 92" fill="#d9682c" stroke="#542d2b" stroke-width="3"/>
+ <path d="M76 62 Q85 40 106 44 Q123 51 119 74 Q111 91 89 87 L76 79Z" fill="#e87932" stroke="#542d2b" stroke-width="3"/>
+ <path d="M83 50 L80 22 L101 40 L108 20 L120 50" fill="#d9682c" stroke="#542d2b" stroke-width="3"/>
+ <path d="M87 39 L85 28 L98 41 M110 40 L113 28 L118 49" fill="#f5b0a0"/>
+ <path d="M105 67 Q120 64 127 73 L116 84 L100 80Z" fill="#ffe0a2" stroke="#542d2b" stroke-width="2"/>
+ <circle cx="107" cy="59" r="3.5" fill="#33232a"/>
+ <path d="M75 36 Q63 25 58 38 Q66 47 78 46" fill="#ffb84d" stroke="#fff0b0" stroke-width="2"/>
+ <path d="M29 17 Q45 2 57 16 M19 32 Q34 17 47 25 M101 9 Q117 13 121 28" fill="none" stroke="#ffb84d" stroke-width="3"/>
+ <path d="M16 12 l-4 -6 M31 8 l1 -7 M119 99 l5 -4" stroke="#fff0b0" stroke-width="3"/>
+</g>
+</svg>
