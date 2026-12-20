@@ -839,6 +839,66 @@ export default {
           return json({ pets: found.results });
         }
 
+        if (url.pathname === "/api/social/gifts" && request.method === "GET") {
+          const gifts = await env.DB.prepare(
+            "SELECT g.id, g.sender_pet_id, sender.display_name AS sender_name, g.recipient_pet_id, recipient.display_name AS recipient_name, g.item_id, catalog.title AS item_title, g.created_at FROM social_pet_gift_transfers g JOIN social_pet_profiles sender ON sender.pet_id = g.sender_pet_id JOIN social_pet_profiles recipient ON recipient.pet_id = g.recipient_pet_id JOIN shop_catalog catalog ON catalog.item_id = g.item_id WHERE g.sender_pet_id = ? OR g.recipient_pet_id = ? ORDER BY g.created_at DESC LIMIT 50"
+          ).bind(pet.id,pet.id).all();
+          return json({ gifts: gifts.results });
+        }
+
+        if (url.pathname === "/api/social/gifts" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetPetId = parsed.value?.recipient_pet_id;
+          const itemId = parsed.value?.item_id;
+          const idempotencyKey = parsed.value?.idempotency_key;
+          if (typeof targetPetId !== "string" || targetPetId.length > 64 || targetPetId === pet.id ||
+              typeof itemId !== "string" || itemId.length > 100 ||
+              typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 80) {
+            return json({ error: "recipient_item_and_idempotency_key_required" }, 400);
+          }
+
+          const prior = await env.DB.prepare(
+            "SELECT id, recipient_pet_id, item_id FROM social_pet_gift_transfers WHERE sender_pair_id = ? AND idempotency_key = ?"
+          ).bind(pairId,idempotencyKey).first<{id:string;recipient_pet_id:string;item_id:string}>();
+          if (prior) {
+            if (prior.recipient_pet_id === targetPetId && prior.item_id === itemId) {
+              return json({ ok: true, gift_id: prior.id, duplicate: true });
+            }
+            return json({ error: "idempotency_key_already_used" }, 409);
+          }
+
+          const recipient = await env.DB.prepare(
+            "SELECT pair_id FROM social_pet_profiles WHERE pet_id = ?"
+          ).bind(targetPetId).first<{pair_id:string}>();
+          if (!recipient || recipient.pair_id === pairId) return json({ error: "recipient_not_found" }, 404);
+
+          const giftId = crypto.randomUUID();
+          try {
+            const result = await env.DB.batch([
+              env.DB.prepare(
+                "INSERT INTO social_pet_gift_transfers (id, idempotency_key, sender_pet_id, recipient_pet_id, sender_pair_id, recipient_pair_id, item_id, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? AND i.item_id = ? AND c.giftable = 1 AND c.category IN ('accessory','effect','skin','seasonal')) AND NOT EXISTS (SELECT 1 FROM pair_equipped_items e WHERE e.pair_id = ? AND e.item_id = ?) AND NOT EXISTS (SELECT 1 FROM pair_inventory WHERE pair_id = ? AND item_id = ?) AND EXISTS (SELECT 1 FROM social_friendships f WHERE f.pet_id = ? AND f.friend_pet_id = ?) AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = ?) OR (b.blocker_pet_id = ? AND b.blocked_pet_id = ?))"
+              ).bind(giftId,idempotencyKey,pet.id,targetPetId,pairId,recipient.pair_id,itemId,now,pairId,itemId,pairId,itemId,recipient.pair_id,itemId,pet.id,targetPetId,pet.id,targetPetId,targetPetId,pet.id),
+              env.DB.prepare(
+                "DELETE FROM pair_inventory WHERE pair_id = ? AND item_id = ? AND EXISTS (SELECT 1 FROM social_pet_gift_transfers WHERE id = ?)"
+              ).bind(pairId,itemId,giftId),
+              env.DB.prepare(
+                "INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) SELECT ?, ?, ?, 'event' WHERE EXISTS (SELECT 1 FROM social_pet_gift_transfers WHERE id = ?)"
+              ).bind(recipient.pair_id,itemId,now,giftId)
+            ]);
+            if (!result[0]?.meta?.changes) return json({ error: "gift_requires_owned_unequipped_item_and_accepted_friendship" }, 409);
+          } catch {
+            const replay = await env.DB.prepare(
+              "SELECT id, recipient_pet_id, item_id FROM social_pet_gift_transfers WHERE sender_pair_id = ? AND idempotency_key = ?"
+            ).bind(pairId,idempotencyKey).first<{id:string;recipient_pet_id:string;item_id:string}>();
+            if (replay && replay.recipient_pet_id === targetPetId && replay.item_id === itemId) {
+              return json({ ok: true, gift_id: replay.id, duplicate: true });
+            }
+            return json({ error: "gift_transfer_conflict" }, 409);
+          }
+          return json({ ok: true, gift_id: giftId, recipient_pet_id: targetPetId, item_id: itemId }, 201);
+        }
+
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
           const rows = await env.DB.prepare(
             `SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name,
