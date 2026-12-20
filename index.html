@@ -307,7 +307,7 @@ const creatureData={
  penguinny:{name:"Пингвин",title:"Повелитель льда",emoji:"🐧",intro:"Пингвинёнок принёс с собой прохладу и уют.",spriteIndex:8},
  turtlizard:{name:"Черепашка",title:"Древний хранитель природы",emoji:"🐢",intro:"Маленькая черепашка несёт мудрость древнего леса.",spriteIndex:9}
 };
-const stageNames={egg:"Яйцо",baby:"Малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Легендарная форма"};
+const stageNames={egg:"Яйцо",baby:"Малыш",grown_baby:"Подросший малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Легендарная форма"};
 function visualEvolutionRow(totalPoints){
  const points=Number(totalPoints||0);
  if(points<8100)return 0; if(points<13200)return 1; if(points<23400)return 2; if(points<33600)return 3; if(points<43800)return 4; return 5;
@@ -451,7 +451,7 @@ async function loadPetDashboard(){
    const total=Number(pet.total_points||0),pct=Math.min(100,total/54000*100);
    $("petPoints").textContent=total.toLocaleString("ru-RU")+" / 54 000";
    $("petProgressFill").style.width=pct+"%";
-   $("petStage").textContent=pet.stage_key==="baby"&&total>=8100?"Подросший малыш":(stageNames[pet.stage_key]||"Ваш питомец");
+   $("petStage").textContent=stageNames[pet.stage_key]||"Ваш питомец";
    if(previousPetStage && previousPetStage!==pet.stage_key)triggerPetEvolution();
    previousPetStage=pet.stage_key;
    if(total<3000){
@@ -465,7 +465,7 @@ async function loadPetDashboard(){
     $("petName").textContent=creature.name;
     $("petDescription").textContent=creature.title;
     setCreatureSprite($("petAvatar"),creature,pet.stage_key,total);
-    $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||3000))-total).toLocaleString("ru-RU")+" очков.";
+    $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:8100,grown_baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000))-total).toLocaleString("ru-RU")+" очков.";
     if(!revealShown){const key="pet-together-hatched-"+pet.id;const already=localStorage.getItem(key)==="1";revealShown=true;if(!already){localStorage.setItem(key,"1");showHatch(creature,pet.stage_key);}}
    }
   }
@@ -488,7 +488,7 @@ async function loadPetDashboard(){
   }
   const economyHint="Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс. Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
   if(pet && Number(pet.total_points)>=3000 && Number(pet.total_points)<54000){
-   const next={baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000;
+   const next={baby:8100,grown_baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000;
    $("petHint").textContent="До следующей стадии — "+Math.max(0,next-Number(pet.total_points)).toLocaleString("ru-RU")+" очков. "+economyHint;
   }else if(pet && Number(pet.total_points)>=54000){
    $("petHint").textContent="Вы достигли древней формы! Спасибо, что прошли этот путь вместе. "+economyHint;
