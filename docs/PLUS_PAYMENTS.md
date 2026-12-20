@@ -28,6 +28,8 @@
 - Unpaid invoice intents expire after 15 minutes.
 - Pre-checkout approval is persisted before answering Telegram. A locally revoked intent can be fulfilled only if that approval marker exists; a revoked invoice that never passed pre-checkout cannot grant Plus.
 - An approved invoice remains pair-locked until Telegram resolves it. The Mini App cannot revoke it or create a replacement while payment is in flight, preventing two simultaneous invoices from charging the same pair.
+- If Telegram never reports an outcome, an approved pending invoice is released after a 24-hour recovery window; expired paid subscriptions are also cleaned up when the payer requests a new invoice.
+- Refunding an older charge does not revoke a newer paid entitlement. Refunding the current entitlement revokes Plus and releases its invoice intent.
 - Only one pending or active recurring Plus invoice intent is allowed per pair.
 - A new invoice cannot be created while the pair already has an unexpired Plus entitlement.
 - Replayed charge IDs do not create a second transaction or extend access.
