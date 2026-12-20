@@ -27,7 +27,7 @@ This document records the current security controls and the remaining production
 - Federation uses owner-approved short-lived authorization codes, exact registered redirect URI matching, client-secret hash verification, hashed 30-day bearer tokens, a narrow profile-read scope and owner token revocation.
 
 - Social room WebSocket upgrades are proxied only through the Worker route. The Worker verifies HMAC-signed 60-second tickets and consumes a nonce from the D1 ledger; tickets are bound to room + pet and are single-use.
-- The room Durable Object verifies the signature again, stores participant identity in hibernation-safe WebSocket attachments, caps frames at 1 KiB, allow-lists actions/emotes, validates movement bounds and limits each pet to two simultaneous sockets and applies a shared per-pet message rate limit.
+- The room Durable Object verifies the signature again, stores participant identity in hibernation-safe WebSocket attachments, caps frames at 1 KiB, allow-lists actions/emotes, validates movement bounds and limits each pet to two simultaneous sockets and applies a 12-message/5-second quota shared across that pet's sockets within the same room Durable Object. This quota is not global across different rooms; authenticated API and cross-room global throttling still require a production rate-limit layer.
 - Social room joins use a conditional D1 INSERT with an active-occupant capacity check, avoiding a count-then-insert race. Room presence is refreshed by an authenticated heartbeat.
 
 ## Remaining production work
@@ -39,7 +39,7 @@ This document records the current security controls and the remaining production
 5. Add production monitoring for D1 errors, webhook failures, Telegram Bot API non-2xx responses, and unexpected 5xx responses.
 6. Review CORS origins when the final Pages and Worker hostnames are known. The current wildcard origin is paired with explicit Telegram initData authentication and no cookie credentials, but should be narrowed once deployment domains are fixed.
 7. Perform a production smoke test with a private test group before inviting real users.
-8. Add abuse controls before enabling broad social discovery: rate limits, blocking, reporting, room host moderation, invite expiry/revocation, friendship abuse prevention and party/club moderation.
+8. Before enabling broad social discovery, add operator-facing report review/triage, room host moderation, invite expiry/revocation, stronger friendship abuse prevention and party/club moderation. Player blocking, muting, report submission (five per day) and removal from shared rooms are implemented and covered by tests.
 9. Load-test and smoke-test the implemented Cloudflare Durable Object room coordinators, hibernatable WebSockets, one-use signed tickets, movement validation, heartbeat and reconnect snapshots.
 10. Complete third-party developer registration/onboarding and partner security review. Federation app records are operator-provisioned; only profile-read scope is currently implemented.
 
