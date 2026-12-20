@@ -154,3 +154,8 @@ Migration `0024_social_pet_gifts.sql` adds explicit catalog giftability and an i
 Only catalog entries marked `giftable = 1` in the accessory, effect, skin, or seasonal categories can be transferred. Room decor is excluded. Sender and recipient must be distinct pets in distinct pairs with an accepted friendship; either-direction blocks prevent transfers. The sender must own the item, it must not be equipped, and the recipient must not already own the unique item. Transfers move the item between pair inventories (the inventory remains shared by the recipient's pair). The ledger, sender inventory removal, and recipient inventory credit execute in one D1 batch. Replaying the same idempotency key and payload returns the original gift; reusing the key for a different payload is rejected.
 
 The first version deliberately transfers only unique cosmetic catalog items, not currency, points, progress, room placement, or equipped items. The Mini App presents a separate sender confirmation step before committing a gift. Recipient accept/reject, gift moderation, and production abuse monitoring remain launch follow-ups.
+
+
+## Abuse report quota concurrency
+
+The per-pet limit of five reports per rolling 24-hour window is enforced atomically in the report insert statement. Concurrent requests cannot all pass a stale pre-insert count and exceed the quota; requests after the fifth accepted report receive HTTP 429.
