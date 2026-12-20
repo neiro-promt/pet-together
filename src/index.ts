@@ -1127,7 +1127,7 @@ export default {
             env.DB.prepare("INSERT OR IGNORE INTO social_pet_blocks (blocker_pet_id, blocked_pet_id, created_at) VALUES (?, ?, ?)").bind(pet.id,targetId,now),
             env.DB.prepare("DELETE FROM social_friendships WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)").bind(pet.id,targetId,targetId,pet.id),
             env.DB.prepare("UPDATE social_friend_requests SET status = 'cancelled', updated_at = ? WHERE status = 'pending' AND ((from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?))").bind(now,pet.id,targetId,targetId,pet.id),
-            env.DB.prepare("DELETE FROM social_room_members WHERE pet_id IN (?, ?) AND room_id IN (SELECT room_id FROM social_room_members WHERE pet_id IN (?, ?))").bind(pet.id,targetId,pet.id,targetId)
+            env.DB.prepare("DELETE FROM social_room_members WHERE pet_id = ? AND room_id IN (SELECT room_id FROM social_room_members WHERE pet_id = ?)").bind(targetId,pet.id)
           ]);
           return json({ ok: true, blocked: true });
         }
@@ -1421,8 +1421,8 @@ export default {
           ).bind(pet.id,pet.id,room.id,pet.id,now-90000).first();
           if (blockedOccupant) return json({ error: "blocked_player_in_room" }, 403);
           const joined = await env.DB.prepare(
-            "INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'idle', ?, ? WHERE EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND status = 'open') AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at"
-          ).bind(room.id,pet.id,pairId,now,now,room.id,room.id,now-90000,pet.id,room.capacity).run();
+            "INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'idle', ?, ? WHERE EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND status = 'open') AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? AND NOT EXISTS (SELECT 1 FROM social_room_members m JOIN social_pet_blocks b ON (b.blocker_pet_id = ? AND b.blocked_pet_id = m.pet_id) OR (b.blocker_pet_id = m.pet_id AND b.blocked_pet_id = ?) WHERE m.room_id = ? AND m.pet_id <> ? AND m.last_seen_at > ?) ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at"
+          ).bind(room.id,pet.id,pairId,now,now,room.id,room.id,now-90000,pet.id,room.capacity,pet.id,pet.id,room.id,pet.id,now-90000).run();
           if (!joined.meta.changes) return json({ error: "room_full_or_closed" }, 409);
           return json({ ok: true, room_id: room.id });
         }
