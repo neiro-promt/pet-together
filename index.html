@@ -189,10 +189,29 @@ header p{font-size:13px;letter-spacing:.01em}
 @media(max-width:380px){header{padding:18px 12px}header h1{font-size:42px}#premiumRedeemPanel .btnrow{gap:6px}#premiumRedeemCode{width:100%}#premiumRedeemButton{min-width:100%}.onboarding{padding:14px}}
 
 
-/* Rinumi pixel-art forest backdrop */
-body{position:relative;isolation:isolate;background:#1d3028;padding-top:max(12px,env(safe-area-inset-top))}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;image-rendering:pixelated;background-color:#263e32;background-image:linear-gradient(180deg,transparent 0 56%,#2e503b 56% 68%,#254431 68% 80%,#1d382c 80% 100%),linear-gradient(90deg,transparent 0 7%,#78936a 7% 10%,transparent 10% 23%,#78936a 23% 27%,transparent 27% 44%,#78936a 44% 48%,transparent 48% 67%,#78936a 67% 71%,transparent 71% 88%,#78936a 88% 92%,transparent 92%),linear-gradient(90deg,transparent 0 12%,#355b40 12% 21%,transparent 21% 33%,#355b40 33% 45%,transparent 45% 61%,#355b40 61% 73%,transparent 73% 86%,#355b40 86% 96%,transparent 96%),linear-gradient(180deg,#78916f 0%,#526f55 36%,#304d3a 72%,#20382c 100%);background-size:100% 100%,100% 180px,100% 230px,100% 100%;background-position:center,center 56%,center 61%,center;background-repeat:no-repeat;opacity:.72}
-body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.16;background-image:repeating-linear-gradient(0deg,transparent 0 15px,#d8e6c6 15px 16px),repeating-linear-gradient(90deg,transparent 0 15px,#d8e6c6 15px 16px);background-size:16px 16px}
+/* Rinumi — illustrated 2D pixel-art woodland */
+body{position:relative;isolation:isolate;background:#263f35;padding-top:max(12px,env(safe-area-inset-top))}
+main{position:relative;z-index:1}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;image-rendering:pixelated;background-color:#a9c7a0;background-image:
+radial-gradient(ellipse at 78% 17%,#ffe8a8 0 5.5%,#f8d99a 5.7% 6.8%,transparent 7%),
+linear-gradient(180deg,transparent 0 43%,#8daf83 43% 55%,#6e966d 55% 69%,#456e52 69% 83%,#2d503d 83% 100%),
+radial-gradient(ellipse at 8% 53%,#527b60 0 20%,transparent 20.5%),
+radial-gradient(ellipse at 33% 58%,#73966f 0 23%,transparent 23.5%),
+radial-gradient(ellipse at 88% 55%,#527b60 0 25%,transparent 25.5%),
+radial-gradient(ellipse at 57% 62%,#8eaa78 0 19%,transparent 19.5%),
+linear-gradient(180deg,#9fc5b2 0%,#b8d0a6 40%,transparent 60%);
+background-size:100% 100%;background-repeat:no-repeat;background-position:center}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.85;image-rendering:pixelated;background-image:
+linear-gradient(135deg,transparent 0 44%,#31583e 44% 56%,transparent 56%),
+linear-gradient(225deg,transparent 0 44%,#31583e 44% 56%,transparent 56%),
+linear-gradient(135deg,transparent 0 44%,#426c4a 44% 56%,transparent 56%),
+linear-gradient(225deg,transparent 0 44%,#426c4a 44% 56%,transparent 56%),
+radial-gradient(circle,#fff0b8 0 2px,transparent 2.5px),
+radial-gradient(circle,#f9e6a4 0 1.5px,transparent 2px);
+background-size:76px 76px,76px 76px,58px 58px,58px 58px,137px 119px,181px 157px;
+background-position:0 62%,38px 62%,19px 70%,48px 70%,17px 28%,83px 43%;
+background-repeat:repeat-x,repeat-x,repeat-x,repeat-x,repeat,repeat;
+mask-image:linear-gradient(180deg,transparent 0 40%,#000 54% 100%)}
 </style>
 </head>
 <body>
