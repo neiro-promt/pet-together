@@ -182,6 +182,10 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   if (authDate > now + 60) return fail("auth_date_in_future");
   if (now - authDate > 86400) return fail("auth_data_expired");
 
+  const ed25519 = await verifyTelegramEd25519(params, botId);
+  diagnostics.ed25519_signature_valid = ed25519.valid;
+  diagnostics.ed25519_check_stage = ed25519.stage;
+
   // Keep the existing Telegram bot-token HMAC behavior unchanged during diagnosis.
   params.delete("hash");
   const dataCheckString = [...params.entries()]
