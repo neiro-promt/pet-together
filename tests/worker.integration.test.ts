@@ -90,9 +90,16 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
     hmac_calculated: true, hash_match: false, failure_stage: "hash_mismatch"
   });
   expect(data.auth_diagnostics.field_names).toContain("signature");
+  expect(data.auth_diagnostics.raw_plus_count).toBeGreaterThan(0);
+  expect(data.auth_diagnostics.raw_percent_escape_count).toBeGreaterThan(0);
+  expect(data.auth_diagnostics.data_check_string_bytes).toBeGreaterThan(0);
   expect(data.auth_diagnostics).not.toHaveProperty("init_data");
   expect(data.auth_diagnostics).not.toHaveProperty("received_hash");
   expect(data.auth_diagnostics).not.toHaveProperty("calculated_hash");
+  expect(data.auth_diagnostics).not.toHaveProperty("bot_token");
+  expect(data.auth_diagnostics).not.toHaveProperty("secret_key");
+  expect(data.auth_diagnostics).not.toHaveProperty("user_id");
+  expect(data.auth_diagnostics).not.toHaveProperty("user");
 });
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
