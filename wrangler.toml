@@ -11,3 +11,11 @@ migrations_dir = "migrations"
 [vars]
 APP_ENV = "production"
 PLUS_MONTHLY_STARS = "200"
+
+[[durable_objects.bindings]]
+name = "SOCIAL_ROOMS"
+class_name = "SocialRoomSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SocialRoomSession"]
