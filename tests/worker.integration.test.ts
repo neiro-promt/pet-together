@@ -867,6 +867,10 @@ describe("Pet Together Worker + local D1 integration", () => {
       headers: { Upgrade: "websocket" }
     }));
     expect(socketResponse.status).toBe(101);
+    const replay = await exports.default.fetch(new Request(session.data.websocket_url.replace(/^wss:/, "https:"), {
+      headers: { Upgrade: "websocket" }
+    }));
+    expect(replay.status).toBe(401);
     const url = new URL(session.data.websocket_url.replace(/^wss:/, "https:"));
     const ticket = url.searchParams.get("ticket") || "";
     url.searchParams.set("ticket", ticket.slice(0,-1) + (ticket.endsWith("A") ? "B" : "A"));
