@@ -212,6 +212,22 @@ background-size:76px 76px,76px 76px,58px 58px,58px 58px,137px 119px,181px 157px;
 background-position:0 62%,38px 62%,19px 70%,48px 70%,17px 28%,83px 43%;
 background-repeat:repeat-x,repeat-x,repeat-x,repeat-x,repeat,repeat;
 mask-image:linear-gradient(180deg,transparent 0 40%,#000 54% 100%)}
+
+/* Rinumi woodland game controls */
+button,.mini-btn,.primary-btn,.quest-claim,.hatch-close{font-family:inherit;letter-spacing:.01em;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease,border-color .16s ease}
+button:focus-visible,.mini-btn:focus-visible,.primary-btn:focus-visible{outline:3px solid #ffe6a8;outline-offset:3px}
+button:active:not(:disabled),.mini-btn:active:not(:disabled),.primary-btn:active:not(:disabled){transform:translateY(2px) scale(.985);filter:brightness(.97)}
+.mini-btn,.app-dialog-actions button,.wardrobe-item button{border:2px solid #8eaa7a;background:linear-gradient(180deg,#557b58,#3e6348);color:#fff8df;border-radius:12px;padding:10px 15px;font-weight:850;box-shadow:0 3px 0 #294b36,0 6px 12px #172b2040;text-shadow:0 1px 1px #294b36}
+.mini-btn:hover,.app-dialog-actions button:hover,.wardrobe-item button:hover{filter:brightness(1.1);box-shadow:0 4px 0 #294b36,0 9px 16px #172b204a}
+.mini-btn.primary,.app-dialog-actions button.primary,.primary-btn,.quest-claim,.hatch-close{border:2px solid #f4d18c;background:linear-gradient(180deg,#f6d995 0%,#e8b96d 100%);color:#4b4931;font-weight:950;border-radius:13px;box-shadow:0 4px 0 #a77a4d,0 8px 16px #172b203d;text-shadow:0 1px #fff3cf}
+.mini-btn.primary:hover,.primary-btn:hover,.quest-claim:hover,.hatch-close:hover{filter:brightness(1.06);box-shadow:0 5px 0 #a77a4d,0 11px 18px #172b204a}
+button.action{border:2px solid #f5d994;background:linear-gradient(180deg,#f8dfa0,#e9bd73);color:#4a4b35;border-radius:15px;box-shadow:0 5px 0 #a77b50,0 10px 20px #172b2044;text-shadow:0 1px #fff4d2}
+button.action:hover{filter:brightness(1.06);box-shadow:0 6px 0 #a77b50,0 13px 22px #172b2055}
+button:disabled,.mini-btn:disabled,.primary-btn:disabled{filter:grayscale(.35);opacity:.55;box-shadow:none}
+.app-dialog-actions button:not(.primary){background:linear-gradient(180deg,#6e8e68,#4d7054);border-color:#9bb88a;color:#fff8df}
+.wardrobe-item button{padding:7px 10px;font-size:11px}
+.social-controls .mini-btn,.btnrow .mini-btn{min-height:40px}
+@media(prefers-reduced-motion:reduce){button,.mini-btn,.primary-btn,.quest-claim,.hatch-close{transition:none}}
 </style>
 </head>
 <body>
