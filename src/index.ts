@@ -1446,15 +1446,15 @@ export default {
           const accept = parsed.value?.accept;
           if (typeof invitationId !== "string" || typeof accept !== "boolean") return json({ error: "invitation_id_and_accept_required" }, 400);
           const invitation = await env.DB.prepare(
-            "SELECT i.id, i.party_id, i.inviter_pet_id, i.invitee_pet_id, p.room_id, p.status, r.capacity, r.status AS room_status FROM social_party_invitations i JOIN social_parties p ON p.id = i.party_id JOIN social_rooms r ON r.id = p.room_id WHERE i.id = ? AND i.invitee_pet_id = ? AND i.status = 'pending' AND i.expires_at > ?"
-          ).bind(invitationId,pet.id,now).first<{id:string;party_id:string;inviter_pet_id:string;invitee_pet_id:string;room_id:string;status:string;capacity:number;room_status:string}>();
+            "SELECT i.id, i.party_id, i.inviter_pet_id, i.invitee_pet_id, p.room_id, p.status, r.capacity, r.status AS room_status, r.is_locked FROM social_party_invitations i JOIN social_parties p ON p.id = i.party_id JOIN social_rooms r ON r.id = p.room_id WHERE i.id = ? AND i.invitee_pet_id = ? AND i.status = 'pending' AND i.expires_at > ?
+          ).bind(invitationId,pet.id,now).first<{id:string;party_id:string;inviter_pet_id:string;invitee_pet_id:string;room_id:string;status:string;capacity:number;room_status:string;is_locked:number}>();
           if (!invitation) return json({ error: "pending_party_invitation_not_found" }, 404);
           if (!accept) {
             const declined = await env.DB.prepare("UPDATE social_party_invitations SET status = 'declined', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ?").bind(now,invitationId,pet.id,now).run();
             if (!declined.meta.changes) return json({ error: "invitation_already_handled" }, 409);
             return json({ ok: true, status: "declined" });
           }
-          if (!["scheduled","live"].includes(invitation.status) || invitation.room_status !== "open") return json({ error: "party_no_longer_available" }, 409);
+          if (!["scheduled","live"].includes(invitation.status) || invitation.room_status !== "open" || invitation.is_locked) return json({ error: "party_no_longer_available" }, 409);
           const blocked = await env.DB.prepare("SELECT 1 AS blocked FROM social_pet_blocks WHERE (blocker_pet_id = ? AND blocked_pet_id = ?) OR (blocker_pet_id = ? AND blocked_pet_id = ?)").bind(pet.id,invitation.inviter_pet_id,invitation.inviter_pet_id,pet.id).first();
           if (blocked) return json({ error: "party_inviter_blocked" }, 403);
           const results = await env.DB.batch([
@@ -1583,7 +1583,7 @@ export default {
           ).bind(pet.id,pet.id,room.id,pet.id,now-90000).first();
           if (blockedOccupant) return json({ error: "blocked_player_in_room" }, 403);
           const joined = await env.DB.prepare(
-            "INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'idle', ?, ? WHERE EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND status = 'open') AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? AND NOT EXISTS (SELECT 1 FROM social_room_members m JOIN social_pet_blocks b ON (b.blocker_pet_id = ? AND b.blocked_pet_id = m.pet_id) OR (b.blocker_pet_id = m.pet_id AND b.blocked_pet_id = ?) WHERE m.room_id = ? AND m.pet_id <> ? AND m.last_seen_at > ?) ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at"
+            "INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'idle', ?, ? WHERE EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND status = 'open' AND is_locked = 0) AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? AND NOT EXISTS (SELECT 1 FROM social_room_members m JOIN social_pet_blocks b ON (b.blocker_pet_id = ? AND b.blocked_pet_id = m.pet_id) OR (b.blocker_pet_id = m.pet_id AND b.blocked_pet_id = ?) WHERE m.room_id = ? AND m.pet_id <> ? AND m.last_seen_at > ?) ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at"
           ).bind(room.id,pet.id,pairId,now,now,room.id,room.id,now-90000,pet.id,room.capacity,pet.id,pet.id,room.id,pet.id,now-90000).run();
           if (!joined.meta.changes) return json({ error: "room_full_or_closed" }, 409);
           return json({ ok: true, room_id: room.id });
