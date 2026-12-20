@@ -358,7 +358,7 @@ async function renderWardrobe(items,equipped){
  }
  paintWardrobe(equipped);
 }
-function loadPetDashboard(){
+async function loadPetDashboard(){
  try{
   const [progress,inventory,quests,room]=await Promise.all([
    api("/pair/progress"),api("/pair/inventory"),api("/pair/quests"),api("/pair/room")
