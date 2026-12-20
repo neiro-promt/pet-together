@@ -799,8 +799,16 @@ describe("Pet Together Worker + local D1 integration", () => {
     const accepted = await api(710020101, "/api/social/friends/respond", "POST", { request_id: request.data.request_id, accept: true });
     expect(accepted.response.status).toBe(200);
 
+    const unownedGift = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileB.data.profile.pet_id, item_id: "acc_scarf_sky", idempotency_key: "gift-unowned-001"
+    });
+    expect(unownedGift.response.status).toBe(409);
     await env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_scarf_sky', ?, 'grant')")
       .bind(pairA,Date.now()).run();
+    const nonFriendGift = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileC.data.profile.pet_id, item_id: "acc_scarf_sky", idempotency_key: "gift-nonfriend-001"
+    });
+    expect(nonFriendGift.response.status).toBe(409);
     const gift = await api(710020101, "/api/social/gifts", "POST", {
       recipient_pet_id: profileB.data.profile.pet_id, item_id: "acc_scarf_sky", idempotency_key: "gift-scarf-0001"
     });
