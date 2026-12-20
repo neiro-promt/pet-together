@@ -98,7 +98,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   const receivedHash = params.get("hash");
   const authDateRaw = params.get("auth_date");
   if (!receivedHash) return { user: null, reason: "missing_hash" };
-  if (!authDateRaw || !/^\\d+$/.test(authDateRaw)) return { user: null, reason: "invalid_auth_date" };
+  if (!authDateRaw || !/^[0-9]+$/.test(authDateRaw)) return { user: null, reason: "invalid_auth_date" };
   const authDate = Number(authDateRaw);
   const now = Math.floor(Date.now() / 1000);
   if (authDate > now + 60) return { user: null, reason: "auth_date_in_future" };
