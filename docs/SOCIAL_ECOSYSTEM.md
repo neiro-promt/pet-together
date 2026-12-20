@@ -33,6 +33,8 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/social/rooms/{id}` | GET | Read room snapshot, occupants and recent events |
 | `/api/social/parties` | GET/POST | List and create Premium parties |
 | `/api/social/clubs` | GET/POST | List public clubs and create a Premium club |
+| `/api/social/clubs/join` | POST | Join a public club |
+| `/api/social/clubs/leave` | POST | Leave a club unless you are its owner |
 | `/api/federation/authorize` | POST | Owner-approved one-time code for a registered app |
 | `/api/federation/token` | POST | Exchange code with client credentials |
 | `/api/federation/pet` | GET | Read only the granted pet profile scope |
