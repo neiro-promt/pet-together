@@ -1125,7 +1125,7 @@ export default {
           ).bind(clubId,pet.id).first<{role:string}>();
           if (!access) return json({ error: "club_membership_required" }, 403);
           const members = await env.DB.prepare(
-            "SELECT m.pet_id, m.role, m.joined_at, p.display_name, p.public_handle FROM social_club_members m JOIN social_pet_profiles p ON p.pet_id = m.pet_id WHERE m.club_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, m.joined_at LIMIT 100"
+            "SELECT m.pet_id, m.role, m.joined_at, p.display_name, p.public_handle FROM social_club_members m LEFT JOIN social_pet_profiles p ON p.pet_id = m.pet_id WHERE m.club_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, m.joined_at LIMIT 100"
           ).bind(clubId).all();
           return json({ members: members.results, my_role: access.role });
         }
@@ -1158,8 +1158,8 @@ export default {
             if (actor.role !== "owner") return json({ error: "club_owner_required_for_role_changes" }, 403);
             if (role !== "member" && role !== "moderator") return json({ error: "invalid_club_role" }, 400);
             const changed = await env.DB.prepare(
-              "UPDATE social_club_members SET role = ? WHERE club_id = ? AND pet_id = ? AND role <> 'owner'"
-            ).bind(role,clubId,targetPetId).run();
+              "UPDATE social_club_members SET role = ? WHERE club_id = ? AND pet_id = ? AND role <> 'owner' AND EXISTS (SELECT 1 FROM social_club_members actor WHERE actor.club_id = ? AND actor.pet_id = ? AND actor.role = 'owner')"
+            ).bind(role,clubId,targetPetId,clubId,pet.id).run();
             if (!changed.meta.changes) return json({ error: "club_member_not_found" }, 404);
             return json({ ok: true, target_pet_id: targetPetId, role });
           }
@@ -1168,8 +1168,8 @@ export default {
             return json({ error: "moderators_can_remove_members_only" }, 403);
           }
           const removed = await env.DB.prepare(
-            "DELETE FROM social_club_members WHERE club_id = ? AND pet_id = ? AND role <> 'owner'"
-          ).bind(clubId,targetPetId).run();
+            "DELETE FROM social_club_members WHERE club_id = ? AND pet_id = ? AND role <> 'owner' AND EXISTS (SELECT 1 FROM social_club_members actor WHERE actor.club_id = ? AND actor.pet_id = ? AND (actor.role = 'owner' OR (actor.role = 'moderator' AND social_club_members.role = 'member')))"
+          ).bind(clubId,targetPetId,clubId,pet.id).run();
           if (!removed.meta.changes) return json({ error: "club_member_not_found" }, 404);
           return json({ ok: true, removed: targetPetId });
         }
