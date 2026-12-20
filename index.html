@@ -239,6 +239,11 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 
 <section class="pet-panel hidden" id="ownerPremiumPanel" style="margin-top:18px">
  <h2 class="pet-section-title">👑 Управление Premium</h2>
+ <h3 class="pet-section-title">Подключение Telegram-бота</h3>
+ <p class="pet-sub">Регистрация webhook использует секреты Cloudflare. Они не показываются в интерфейсе.</p>
+ <div class="btnrow"><button class="mini-btn" id="ownerWebhookStatus">Проверить webhook</button><button class="primary-btn" id="ownerWebhookRegister">Зарегистрировать webhook</button></div>
+ <div class="pet-list-item" id="ownerWebhookResult" role="status" style="overflow-wrap:anywhere;margin-top:8px">Webhook пока не проверен.</div>
+
  <p class="pet-sub">Панель владельца проекта. Все операции проверяются сервером.</p>
  <div class="pet-stat-grid" id="ownerPremiumStats"></div>
  <h3 class="pet-section-title">Выдать бесплатный Premium</h3>
@@ -897,6 +902,21 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 $("premiumRedeemButton")?.addEventListener("click",async()=>{try{const code=$("premiumRedeemCode").value.trim();const result=await api("/premium/invite/claim","POST",{code});$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");$("premiumRedeemCode").value="";await loadPetDashboard();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+async function checkOwnerWebhook(){
+ const box=$("ownerWebhookResult"); if(!box)return;
+ box.textContent="Проверяю состояние webhook…";
+ try{
+  const result=await api("/premium/owner/telegram-webhook");
+  box.textContent=result.registered?"Webhook зарегистрирован. Ожидающих обновлений: "+result.pending_update_count+(result.last_error_message?" Последняя ошибка Telegram: "+result.last_error_message:""):"Webhook ещё не зарегистрирован. Ожидаемый адрес: "+result.expected_url;
+ }catch(e){box.textContent="Ошибка проверки: "+e.message;}
+}
+$("ownerWebhookStatus")?.addEventListener("click",checkOwnerWebhook);
+$("ownerWebhookRegister")?.addEventListener("click",async()=>{
+ const box=$("ownerWebhookResult"); if(!confirm("Зарегистрировать webhook для этого Telegram-бота? Telegram начнёт отправлять обновления на сервер Pet Together."))return;
+ box.textContent="Регистрирую webhook…";
+ try{const result=await api("/premium/owner/telegram-webhook/register","POST",{});box.textContent=result.registered?"Webhook успешно зарегистрирован: "+result.url:"Telegram не подтвердил регистрацию.";}
+ catch(e){box.textContent="Ошибка регистрации: "+e.message;}
+});
 async function loadOwnerPremiumPanel(){
  if(!initData)return;
  try{
