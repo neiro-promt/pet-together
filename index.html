@@ -5,54 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17152b">
 <script src="https://telegram.org/js/telegram-web-app.js">
-\n$("premiumRedeemButton")?.addEventListener("click",async()=>{try{const code=$("premiumRedeemCode").value.trim();const result=await api("/premium/invite/claim","POST",{code});$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");$("premiumRedeemCode").value="";await loadPetDashboard();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});\nasync function loadOwnerPremiumPanel(){
- if(!initData)return;
- try{
-  const status=await api("/premium/status");
-  if(!status.owner)return;
-  $("ownerPremiumPanel").classList.remove("hidden");
-  const data=await api("/premium/owner/overview");
-  const p=data.premium;
-  $("ownerPremiumStats").innerHTML="";
-  [["Активных подарков",p.stats.active_gifts],["Активных кодов",p.stats.live_invites],["Активаций",p.stats.total_claims],["Записей журнала",p.stats.audit_events]].forEach(([label,value])=>{
-   const el=document.createElement("div");el.className="pet-stat";const b=document.createElement("b");b.textContent=String(value);const small=document.createElement("small");small.textContent=label;el.append(b,small);$("ownerPremiumStats").append(el);
-  });
-  const active=$("ownerActiveGrants");active.replaceChildren();
-  p.active.forEach(g=>addOwnerPremiumItem(active,"ID "+g.telegram_user_id,g.source+" · "+g.category+" · "+(g.expires_at?new Date(g.expires_at).toLocaleDateString("ru-RU"):"бессрочно"),g.source==="gift"?[["Отозвать",async()=>{if(confirm("Отозвать бесплатный Premium у пользователя "+g.telegram_user_id+"?")){await api("/premium/owner/grants/revoke","POST",{grant_id:g.id});loadOwnerPremiumPanel();}}]]:[]));
-  if(!p.active.length)addOwnerPremiumItem(active,"Нет активных подарочных подписок","Пока никто не получил бесплатный Premium.");
-  const invites=$("ownerInvites");invites.replaceChildren();
-  p.invites.forEach(i=>addOwnerPremiumItem(invites,i.code_label+" · "+i.category,i.used_count+"/"+i.max_uses+" использований · "+i.duration_key+" · до "+new Date(i.expires_at).toLocaleDateString("ru-RU"),i.revoked_at?[]:[["Отозвать",async()=>{await api("/premium/owner/invites/revoke","POST",{invite_id:i.id});loadOwnerPremiumPanel();}]]));
-  if(!p.invites.length)addOwnerPremiumItem(invites,"Приглашений пока нет","");
-  const history=$("ownerPremiumHistory");history.replaceChildren();
-  p.history.forEach(a=>addOwnerPremiumItem(history,a.action,(a.target_telegram_user_id?"ID "+a.target_telegram_user_id+" · ":"")+(a.category||"")+" · "+new Date(a.created_at).toLocaleString("ru-RU")));
- }catch(e){if($("ownerPremiumPanel")){$("ownerPremiumPanel").classList.remove("hidden");$("ownerPremiumStats").textContent="Ошибка загрузки панели: "+e.message;}}
-}
-function addOwnerPremiumItem(root,title,subtitle,actions=[]){
- const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=title;const small=document.createElement("small");small.textContent=subtitle;el.append(b,small);
- actions.forEach(([label,fn])=>{const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);el.append(btn);});root.append(el);
-}
-$("ownerGrantButton")?.addEventListener("click",async()=>{
- try{const id=$("ownerTargetId").value.trim();const result=await api("/premium/owner/grant","POST",{telegram_user_id:id,duration:$("ownerDuration").value,category:$("ownerCategory").value,note:$("ownerGrantNote").value});$("toast").textContent="Premium выдан пользователю "+id+(result.expires_at?" до "+new Date(result.expires_at).toLocaleDateString("ru-RU"):" бессрочно");$("toast").classList.add("show");loadOwnerPremiumPanel();}
- catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
-});
-$("ownerCreateInvite")?.addEventListener("click",async()=>{
- try{const result=await api("/premium/owner/invites","POST",{duration:$("ownerInviteDuration").value,category:$("ownerInviteCategory").value,max_uses:Number($("ownerInviteUses").value),invite_expires_days:Number($("ownerInviteLife").value),note:$("ownerInviteNote").value});
-  const box=$("ownerCreatedInvite");box.classList.remove("hidden");box.replaceChildren();const title=document.createElement("b");title.textContent="Код: "+result.code;const info=document.createElement("small");info.textContent="Копируйте код или ссылку. Код показывается только один раз.";box.append(title,info);
-  if(result.invite_url){const link=document.createElement("div");link.textContent=result.invite_url;box.append(link);}
-  const copy=document.createElement("button");copy.className="mini-btn";copy.textContent="Скопировать";copy.addEventListener("click",async()=>{await navigator.clipboard.writeText(result.invite_url||result.code);$("toast").textContent="Скопировано";$("toast").classList.add("show");});box.append(copy);loadOwnerPremiumPanel();
- }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
-});
-$("ownerSearchButton")?.addEventListener("click",async()=>{
- try{const id=$("ownerSearchId").value.trim();const result=await api("/premium/owner/users?telegram_id="+encodeURIComponent(id));const root=$("ownerUserResult");root.replaceChildren();addOwnerPremiumItem(root,"Telegram ID "+id,result.is_owner?"OWNER — бессрочный доступ":result.active_gift?"Есть активный GIFT PREMIUM":"Активного GIFT PREMIUM нет");
- result.history.forEach(g=>addOwnerPremiumItem(root,g.id,g.category+" · "+(g.revoked_at?"отозван":g.expires_at?new Date(g.expires_at).toLocaleString("ru-RU"):"бессрочно")));
- }catch(e){$("ownerUserResult").textContent=e.message;}
-});
-const premiumStartParam=tg?.initDataUnsafe?.start_param||"";
-if(premiumStartParam.startsWith("premium_")){
- const inviteCode=premiumStartParam.slice("premium_".length);
- api("/premium/invite/claim","POST",{code:inviteCode}).then(()=>{$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");loadOwnerPremiumPanel();}).catch(e=>{$("toast").textContent=e.message;$("toast").classList.add("show");});
-}
-loadOwnerPremiumPanel();
 </script>
 <title>Pet Together — Выберите тайну</title>
 <style>
@@ -943,6 +895,56 @@ setInterval(async()=>{
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState==="visible")refreshSharedDashboard();
 });
+
+$("premiumRedeemButton")?.addEventListener("click",async()=>{try{const code=$("premiumRedeemCode").value.trim();const result=await api("/premium/invite/claim","POST",{code});$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");$("premiumRedeemCode").value="";await loadPetDashboard();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+async function loadOwnerPremiumPanel(){
+ if(!initData)return;
+ try{
+  const status=await api("/premium/status");
+  if(!status.owner)return;
+  $("ownerPremiumPanel").classList.remove("hidden");
+  const data=await api("/premium/owner/overview");
+  const p=data.premium;
+  $("ownerPremiumStats").innerHTML="";
+  [["Активных подарков",p.stats.active_gifts],["Активных кодов",p.stats.live_invites],["Активаций",p.stats.total_claims],["Записей журнала",p.stats.audit_events]].forEach(([label,value])=>{
+   const el=document.createElement("div");el.className="pet-stat";const b=document.createElement("b");b.textContent=String(value);const small=document.createElement("small");small.textContent=label;el.append(b,small);$("ownerPremiumStats").append(el);
+  });
+  const active=$("ownerActiveGrants");active.replaceChildren();
+  p.active.forEach(g=>addOwnerPremiumItem(active,"ID "+g.telegram_user_id,g.source+" · "+g.category+" · "+(g.expires_at?new Date(g.expires_at).toLocaleDateString("ru-RU"):"бессрочно"),g.source==="gift"?[["Отозвать",async()=>{if(confirm("Отозвать бесплатный Premium у пользователя "+g.telegram_user_id+"?")){await api("/premium/owner/grants/revoke","POST",{grant_id:g.id});loadOwnerPremiumPanel();}}]]:[]));
+  if(!p.active.length)addOwnerPremiumItem(active,"Нет активных подарочных подписок","Пока никто не получил бесплатный Premium.");
+  const invites=$("ownerInvites");invites.replaceChildren();
+  p.invites.forEach(i=>addOwnerPremiumItem(invites,i.code_label+" · "+i.category,i.used_count+"/"+i.max_uses+" использований · "+i.duration_key+" · до "+new Date(i.expires_at).toLocaleDateString("ru-RU"),i.revoked_at?[]:[["Отозвать",async()=>{await api("/premium/owner/invites/revoke","POST",{invite_id:i.id});loadOwnerPremiumPanel();}]]));
+  if(!p.invites.length)addOwnerPremiumItem(invites,"Приглашений пока нет","");
+  const history=$("ownerPremiumHistory");history.replaceChildren();
+  p.history.forEach(a=>addOwnerPremiumItem(history,a.action,(a.target_telegram_user_id?"ID "+a.target_telegram_user_id+" · ":"")+(a.category||"")+" · "+new Date(a.created_at).toLocaleString("ru-RU")));
+ }catch(e){if($("ownerPremiumPanel")){$("ownerPremiumPanel").classList.remove("hidden");$("ownerPremiumStats").textContent="Ошибка загрузки панели: "+e.message;}}
+}
+function addOwnerPremiumItem(root,title,subtitle,actions=[]){
+ const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=title;const small=document.createElement("small");small.textContent=subtitle;el.append(b,small);
+ actions.forEach(([label,fn])=>{const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);el.append(btn);});root.append(el);
+}
+$("ownerGrantButton")?.addEventListener("click",async()=>{
+ try{const id=$("ownerTargetId").value.trim();const result=await api("/premium/owner/grant","POST",{telegram_user_id:id,duration:$("ownerDuration").value,category:$("ownerCategory").value,note:$("ownerGrantNote").value});$("toast").textContent="Premium выдан пользователю "+id+(result.expires_at?" до "+new Date(result.expires_at).toLocaleDateString("ru-RU"):" бессрочно");$("toast").classList.add("show");loadOwnerPremiumPanel();}
+ catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+});
+$("ownerCreateInvite")?.addEventListener("click",async()=>{
+ try{const result=await api("/premium/owner/invites","POST",{duration:$("ownerInviteDuration").value,category:$("ownerInviteCategory").value,max_uses:Number($("ownerInviteUses").value),invite_expires_days:Number($("ownerInviteLife").value),note:$("ownerInviteNote").value});
+  const box=$("ownerCreatedInvite");box.classList.remove("hidden");box.replaceChildren();const title=document.createElement("b");title.textContent="Код: "+result.code;const info=document.createElement("small");info.textContent="Копируйте код или ссылку. Код показывается только один раз.";box.append(title,info);
+  if(result.invite_url){const link=document.createElement("div");link.textContent=result.invite_url;box.append(link);}
+  const copy=document.createElement("button");copy.className="mini-btn";copy.textContent="Скопировать";copy.addEventListener("click",async()=>{await navigator.clipboard.writeText(result.invite_url||result.code);$("toast").textContent="Скопировано";$("toast").classList.add("show");});box.append(copy);loadOwnerPremiumPanel();
+ }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+});
+$("ownerSearchButton")?.addEventListener("click",async()=>{
+ try{const id=$("ownerSearchId").value.trim();const result=await api("/premium/owner/users?telegram_id="+encodeURIComponent(id));const root=$("ownerUserResult");root.replaceChildren();addOwnerPremiumItem(root,"Telegram ID "+id,result.is_owner?"OWNER — бессрочный доступ":result.active_gift?"Есть активный GIFT PREMIUM":"Активного GIFT PREMIUM нет");
+ result.history.forEach(g=>addOwnerPremiumItem(root,g.id,g.category+" · "+(g.revoked_at?"отозван":g.expires_at?new Date(g.expires_at).toLocaleString("ru-RU"):"бессрочно")));
+ }catch(e){$("ownerUserResult").textContent=e.message;}
+});
+const premiumStartParam=tg?.initDataUnsafe?.start_param||"";
+if(premiumStartParam.startsWith("premium_")){
+ const inviteCode=premiumStartParam.slice("premium_".length);
+ api("/premium/invite/claim","POST",{code:inviteCode}).then(()=>{$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");loadOwnerPremiumPanel();}).catch(e=>{$("toast").textContent=e.message;$("toast").classList.add("show");});
+}
+loadOwnerPremiumPanel();
 
 </script>
 </body></html>
