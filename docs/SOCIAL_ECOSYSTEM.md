@@ -142,3 +142,15 @@ Migration `0021_social_party_invitations.sql` adds explicit friend invitations a
 ## Club moderation
 
 Club membership roles are enforced server-side. Owners can promote members to moderator, demote moderators to member, and remove non-owner members. Moderators can remove regular members only; they cannot change roles, remove other moderators, or affect the owner. Club member lists are visible only to current members. The owner role is protected from API moderation actions.
+
+
+## Pet-to-pet cosmetic gifts
+
+Migration `0024_social_pet_gifts.sql` adds explicit catalog giftability and an immutable transfer ledger. The API exposes:
+
+- `GET /api/social/gifts` — the authenticated pet's latest sent and received gifts.
+- `POST /api/social/gifts` — transfers one owned cosmetic item to an accepted friend. Body: `recipient_pet_id`, `item_id`, and a caller-generated `idempotency_key`.
+
+Only catalog entries marked `giftable = 1` in the accessory, effect, skin, or seasonal categories can be transferred. Room decor is excluded. Sender and recipient must be distinct pets in distinct pairs with an accepted friendship; either-direction blocks prevent transfers. The sender must own the item, it must not be equipped, and the recipient must not already own the unique item. Transfers move the item between pair inventories (the inventory remains shared by the recipient's pair). The ledger, sender inventory removal, and recipient inventory credit execute in one D1 batch. Replaying the same idempotency key and payload returns the original gift; reusing the key for a different payload is rejected.
+
+The first version deliberately transfers only unique cosmetic catalog items, not currency, points, progress, room placement, or equipped items. Gift moderation, user-facing trade confirmation, and production abuse monitoring remain launch follow-ups.
