@@ -692,6 +692,16 @@ export default {
           return json({ ok: true });
         }
 
+
+        if (url.pathname === "/api/social/discover" && request.method === "GET") {
+          const query = (url.searchParams.get("q") || "").trim().replace(/^@/,"").slice(0,40);
+          if (query.length < 3) return json({ error: "search_query_too_short" }, 400);
+          const found = await env.DB.prepare(
+            "SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, p.stage_key, p.total_points, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key FROM social_pet_profiles s JOIN pets p ON p.id = s.pet_id WHERE s.visibility = 'public' AND s.public_handle LIKE ? AND p.id <> ? ORDER BY s.updated_at DESC LIMIT 20"
+          ).bind("%"+query+"%",pet.id).all();
+          return json({ pets: found.results });
+        }
+
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
           const rows = await env.DB.prepare(
             "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, p.species_key, p.stage_key, p.total_points, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
@@ -780,6 +790,60 @@ export default {
             .bind(id,pet.id,title,theme,visibility,inviteCode,capacity,now,now).run();
           await env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) VALUES (?, ?, ?, 'idle', ?, ?)").bind(id,pet.id,pairId,now,now).run();
           return json({ ok: true, room_id: id, invite_code: inviteCode, visibility }, 201);
+        }
+
+
+        if (url.pathname === "/api/social/parties" && request.method === "GET") {
+          const parties = await env.DB.prepare(
+            "SELECT e.id, e.title, e.theme_key, e.starts_at, e.ends_at, e.status, r.id AS room_id, r.title AS room_title FROM social_parties e JOIN social_rooms r ON r.id = e.room_id WHERE e.status IN ('scheduled','live') AND (r.visibility = 'public' OR e.owner_pet_id = ? OR EXISTS (SELECT 1 FROM social_room_members m WHERE m.room_id = r.id AND m.pet_id = ?)) ORDER BY COALESCE(e.starts_at, e.created_at) LIMIT 40"
+          ).bind(pet.id,pet.id).all();
+          return json({ parties: parties.results });
+        }
+
+        if (url.pathname === "/api/social/parties" && request.method === "POST") {
+          const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
+          if (!active) return json({ error: "premium_required" }, 403);
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const body = parsed.value as { title?: string; theme_key?: string; starts_at?: number; capacity?: number };
+          const title = typeof body.title === "string" ? body.title.trim() : "Вечеринка питомцев";
+          const theme = typeof body.theme_key === "string" ? body.theme_key : "birthday";
+          const startsAt = body.starts_at === undefined ? now : Number(body.starts_at);
+          const capacity = Number(body.capacity || 16);
+          if (!title || title.length > 40 || !["beach","disco","pajama","birthday","new_year","halloween","space","picnic","animal_club"].includes(theme) || !Number.isSafeInteger(startsAt) || startsAt < now-60000 || startsAt > now+90*86400000 || !Number.isInteger(capacity) || capacity < 2 || capacity > 24) return json({ error: "invalid_party_settings" }, 400);
+          const roomId = crypto.randomUUID();
+          const partyId = crypto.randomUUID();
+          const inviteCode = crypto.randomUUID().replace(/-/g,"");
+          await env.DB.batch([
+            env.DB.prepare("INSERT INTO social_rooms (id, owner_pet_id, title, theme_key, visibility, invite_code, capacity, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'private', ?, ?, 'open', ?, ?)").bind(roomId,pet.id,title,theme,inviteCode,capacity,now,now),
+            env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) VALUES (?, ?, ?, 'cheer', ?, ?)").bind(roomId,pet.id,pairId,now,now),
+            env.DB.prepare("INSERT INTO social_parties (id, owner_pet_id, room_id, title, theme_key, starts_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?)").bind(partyId,pet.id,roomId,title,theme,startsAt,now)
+          ]);
+          return json({ ok: true, party_id: partyId, room_id: roomId, invite_code: inviteCode, starts_at: startsAt }, 201);
+        }
+
+        if (url.pathname === "/api/social/clubs" && request.method === "GET") {
+          const clubs = await env.DB.prepare("SELECT c.id, c.slug, c.title, c.description, c.visibility, (SELECT COUNT(*) FROM social_club_members m WHERE m.club_id = c.id) AS member_count FROM social_clubs c WHERE c.visibility = 'public' ORDER BY c.updated_at DESC LIMIT 50").all();
+          return json({ clubs: clubs.results });
+        }
+
+        if (url.pathname === "/api/social/clubs" && request.method === "POST") {
+          const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
+          if (!active) return json({ error: "premium_required" }, 403);
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const title = typeof parsed.value?.title === "string" ? parsed.value.title.trim() : "";
+          const description = typeof parsed.value?.description === "string" ? parsed.value.description.trim() : "";
+          const slug = typeof parsed.value?.slug === "string" ? parsed.value.slug.toLowerCase().replace(/[^a-z0-9-]/g,"").slice(0,32) : "";
+          if (title.length < 3 || title.length > 36 || description.length > 160 || slug.length < 3) return json({ error: "invalid_club_details" }, 400);
+          const clubId = crypto.randomUUID();
+          try {
+            await env.DB.batch([
+              env.DB.prepare("INSERT INTO social_clubs (id, owner_pet_id, slug, title, description, visibility, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'public', ?, ?)").bind(clubId,pet.id,slug,title,description,now,now),
+              env.DB.prepare("INSERT INTO social_club_members (club_id, pet_id, role, joined_at) VALUES (?, ?, 'owner', ?)").bind(clubId,pet.id,now)
+            ]);
+          } catch { return json({ error: "club_slug_unavailable" }, 409); }
+          return json({ ok: true, club_id: clubId, slug }, 201);
         }
 
         if (url.pathname === "/api/social/rooms/join" && request.method === "POST") {
