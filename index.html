@@ -528,7 +528,7 @@ $("buyPlus").addEventListener("click",async()=>{
     catch(e){
      if(e.message==="Платёж уже подтверждён Telegram и обрабатывается. Не создавайте новый счёт; обновите экран чуть позже."){
       $("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),4500);
-      await loadPetDashboard();
+      await loadPetDashboard().catch(()=>{});
       return;
      }
     }
