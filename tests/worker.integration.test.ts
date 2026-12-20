@@ -1710,4 +1710,75 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(closedSocket.status).toBe(403);
   });
 
+
+  it("restricts OWNER controls to the configured Telegram ID and grants server-side gift Premium", async () => {
+    const ownerId = 710000001;
+    const outsiderId = 710000011;
+    const targetId = 710000012;
+    const denied = await api(outsiderId, "/api/premium/owner/overview");
+    expect(denied.response.status).toBe(403);
+    const ownerStatus = await api(ownerId, "/api/premium/status");
+    expect(ownerStatus.response.status).toBe(200);
+    expect(ownerStatus.data.owner).toBe(true);
+    const grant = await api(ownerId, "/api/premium/owner/grant", "POST", {
+      telegram_user_id: String(targetId), duration: "7d", category: "testers", note: "integration"
+    });
+    expect(grant.response.status).toBe(201);
+    const recipientStatus = await api(targetId, "/api/premium/status");
+    expect(recipientStatus.data.gift_premium).toBe(true);
+    const cannotSelfPromote = await api(outsiderId, "/api/premium/owner/grant", "POST", {
+      telegram_user_id: String(outsiderId), duration: "forever", category: "custom"
+    });
+    expect(cannotSelfPromote.response.status).toBe(403);
+    const cannotGiftOwner = await api(ownerId, "/api/premium/owner/grant", "POST", {
+      telegram_user_id: String(ownerId), duration: "forever", category: "custom"
+    });
+    expect(cannotGiftOwner.response.status).toBe(400);
+    const revoked = await api(ownerId, "/api/premium/owner/grants/revoke", "POST", { grant_id: grant.data.grant_id });
+    expect(revoked.response.status).toBe(200);
+    expect((await api(targetId, "/api/premium/status")).data.gift_premium).toBe(false);
+  });
+
+  it("creates categorized Premium invites, claims each once, enforces use limits and revocation", async () => {
+    const ownerId = 710000001;
+    const first = 710000021, second = 710000022, third = 710000023;
+    const created = await api(ownerId, "/api/premium/owner/invites", "POST", {
+      duration: "14d", category: "bloggers", max_uses: 2, invite_expires_days: 30, note: "launch creators"
+    });
+    expect(created.response.status).toBe(201);
+    expect(created.data.code.length).toBeGreaterThan(20);
+    expect(created.data.invite_url).toContain("startapp=premium_");
+    expect((await api(first, "/api/premium/invite/status?code=" + created.data.code)).data.status).toBe("available");
+    const claimed = await api(first, "/api/premium/invite/claim", "POST", { code: created.data.code });
+    expect(claimed.response.status).toBe(201);
+    expect((await api(first, "/api/premium/status")).data.gift_premium).toBe(true);
+    expect((await api(first, "/api/premium/invite/claim", "POST", { code: created.data.code })).response.status).toBe(409);
+    expect((await api(second, "/api/premium/invite/claim", "POST", { code: created.data.code })).response.status).toBe(201);
+    expect((await api(third, "/api/premium/invite/claim", "POST", { code: created.data.code })).response.status).toBe(404);
+    const overview = await api(ownerId, "/api/premium/owner/overview");
+    expect(overview.response.status).toBe(200);
+    expect(overview.data.premium.invites.find((x: any) => x.id === created.data.invite_id).used_count).toBe(2);
+
+    const oneUse = await api(ownerId, "/api/premium/owner/invites", "POST", {
+      duration: "forever", category: "developers", max_uses: 1, invite_expires_days: 7
+    });
+    expect(oneUse.response.status).toBe(201);
+    expect((await api(ownerId, "/api/premium/owner/invites/revoke", "POST", { invite_id: oneUse.data.invite_id })).response.status).toBe(200);
+    expect((await api(third, "/api/premium/invite/claim", "POST", { code: oneUse.data.code })).response.status).toBe(404);
+  });
+
+  it("applies OWNER Premium to the shared pair activity economy without a Stars payment", async () => {
+    const ownerId = 710000001, partnerId = 710000031, chatId = -100710000031;
+    await createLinkedPair(ownerId, partnerId, chatId);
+    await confirmSharedEgg(ownerId, partnerId, "egg_07");
+    const progress = await api(partnerId, "/api/pair/progress");
+    expect(progress.response.status).toBe(200);
+    expect(progress.data.subscription.tier).toBe("plus");
+    expect(progress.data.subscription.source).toBe("owner");
+    expect(progress.data.daily.message_cap).toBe(1500);
+    await webhook(71000003101, 1, partnerId, chatId, "hello");
+    const daily = await env.DB.prepare("SELECT tier_key FROM daily_progress WHERE pair_id=(SELECT pair_id FROM pair_members WHERE telegram_user_id=?)").bind(String(ownerId)).first<{tier_key:string}>();
+    expect(daily?.tier_key).toBe("plus");
+  });
+
 });
