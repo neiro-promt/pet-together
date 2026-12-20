@@ -34,11 +34,6 @@ function decodeBase64Url(value: string): Uint8Array {
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
 
-function encodeBase64Url(value: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(value)))
-    .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
 async function verifyTicket(ticket: string, secret: string): Promise<RoomTicket | null> {
   if (ticket.length > 3000) return null;
   const parts = ticket.split(".");
@@ -105,16 +100,6 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
   }
 
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
-    if (raw.length > 1024) {
-      safeSend(socket, { type: "error", error: "message_too_large" });
-      return;
-    }
-    let body: any;
-    try { body = JSON.parse(raw); } catch {
-      safeSend(socket, { type: "error", error: "invalid_message" });
-      return;
-    }
     const participant = socket.deserializeAttachment() as Participant | null;
     if (!participant) {
       safeSend(socket, { type: "error", error: "session_missing" });
@@ -130,7 +115,18 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     socket.serializeAttachment(participant);
     if (participant.message_count > 12) {
       safeSend(socket, { type: "error", error: "rate_limited" });
-      socket.serializeAttachment(participant);
+      return;
+    }
+
+    const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
+    const byteLength = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
+    if (byteLength > 1024) {
+      safeSend(socket, { type: "error", error: "message_too_large" });
+      return;
+    }
+    let body: any;
+    try { body = JSON.parse(raw); } catch {
+      safeSend(socket, { type: "error", error: "invalid_message" });
       return;
     }
 
@@ -153,7 +149,6 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
       event = { type: "emote", pet_id: participant.pet_id, emote: body.emote };
     } else if (body?.type === "ping") {
       safeSend(socket, { type: "pong", at: now });
-      socket.serializeAttachment(participant);
       return;
     } else {
       safeSend(socket, { type: "error", error: "unsupported_event" });
