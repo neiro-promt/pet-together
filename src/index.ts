@@ -724,10 +724,6 @@ export default {
             "SELECT s.visibility FROM social_pet_profiles s WHERE s.pet_id = ?"
           ).bind(targetId).first<{visibility:string}>();
           if (!target || target.visibility === "private") return json({ error: "pet_not_found" }, 404);
-          if (target.visibility === "friends") {
-            const alreadyConnected = await env.DB.prepare("SELECT 1 AS ok FROM social_friendships WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)").bind(pet.id,targetId,targetId,pet.id).first();
-            if (!alreadyConnected) return json({ error: "pet_not_found" }, 404);
-          }
           const existing = await env.DB.prepare(
             "SELECT id, status FROM social_friend_requests WHERE (from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?) ORDER BY created_at DESC LIMIT 1"
           ).bind(pet.id,targetId,targetId,pet.id).first<{id:string;status:string}>();
