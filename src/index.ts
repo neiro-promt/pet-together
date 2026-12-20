@@ -120,7 +120,6 @@ async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Pr
   if (!/^[0-9]+$/.test(botId)) return { valid: null, stage: "bot_id_not_configured" };
   try {
     const publicKeyBytes = Uint8Array.from(TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY.match(/.{2}/g) || [], byte => parseInt(byte, 16));
-    const publicKey = await crypto.subtle.importKey("raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]);
     const fields = [...params.entries()]
       .filter(([key]) => key !== "hash" && key !== "signature")
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
