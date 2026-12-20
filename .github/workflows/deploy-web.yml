@@ -38,3 +38,5 @@ jobs:
           html="$(curl --retry 5 --retry-delay 2 --retry-all-errors --fail --silent --show-error https://pet-together-web.yar-kry888.workers.dev/)"
           printf '%s' "$html" | grep -F 'auth_diagnostics'
           printf '%s' "$html" | grep -F 'Диагностика:'
+          printf '%s' "$html" | grep -F '#pairStatus{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}'
+          printf '%s' "$html" | grep -F 'raw_percent_escape_count'
