@@ -178,7 +178,7 @@ async function createSocialRoomTicket(claims: Record<string, unknown>, secret: s
     .replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 }
 
-async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{room_id:string;pet_id:string;nonce:string;exp:number}|null> {
+async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{room_id:string;pet_id:string;nonce:string;exp:number;total_points:number}|null> {
   if (!ticket || ticket.length > 3000) return null;
   const parts = ticket.split(".");
   if (parts.length !== 2) return null;
@@ -192,7 +192,7 @@ async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{
     const bytes = Uint8Array.from(atob(payload + "=".repeat((4-payload.length%4)%4)),char=>char.charCodeAt(0));
     const claims = JSON.parse(new TextDecoder().decode(bytes));
     if (!claims || typeof claims.room_id!=="string" || typeof claims.pet_id!=="string" ||
-        typeof claims.nonce!=="string" || typeof claims.exp!=="number" || claims.exp<=Date.now()) return null;
+        typeof claims.nonce!=="string" || typeof claims.exp!=="number" || claims.exp<=Date.now() || typeof claims.total_points!=="number") return null;
     return claims;
   } catch { return null; }
 }
@@ -1036,6 +1036,7 @@ export default {
             display_name: roomMember.display_name.slice(0,40),
             species_key: pet.hatched_at ? pet.species_key : null,
             stage_key: pet.stage_key,
+            total_points: pet.total_points,
             exp: expiresAt,
             nonce
           },env.ROOM_SESSION_SECRET);
