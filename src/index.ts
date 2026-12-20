@@ -900,8 +900,8 @@ export default {
             const reciprocalId = crypto.randomUUID();
             const result = await env.DB.batch([
               env.DB.prepare("UPDATE social_friend_requests SET status = 'accepted', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending'").bind(now,requestId,pet.id),
-              env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at) SELECT ?, ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(friendshipId,req.from_pet_id,req.to_pet_id,now,now,requestId),
-              env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at) SELECT ?, ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(reciprocalId,req.to_pet_id,req.from_pet_id,now,now,requestId)
+              env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at, last_progress_at) SELECT ?, ?, ?, 1, ?, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(friendshipId,req.from_pet_id,req.to_pet_id,now,now,now,requestId),
+              env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at, last_progress_at) SELECT ?, ?, ?, 1, ?, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(reciprocalId,req.to_pet_id,req.from_pet_id,now,now,now,requestId)
             ]);
             if (!result[0]?.meta?.changes) return json({ error: "request_already_handled" }, 409);
           } else {
@@ -1267,14 +1267,14 @@ export default {
               `SELECT f.pet_id, f.friend_pet_id FROM social_friendships f
                WHERE f.pet_id IN (${placeholders}) AND f.friend_pet_id IN (${placeholders})
                AND f.pet_id < f.friend_pet_id
-               AND f.last_interaction_at <= ?
+               AND f.last_progress_at <= ?
                AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id=f.pet_id AND b.blocked_pet_id=f.friend_pet_id) OR (b.blocker_pet_id=f.friend_pet_id AND b.blocked_pet_id=f.pet_id))`
             ).bind(...occupantIds,...occupantIds,now-300000).all<{pet_id:string;friend_pet_id:string}>();
             if (pairs.results.length) {
               const statements = pairs.results.flatMap(pair => [
-                env.DB.prepare("UPDATE social_friendships SET shared_minutes = shared_minutes + 5, friendship_level = MIN(10, 1 + CAST((shared_minutes + 5) / 60 AS INTEGER)), last_interaction_at = ? WHERE pet_id = ? AND friend_pet_id = ? AND last_interaction_at <= ?")
+                env.DB.prepare("UPDATE social_friendships SET shared_minutes = shared_minutes + 5, friendship_level = MIN(10, 1 + CAST((shared_minutes + 5) / 60 AS INTEGER)), last_progress_at = ? WHERE pet_id = ? AND friend_pet_id = ? AND last_progress_at <= ?")
                   .bind(now,pair.pet_id,pair.friend_pet_id,now-300000),
-                env.DB.prepare("UPDATE social_friendships SET shared_minutes = shared_minutes + 5, friendship_level = MIN(10, 1 + CAST((shared_minutes + 5) / 60 AS INTEGER)), last_interaction_at = ? WHERE pet_id = ? AND friend_pet_id = ? AND last_interaction_at <= ?")
+                env.DB.prepare("UPDATE social_friendships SET shared_minutes = shared_minutes + 5, friendship_level = MIN(10, 1 + CAST((shared_minutes + 5) / 60 AS INTEGER)), last_progress_at = ? WHERE pet_id = ? AND friend_pet_id = ? AND last_progress_at <= ?")
                   .bind(now,pair.friend_pet_id,pair.pet_id,now-300000)
               ]);
               await env.DB.batch(statements);
