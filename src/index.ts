@@ -243,7 +243,7 @@ async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{
 async function isPairPremium(env: Env, pairId: string, now = Date.now()): Promise<boolean> {
   const ownerId = env.OWNER_TELEGRAM_ID || "";
   const result = await env.DB.prepare(
-    "SELECT 1 AS active WHERE EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key='plus' AND s.status='active' AND s.expires_at > ?) OR (? <> '' AND EXISTS (SELECT 1 FROM pair_members pm WHERE pm.pair_id = ? AND pm.telegram_user_id = ?)) OR EXISTS (SELECT 1 FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?))"
+    "SELECT 1 AS active WHERE EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key='plus' AND s.status='active' AND s.expires_at > ?) OR (? <> '' AND EXISTS (SELECT 1 FROM pair_members pm JOIN project_owners o ON o.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id = ? AND pm.telegram_user_id = ?)) OR EXISTS (SELECT 1 FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?))"
   ).bind(pairId,now,ownerId,pairId,ownerId,pairId,now).first();
   return Boolean(result);
 }
@@ -894,6 +894,7 @@ export default {
       const user = await authenticate(request, env);
       if (!user) return json({ error: "unauthorized", message: "Telegram session is missing, invalid, or expired." }, 401);
 
+      if (env.OWNER_TELEGRAM_ID && user.id === env.OWNER_TELEGRAM_ID) await ensureConfiguredOwner(env,user.id);
       const rateLimit = await enforceAuthenticatedApiRateLimit(env, user.id, request.method);
       if (!rateLimit.allowed) {
         const response = json({
@@ -2260,15 +2261,12 @@ export default {
                AND EXISTS (
                  SELECT 1 FROM quests q WHERE q.quest_id = pair_quest_progress.quest_id
                    AND q.is_available = 1
-                   AND (q.plus_only = 0 OR EXISTS (
-                     SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = pair_quest_progress.pair_id
-                       AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?
-                   ))
+                   AND (q.plus_only = 0 OR EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id=pair_quest_progress.pair_id AND s.tier_key='plus' AND s.status='active' AND s.expires_at>?) OR EXISTS (SELECT 1 FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=pair_quest_progress.pair_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?)) OR (?<>'' AND EXISTS (SELECT 1 FROM pair_members pm JOIN project_owners o ON o.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=pair_quest_progress.pair_id AND pm.telegram_user_id=?)))
                    AND (q.reward_points = 0 OR EXISTS (
                      SELECT 1 FROM pets p WHERE p.pair_id = pair_quest_progress.pair_id
                    ))
                )`
-          ).bind(now, membership!.pair_id, body.quest_id, now),
+          ).bind(now, membership!.pair_id, body.quest_id, now, now, env.OWNER_TELEGRAM_ID || '', env.OWNER_TELEGRAM_ID || ''),
           env.DB.prepare(
             `INSERT OR IGNORE INTO pair_inventory (pair_id, item_id, acquired_at, source)
              SELECT p.pair_id, q.reward_item_id, ?, 'quest'
