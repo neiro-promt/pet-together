@@ -10,7 +10,9 @@ migrations_dir = "migrations"
 
 [vars]
 APP_ENV = "production"
-PLUS_MONTHLY_STARS = "200"\nTELEGRAM_BOT_ID = "9005472389"\nTELEGRAM_BOT_USERNAME = "RinumiBot"
+PLUS_MONTHLY_STARS = "200"
+TELEGRAM_BOT_ID = "9005472389"
+TELEGRAM_BOT_USERNAME = "RinumiBot"
 
 [[durable_objects.bindings]]
 name = "SOCIAL_ROOMS"
