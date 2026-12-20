@@ -86,6 +86,8 @@ test("Plus pre-checkout approval is persisted and required for revoked-invoice r
   assert.match(successfulPayment, /FROM payment_transactions p WHERE p\.invoice_payload_hash = i\.invoice_payload_hash/);
   assert.match(successfulPayment, /status = 'paid'/);
   assert.match(successfulPayment, /charge_already_refunded/);
+  assert.match(successfulPayment, /invoice_payload_hash FROM payment_transactions WHERE telegram_payment_charge_id = pair_subscriptions\.subscription_charge_id/);
+  assert.match(successfulPayment, /excluded\.subscription_charge_id/);
 });
 
 test("approved Plus invoices stay locked during payment and expire safely after 24 hours", () => {
