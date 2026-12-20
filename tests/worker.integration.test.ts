@@ -911,7 +911,7 @@ describe("Pet Together Worker + local D1 integration", () => {
   });
 
   it("authenticates Telegram Mini App sessions and creates a pair", async () => {
-    const userId = 799000001;
+    const userId = 7990000999;
     const created = await api(userId, "/api/pair/create", "POST", {});
     expect(created.response.status).toBe(201);
     expect(created.data.status).toBe("forming");
@@ -1712,7 +1712,7 @@ describe("Pet Together Worker + local D1 integration", () => {
 
 
   it("restricts OWNER controls to the configured Telegram ID and grants server-side gift Premium", async () => {
-    const ownerId = 799000001;
+    const ownerId = 7990000999;
     const outsiderId = 710000011;
     const targetId = 710000012;
     const denied = await api(outsiderId, "/api/premium/owner/overview");
@@ -1740,7 +1740,7 @@ describe("Pet Together Worker + local D1 integration", () => {
   });
 
   it("creates categorized Premium invites, claims each once, enforces use limits and revocation", async () => {
-    const ownerId = 799000001;
+    const ownerId = 7990000999;
     const first = 710000021, second = 710000022, third = 710000023;
     const created = await api(ownerId, "/api/premium/owner/invites", "POST", {
       duration: "14d", category: "bloggers", max_uses: 2, invite_expires_days: 30, note: "launch creators"
@@ -1768,7 +1768,7 @@ describe("Pet Together Worker + local D1 integration", () => {
   });
 
   it("applies OWNER Premium to the shared pair activity economy without a Stars payment", async () => {
-    const ownerId = 799000001, partnerId = 710000031, chatId = -100710000031;
+    const ownerId = 7990000999, partnerId = 710000031, chatId = -100710000031;
     await createLinkedPair(ownerId, partnerId, chatId);
     await confirmSharedEgg(ownerId, partnerId, "egg_07");
     const progress = await api(partnerId, "/api/pair/progress");
