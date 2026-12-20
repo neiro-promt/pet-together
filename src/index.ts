@@ -362,7 +362,29 @@ async function handleSubscriptionStateUpdate(subscription: any, updateId: number
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE plus_invoice_intents
-       SET status = ?, expires_at = NULL, revoked_at = ?,
+       SET status = CASE
+             WHEN ? = 'active' AND EXISTS (
+               SELECT 1 FROM payment_transactions t
+               JOIN pair_subscriptions s ON s.pair_id = t.pair_id
+               WHERE t.invoice_payload_hash = plus_invoice_intents.invoice_payload_hash
+                 AND t.payer_telegram_user_id = plus_invoice_intents.payer_telegram_user_id
+                 AND t.status = 'paid'
+                 AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?
+             ) THEN 'active'
+             ELSE 'revoked'
+           END,
+           expires_at = NULL,
+           revoked_at = CASE
+             WHEN ? = 'active' AND EXISTS (
+               SELECT 1 FROM payment_transactions t
+               JOIN pair_subscriptions s ON s.pair_id = t.pair_id
+               WHERE t.invoice_payload_hash = plus_invoice_intents.invoice_payload_hash
+                 AND t.payer_telegram_user_id = plus_invoice_intents.payer_telegram_user_id
+                 AND t.status = 'paid'
+                 AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?
+             ) THEN NULL
+             ELSE ?
+           END,
            precheckout_approved_at = CASE
              WHEN ? = 'active' THEN precheckout_approved_at
              WHEN ? = 'failed' THEN NULL
@@ -374,13 +396,16 @@ async function handleSubscriptionStateUpdate(subscription: any, updateId: number
              ELSE precheckout_approved_at
            END
        WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?`
-    ).bind(state === "active" ? "active" : "revoked", state === "active" ? null : now, state, state, payloadHash, payerId),
+    ).bind(state, now, state, now, now, state, state, payloadHash, payerId),
     env.DB.prepare(
-      "UPDATE pair_subscriptions SET auto_renew_enabled = ?, updated_at = ? WHERE pair_id = ? AND payer_telegram_user_id = ? AND tier_key = 'plus'"
-    ).bind(autoRenew, now, intent.pair_id, payerId),
+      `UPDATE pair_subscriptions
+       SET auto_renew_enabled = ?, updated_at = ?
+       WHERE pair_id = ? AND payer_telegram_user_id = ? AND tier_key = 'plus'
+         AND (? = 0 OR (status = 'active' AND expires_at > ?))`
+    ).bind(autoRenew, now, intent.pair_id, payerId, autoRenew, now),
     env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'subscription_state', ?, ?, 'processed')"
-    ).bind(updateId, Date.now(), Date.now())
+    ).bind(updateId, now, now)
   ]);
   return json({ ok: true, subscription_state: state });
 }
