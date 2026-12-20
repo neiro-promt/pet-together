@@ -93,7 +93,7 @@ test("all inline Mini App scripts parse without syntax errors", () => {
 });
 
 test("evolution sprite sheet contains all 60 designs for six visual forms", () => {
-  const groups = [...evolutionSprites.matchAll(/<g\s+transform="translate\(\d+ (?:0|32|64|96|128|160)\)">/g)];
+  const groups = [...evolutionSprites.matchAll(/<g\s+transform="translate\(\d+ (?:0|32|64|96|128|160)\)"[^>]*>/g)];
   assert.equal(groups.length, 60);
   assert.match(evolutionSprites, /viewBox="0 0 320 192"/);
 });
