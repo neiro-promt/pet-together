@@ -1447,7 +1447,7 @@ export default {
           const accept = parsed.value?.accept;
           if (typeof invitationId !== "string" || typeof accept !== "boolean") return json({ error: "invitation_id_and_accept_required" }, 400);
           const invitation = await env.DB.prepare(
-            "SELECT i.id, i.party_id, i.inviter_pet_id, i.invitee_pet_id, p.room_id, p.status, r.capacity, r.status AS room_status, r.is_locked FROM social_party_invitations i JOIN social_parties p ON p.id = i.party_id JOIN social_rooms r ON r.id = p.room_id WHERE i.id = ? AND i.invitee_pet_id = ? AND i.status = 'pending' AND i.expires_at > ?
+            "SELECT i.id, i.party_id, i.inviter_pet_id, i.invitee_pet_id, p.room_id, p.status, r.capacity, r.status AS room_status, r.is_locked FROM social_party_invitations i JOIN social_parties p ON p.id = i.party_id JOIN social_rooms r ON r.id = p.room_id WHERE i.id = ? AND i.invitee_pet_id = ? AND i.status = 'pending' AND i.expires_at > ?"
           ).bind(invitationId,pet.id,now).first<{id:string;party_id:string;inviter_pet_id:string;invitee_pet_id:string;room_id:string;status:string;capacity:number;room_status:string;is_locked:number}>();
           if (!invitation) return json({ error: "pending_party_invitation_not_found" }, 404);
           if (!accept) {
