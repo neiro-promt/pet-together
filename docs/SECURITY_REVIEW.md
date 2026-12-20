@@ -112,3 +112,13 @@ Report review routes are separated from Telegram-authenticated player APIs and r
 ## Room and party host controls
 
 Room moderation is owner-only. Lock state is enforced by the join and WebSocket ticket routes; active guests are not disconnected merely because a room is locked. Kick removes the membership and asks the Durable Object to close matching live sockets using the internal room-session secret. Temporary mute state is stored in D1 with an expiry, and the Durable Object checks it before accepting state-changing movement/action/emote events. Party cancel/end is owner-only and revokes pending invitations, closes the party room and removes room memberships. The internal Durable Object moderation path is protected by the same 32+ character room-session secret and is not a public player API.
+
+
+## OWNER and gift Premium controls
+
+- OWNER is resolved only from the server-side `OWNER_TELEGRAM_ID` Worker secret. On authenticated requests, the Worker persists that exact configured ID in `project_owners`; OWNER checks require both the configured ID and the stored row. A database role or client-supplied value cannot independently grant OWNER.
+- Gift Premium is stored per Telegram user with optional expiry and revocation timestamps. Pair-level access is resolved from the active paid pair subscription, an OWNER member, or an active gift held by either pair member.
+- Invitation codes are generated from cryptographically random bytes. Only a SHA-256 hash is persisted; the raw code is returned at creation time only. Invitation claims have a unique invite/user key and a conditional capacity check. A database trigger increments the use counter when a claim row is inserted.
+- Claim, grant, revoke, invite creation and invite revocation actions are recorded in `premium_audit_log`.
+- Gift/OWNER entitlements do not mutate Telegram Stars transaction rows, payer IDs, recurring charge IDs, or subscription state. Existing payment and refund processing remains separate and can continue to provide PAID PREMIUM if a gift expires or is revoked.
+- Remaining production gates: set `OWNER_TELEGRAM_ID`, optionally set `TELEGRAM_BOT_USERNAME` for deep links, apply migration 0034, deploy Worker and Mini App. CI coverage does not replace a production security review or end-to-end Telegram validation.
