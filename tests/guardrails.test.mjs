@@ -116,8 +116,8 @@ test("refunds release only the currently entitled Plus invoice", () => {
   const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
   assert.match(refund, /UPDATE plus_invoice_intents/);
   assert.match(refund, /s\.provider_charge_id = \? AND s\.status = 'active'/);
-  assert.match(refund, /transaction\.invoice_payload_hash !== payloadHash/);
-  assert.match(refund, /transaction\.status === "refunded"/);
+  assert.match(refund, /existing\.invoice_payload_hash !== payloadHash/);
+  assert.match(refund, /recorded\?\.status !== "refunded"/);
 });
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
