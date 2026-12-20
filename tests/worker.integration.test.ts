@@ -257,7 +257,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     ["CR/LF", "synthetic-token-123\r\n", { token_has_cr: true, token_has_lf: true }],
     ["TAB", "synthetic-token-123\t", { token_has_tab: true, token_has_trailing_unicode_whitespace: true }],
     ["BOM", "\uFEFFsynthetic-token-123", { token_has_bom_prefix: true, token_has_bom_anywhere: true }],
-    ["Unicode whitespace", "\u2003synthetic-token-123\u00A0", { token_has_leading_unicode_whitespace: true, token_has_trailing_unicode_whitespace: true }]
+    ["Unicode whitespace", "\u2003synthetic-token-123\u00A0", { token_has_leading_unicode_whitespace: true, token_has_trailing_unicode_whitespace: true, token_has_unicode_whitespace: true, token_has_non_ascii: true }]
   ])("detects %s and compares trim-only candidate", async (_label, noisyToken, flags) => {
     const cleanToken = "synthetic-token-123";
     const hash = await hashForToken(cleanToken);
@@ -265,6 +265,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(diagnostic.original_hmac_match).toBe(false);
     expect(diagnostic.trim_changes_token).toBe(true);
     expect(diagnostic.trimmed_hmac_match).toBe(true);
+    expect(diagnostic.normalized_hmac_match).toBe(true);
     expect(diagnostic).toMatchObject(flags);
   });
 
