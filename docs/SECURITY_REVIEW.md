@@ -74,3 +74,8 @@ Room emotes are limited to one per pet per room per second. The cooldown is enfo
 ## Block action room semantics and join race
 
 Blocking a pet now removes only the blocked pet from rooms shared with the blocker; it does not unexpectedly eject the player who initiated the block from unrelated rooms. Room join repeats the two-way block check inside the conditional membership INSERT, closing the race between the preliminary user-friendly check and the write. The integration test verifies the blocker remains in the shared room while the blocked pet is removed.
+
+
+## Private room invitation revocation
+
+Private room owners can rotate the room invite code through the authenticated room invite-rotation endpoint. Rotation replaces the previous unique code immediately; a former code can no longer join the room. Only the owning pet can rotate an open private room's code. Integration coverage verifies old-code rejection, new-code acceptance, and non-owner denial.
