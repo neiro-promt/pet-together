@@ -84,6 +84,8 @@ test("Plus pre-checkout approval is persisted and required for revoked-invoice r
   assert.match(successfulPayment, /i\.status = 'revoked' AND \(/);
   assert.match(successfulPayment, /i\.precheckout_approved_at IS NOT NULL/);
   assert.match(successfulPayment, /FROM payment_transactions p WHERE p\.invoice_payload_hash = i\.invoice_payload_hash/);
+  assert.match(successfulPayment, /status = 'paid'/);
+  assert.match(successfulPayment, /charge_already_refunded/);
 });
 
 test("approved Plus invoices stay locked during payment and expire safely after 24 hours", () => {
@@ -97,6 +99,8 @@ test("refunds release only the currently entitled Plus invoice", () => {
   const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
   assert.match(refund, /UPDATE plus_invoice_intents/);
   assert.match(refund, /s\.provider_charge_id = \? AND s\.status = 'active'/);
+  assert.match(refund, /transaction\.invoice_payload_hash !== payloadHash/);
+  assert.match(refund, /transaction\.status === "refunded"/);
 });
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
