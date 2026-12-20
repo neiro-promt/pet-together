@@ -484,7 +484,7 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(replacement.response.status).toBe(200);
       expect(payloads).toHaveLength(2);
       const intents = await env.DB.prepare(
-        "SELECT status, precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ? ORDER BY created_at"
+        "SELECT status, precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ? ORDER BY created_at, rowid"
       ).bind(pairId).all<{status:string;precheckout_approved_at:number|null}>();
       expect(intents.results).toHaveLength(2);
       expect(intents.results[0].status).toBe("revoked");
