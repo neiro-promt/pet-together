@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 23:
-            raise AssertionError(f"Expected 23 ordered migrations, found {len(files)}")
+        if len(files) != 24:
+            raise AssertionError(f"Expected 24 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -36,7 +36,7 @@ class MigrationChainTests(unittest.TestCase):
             "achievements", "pair_achievements", "gift_transfers", "seasonal_collections",
             "seasonal_collection_items", "pair_collection_progress",
             "pair_group_link_confirmations", "pair_equipped_items", "social_room_session_tickets",
-            "social_pet_blocks", "social_pet_mutes", "social_content_reports", "social_party_invitations",
+            "social_pet_blocks", "social_pet_mutes", "social_content_reports", "social_party_invitations", "social_pet_gift_transfers",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
 
@@ -234,3 +234,19 @@ class MigrationChainTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+    def test_cosmetic_gifts_are_explicitly_giftable_and_idempotent(self):
+        columns = {
+            row[1] for row in self.db.execute("PRAGMA table_info(shop_catalog)")
+        }
+        self.assertIn("giftable", columns)
+        giftable = self.db.execute(
+            "SELECT COUNT(*) FROM shop_catalog WHERE category IN ('accessory','effect','skin','seasonal') AND giftable = 1"
+        ).fetchone()[0]
+        self.assertGreaterEqual(giftable, 1)
+        indexes = self.db.execute("PRAGMA index_list(social_pet_gift_transfers)").fetchall()
+        unique_columns = [
+            tuple(row[2] for row in self.db.execute(f"PRAGMA index_info('{index[1]}')"))
+            for index in indexes if index[2]
+        ]
+        self.assertIn(("sender_pair_id", "idempotency_key"), unique_columns)
