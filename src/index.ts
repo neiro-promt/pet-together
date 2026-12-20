@@ -99,13 +99,12 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   if (authDate > now + 60 || now - authDate > 86400) return null;
 
   params.delete("hash");
-  params.delete("signature");
   const dataCheckString = [...params.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  const secretKey = await hmac(botToken, "WebAppData");
+  const secretKey = await hmac("WebAppData", botToken);
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
   if (calculatedHash.length !== receivedHash.length) return null;
   const a = new TextEncoder().encode(calculatedHash);
