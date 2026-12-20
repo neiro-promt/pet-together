@@ -788,6 +788,9 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(blockedRequest.response.status).toBe(404);
     const blockList = await api(710020201, "/api/social/safety/blocks");
     expect(blockList.data.blocks).toHaveLength(1);
+    const sharedRoomMemberships = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_room_members WHERE room_id = ? AND pet_id IN (?, ?)")
+      .bind(room.data.room_id,profileA.data.profile.pet_id,profileB.data.profile.pet_id).first<{n:number}>();
+    expect(sharedRoomMemberships?.n).toBe(0);
     const muted = await api(710020201, "/api/social/safety/mute", "POST", { pet_id: profileA.data.profile.pet_id });
     expect(muted.response.status).toBe(200);
     const muteList = await api(710020201, "/api/social/safety/mutes");
