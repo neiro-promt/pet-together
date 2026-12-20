@@ -32,4 +32,10 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config wrangler.toml
 
-# Deployment is intentionally scoped to the API Worker only.
+      - name: Verify the deployed production API revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --retry 5 --retry-delay 2 --retry-all-errors --fail --silent --show-error https://pet-together-api.yar-kry888.workers.dev/health)"
+          echo "$response"
+          echo "$response" | grep -F '"revision":"auth-diagnostics-2026-12-20-01'
