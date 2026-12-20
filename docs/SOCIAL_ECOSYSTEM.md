@@ -197,3 +197,12 @@ Friend requests expire seven days after creation. Senders can cancel pending req
 ## Private room invitation privacy
 
 The active invite code for a private room is returned by the room-list API only to its owner. Other members can use their room membership but do not receive the invite code and cannot distribute additional invitations through the room-list response. The owner can rotate the code to revoke a leaked invitation; the Mini App displays the invite controls only when the authenticated response includes the code.
+
+
+## Social invitation quotas
+
+Each pet may create at most 20 friend requests and 20 party invitations in any rolling 24-hour window. The count includes requests later cancelled, declined, revoked or expired, so cycling statuses cannot reset the quota. Limits are applied inside the INSERT statement, making concurrent attempts safe. The existing per-user API minute limit remains an additional outer layer.
+
+## Operator report triage
+
+The private operator API exposes `GET /api/moderation/reports?status=open` (also `reviewing`, `resolved`, `dismissed`, or `all`) and `POST /api/moderation/reports/update` with `report_id`, a new status and a required note. Requests require a Bearer token from the `MODERATION_API_TOKEN` Worker secret (minimum 32 characters). Without a configured secret, the route returns 503; an invalid token receives 401. Every status change writes an audit record. This is an operator-only API, not a player-facing moderation console; configure the secret only in Cloudflare and never commit it.
