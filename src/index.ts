@@ -422,44 +422,59 @@ async function handleRefundedPayment(message: any, updateId: number, env: Env): 
   }
 
   const payloadHash = await sha256Hex(payload);
-  const transaction = await env.DB.prepare(
+  const existing = await env.DB.prepare(
     "SELECT pair_id, payer_telegram_user_id, amount_stars, currency, invoice_payload_hash, status FROM payment_transactions WHERE telegram_payment_charge_id = ?"
-  ).bind(chargeId).first<{pair_id:string;payer_telegram_user_id:string;amount_stars:number;currency:string;invoice_payload_hash:string;status:string}>();
-  if (!transaction) {
-    console.error("plus_refund_charge_not_found", updateId);
-    return json({ ok: true, ignored: true, reason: "charge_not_found" });
-  }
-  if ((payerId !== null && transaction.payer_telegram_user_id !== payerId) || transaction.amount_stars !== amount ||
-      transaction.currency !== "XTR" || transaction.invoice_payload_hash !== payloadHash) {
+  ).bind(chargeId).first<{pair_id:string;payer_telegram_user_id:string|null;amount_stars:number;currency:string;invoice_payload_hash:string;status:string}>();
+  if (existing && ((payerId !== null && existing.payer_telegram_user_id !== payerId) ||
+      existing.amount_stars !== amount || existing.currency !== "XTR" ||
+      existing.invoice_payload_hash !== payloadHash)) {
     console.error("plus_refund_mismatch", updateId);
     return json({ ok: true, ignored: true, reason: "refund_mismatch" });
   }
-  if (transaction.status === "refunded") {
-    return json({ ok: true, refund_recorded: true, duplicate: true });
+
+  // A refund notification may arrive before the successful-payment webhook.
+  // Reserve the unique charge ID as refunded from the server-side invoice intent
+  // so a delayed payment update cannot subsequently grant Plus.
+  const intent = existing ? null : await env.DB.prepare(
+    "SELECT pair_id, payer_telegram_user_id FROM plus_invoice_intents WHERE invoice_payload_hash = ? AND amount_stars = ? AND currency = 'XTR'"
+  ).bind(payloadHash, amount).first<{pair_id:string;payer_telegram_user_id:string}>();
+  if (!existing && (!intent || (payerId !== null && intent.payer_telegram_user_id !== payerId))) {
+    console.error("plus_refund_charge_not_found", updateId);
+    return json({ ok: true, ignored: true, reason: "charge_not_found" });
   }
-  if (transaction.status !== "paid") {
-    return json({ ok: true, ignored: true, reason: "charge_not_paid" });
-  }
+  const expectedPayer = existing?.payer_telegram_user_id || intent?.payer_telegram_user_id;
+  if (!expectedPayer) return json({ ok: true, ignored: true, reason: "refund_payer_unresolved" });
 
   const now = Date.now();
   await env.DB.batch([
     env.DB.prepare(
-      "UPDATE payment_transactions SET status = 'refunded', updated_at = ? WHERE telegram_payment_charge_id = ? AND status = 'paid'"
-    ).bind(now, chargeId),
+      `INSERT OR IGNORE INTO payment_transactions
+       (id, pair_id, provider, telegram_payment_charge_id, invoice_payload_hash,
+        payer_telegram_user_id, amount_stars, currency, status, is_recurring,
+        subscription_expires_at, created_at, updated_at)
+       SELECT ?, i.pair_id, 'telegram_stars', ?, ?, i.payer_telegram_user_id,
+              ?, 'XTR', 'refunded', 0, NULL, ?, ?
+       FROM plus_invoice_intents i
+       WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
+         AND i.amount_stars = ? AND i.currency = 'XTR'`
+    ).bind(crypto.randomUUID(), chargeId, payloadHash, amount, now, now, payloadHash, expectedPayer, amount),
+    env.DB.prepare(
+      `UPDATE payment_transactions SET status = 'refunded', updated_at = ?
+       WHERE telegram_payment_charge_id = ? AND invoice_payload_hash = ?
+         AND payer_telegram_user_id = ? AND amount_stars = ? AND currency = 'XTR'
+         AND status IN ('paid','pending')`
+    ).bind(now, chargeId, payloadHash, expectedPayer, amount),
     env.DB.prepare(
       `UPDATE plus_invoice_intents
        SET status = 'revoked', revoked_at = ?, precheckout_approved_at = NULL
-       WHERE invoice_payload_hash = (
-         SELECT invoice_payload_hash FROM payment_transactions
-         WHERE telegram_payment_charge_id = ?
-       )
-       AND EXISTS (
-         SELECT 1 FROM payment_transactions t
-         JOIN pair_subscriptions s ON s.pair_id = t.pair_id
-         WHERE t.telegram_payment_charge_id = ?
-           AND s.provider_charge_id = ? AND s.status = 'active'
-       )`
-    ).bind(now, chargeId, chargeId, chargeId),
+       WHERE invoice_payload_hash = ?
+         AND EXISTS (
+           SELECT 1 FROM payment_transactions t
+           JOIN pair_subscriptions s ON s.pair_id = t.pair_id
+           WHERE t.telegram_payment_charge_id = ?
+             AND s.provider_charge_id = ? AND s.status = 'active'
+         )`
+    ).bind(now, payloadHash, chargeId, chargeId),
     env.DB.prepare(
       "UPDATE pair_subscriptions SET tier_key = 'free', status = 'refunded', auto_renew_enabled = 0, expires_at = ?, updated_at = ? WHERE provider_charge_id = ? AND status = 'active'"
     ).bind(now, now, chargeId),
@@ -467,7 +482,14 @@ async function handleRefundedPayment(message: any, updateId: number, env: Env): 
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'refunded_payment', ?, ?, 'processed')"
     ).bind(updateId, now, now)
   ]);
-  return json({ ok: true, refund_recorded: true });
+  const recorded = await env.DB.prepare(
+    "SELECT status FROM payment_transactions WHERE telegram_payment_charge_id = ? AND invoice_payload_hash = ? AND payer_telegram_user_id = ? AND amount_stars = ?"
+  ).bind(chargeId, payloadHash, expectedPayer, amount).first<{status:string}>();
+  if (recorded?.status !== "refunded") {
+    console.error("plus_refund_not_recorded", updateId);
+    return json({ ok: true, ignored: true, reason: "charge_not_recorded" });
+  }
+  return json({ ok: true, refund_recorded: true, preemptive: !existing });
 }
 
 async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
