@@ -54,8 +54,8 @@ it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
   expect(toHex(hash)).toBe("c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2");
 });
 
-async function api(userId: number, path: string, method = "GET", body?: unknown) {
-  const initData = await signInitData(userId);
+async function api(userId: number, path: string, method = "GET", body?: unknown, includeSignature = false) {
+  const initData = await signInitData(userId, includeSignature);
   const response = await exports.default.fetch(new Request(`https://pet-together.test${path}`, {
     method,
     headers: {
