@@ -1,3 +1,4 @@
+import { inspectTelegramTokenCandidates } from "../src/telegram-token-diagnostics";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 
@@ -127,7 +128,7 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
     raw_plus_count: expect.any(Number), raw_percent_escape_count: expect.any(Number),
     raw_space_count: expect.any(Number), url_params_roundtrip_changed: false,
     has_signature: true, has_user: true, has_auth_date: true,
-    hmac_calculated: true, hash_match: false, hmac_hash_match_without_signature: false, ed25519_signature_valid: false,
+    hmac_calculated: true, hash_match: false, ed25519_signature_valid: false,
     ed25519_check_stage: "signature_invalid_for_configured_bot", failure_stage: "hash_mismatch"
   });
   expect(data.auth_diagnostics.field_names).toContain("signature");
@@ -204,6 +205,72 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
   expect(confirmation.response.status).toBe(200);
   expect(confirmation.data.pet_created).toBe(true);
 }
+
+
+describe("Telegram token whitespace and encoding diagnostics", () => {
+  const dataCheckString = "auth_date=1760000000\nsignature=synthetic-signature\nuser={\"id\":123456789}";
+
+  async function hashForToken(token: string): Promise<string> {
+    const webAppDataKey = await crypto.subtle.importKey(
+      "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    );
+    const derived = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
+    const signingKey = await crypto.subtle.importKey(
+      "raw", derived, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    );
+    return toHex(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(dataCheckString)));
+  }
+
+  it("reports an unmodified synthetic token as the actual primary match", async () => {
+    const token = "synthetic-token-123";
+    const hash = await hashForToken(token);
+    const diagnostics = await inspectTelegramTokenCandidates(token, dataCheckString, hash, true);
+    expect(diagnostics.original_hmac_match).toBe(true);
+    expect(diagnostics.candidate_stage).toBe("original_token_matches");
+    expect(diagnostics.original_utf8_bytes).toBe(encoder.encode(token).byteLength);
+    expect(diagnostics.normalized_utf8_bytes).toBe(diagnostics.original_utf8_bytes);
+  });
+
+  it.each([
+    ["LF", "synthetic-token-123\\n", "trimmed_hmac_match", { token_has_lf: true }],
+    ["CRLF", "synthetic-token-123\\r\\n", "trimmed_hmac_match", { token_has_cr: true, token_has_lf: true }],
+    ["BOM", "\\uFEFFsynthetic-token-123", "bom_stripped_hmac_match", { token_has_bom_prefix: true }],
+    ["TAB", "synthetic-token-123\\t", "trimmed_hmac_match", { token_has_tab: true }],
+    ["Unicode NBSP", "synthetic-token-123\\u00A0", "unicode_whitespace_removed_hmac_match", { token_has_unicode_whitespace: true }],
+    ["Unicode em space", "\\u2003synthetic-token-123", "unicode_whitespace_removed_hmac_match", { token_has_unicode_whitespace: true }]
+  ])("detects %s without changing the primary HMAC result", async (_label, noisyToken, matchingField, flags) => {
+    const cleanToken = "synthetic-token-123";
+    const hash = await hashForToken(cleanToken);
+    const diagnostics = await inspectTelegramTokenCandidates(noisyToken, dataCheckString, hash, false);
+    expect(diagnostics.original_hmac_match).toBe(false);
+    expect(diagnostics[matchingField as keyof typeof diagnostics]).toBe(true);
+    expect(diagnostics).toMatchObject(flags);
+    expect(diagnostics.candidate_stage).toBe("transformed_candidate_matches");
+  });
+
+  it("detects percent-encoded and base64-encoded token candidates without using them for authorization", async () => {
+    const cleanToken = "synthetic-token-123";
+    const hash = await hashForToken(cleanToken);
+    const percentEncoded = encodeURIComponent(cleanToken);
+    const percentDiagnostics = await inspectTelegramTokenCandidates(percentEncoded, dataCheckString, hash, false);
+    expect(percentDiagnostics.percent_decoded_once_hmac_match).toBe(true);
+    expect(percentDiagnostics.original_hmac_match).toBe(false);
+
+    const base64Encoded = btoa(cleanToken);
+    const base64Diagnostics = await inspectTelegramTokenCandidates(base64Encoded, dataCheckString, hash, false);
+    expect(base64Diagnostics.base64_decoded_once_hmac_match).toBe(true);
+    expect(base64Diagnostics.original_hmac_match).toBe(false);
+  });
+
+  it("keeps the original HMAC result authoritative even when a diagnostic copy would match", async () => {
+    const cleanToken = "synthetic-token-123";
+    const hash = await hashForToken(cleanToken);
+    const diagnostics = await inspectTelegramTokenCandidates(cleanToken + "\\n", dataCheckString, hash, false);
+    expect(diagnostics.original_hmac_match).toBe(false);
+    expect(diagnostics.trimmed_hmac_match).toBe(true);
+    expect(diagnostics.candidate_stage).toBe("transformed_candidate_matches");
+  });
+});
 
 describe("Pet Together Worker + local D1 integration", () => {
 
