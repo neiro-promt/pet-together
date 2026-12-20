@@ -430,8 +430,8 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(afterReplay?.tier_key).toBe("free");
       expect(afterReplay?.status).toBe("refunded");
 
-      const replacementInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
-      expect(replacementInvoice.response.status).toBe(200);
+      const repurchaseInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(repurchaseInvoice.response.status).toBe(200);
       const replacementPayload = invoicePayload;
       const replacementPreCheckout = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
