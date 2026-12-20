@@ -1393,7 +1393,18 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(unblocked.response.status).toBe(200);
 
     const privateRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Private", theme_key: "cozy", visibility: "private" });
-    expect(privateRoom.response.status).toBe(201);
+    expect(privateRoom.response.status).toBe(201);    const oldInviteAttempt = await api(710020201, "/api/social/rooms/join", "POST", { invite_code: privateRoom.data.invite_code });
+    expect(oldInviteAttempt.response.status).toBe(200);
+    await api(710020201, "/api/social/rooms/leave", "POST", { room_id: privateRoom.data.room_id });
+    const rotatedInvite = await api(710020101, "/api/social/rooms/invite/rotate", "POST", { room_id: privateRoom.data.room_id });
+    expect(rotatedInvite.response.status).toBe(200);
+    expect(rotatedInvite.data.invite_code).not.toBe(privateRoom.data.invite_code);
+    const revokedInviteAttempt = await api(710020201, "/api/social/rooms/join", "POST", { invite_code: privateRoom.data.invite_code });
+    expect(revokedInviteAttempt.response.status).toBe(404);
+    const newInviteAttempt = await api(710020201, "/api/social/rooms/join", "POST", { invite_code: rotatedInvite.data.invite_code });
+    expect(newInviteAttempt.response.status).toBe(200);
+    const nonOwnerRotation = await api(710020201, "/api/social/rooms/invite/rotate", "POST", { room_id: privateRoom.data.room_id });
+    expect(nonOwnerRotation.response.status).toBe(404);
     const privateParty = await api(710020101, "/api/social/parties", "POST", { title: "Party", theme_key: "birthday" });
     expect(privateParty.response.status).toBe(201);
     expect(pairA).not.toBe(pairB);
