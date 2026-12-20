@@ -429,6 +429,61 @@ describe("Pet Together Worker + local D1 integration", () => {
       ).bind(pairId).first<any>();
       expect(afterReplay?.tier_key).toBe("free");
       expect(afterReplay?.status).toBe("refunded");
+
+      const replacementInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(replacementInvoice.response.status).toBe(200);
+      const replacementPayload = invoicePayload;
+      const replacementPreCheckout = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009820,
+          pre_checkout_query: {
+            id: "precheckout-after-refund-710009820",
+            from: { id: userA },
+            currency: "XTR",
+            total_amount: 200,
+            invoice_payload: replacementPayload
+          }
+        })
+      }));
+      expect(replacementPreCheckout.status).toBe(200);
+      const replacementExpiry = Math.floor(Date.now() / 1000) + 2592000;
+      const replacementPayment = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009821,
+          message: {
+            message_id: 821,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            successful_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: replacementPayload,
+              telegram_payment_charge_id: "after-refund-charge-710009821",
+              is_recurring: false,
+              is_first_recurring: true,
+              subscription_expiration_date: replacementExpiry
+            }
+          }
+        })
+      }));
+      expect(replacementPayment.status).toBe(200);
+      const repurchasedSubscription = await env.DB.prepare(
+        "SELECT tier_key, status, provider_charge_id, expires_at FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(repurchasedSubscription?.tier_key).toBe("plus");
+      expect(repurchasedSubscription?.status).toBe("active");
+      expect(repurchasedSubscription?.provider_charge_id).toBe("after-refund-charge-710009821");
+      expect(Number(repurchasedSubscription?.expires_at)).toBeGreaterThan(Date.now());
     } finally {
       vi.unstubAllGlobals();
     }
