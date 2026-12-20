@@ -16,6 +16,8 @@ jobs:
           node-version: 22
       - name: Run static regression checks
         run: node --test tests/guardrails.test.mjs
+      - name: Run independent Telegram initData crypto stand
+        run: node tests/telegram-auth-stand.mjs
       - name: Validate the complete D1 migration chain in SQLite
         run: python tests/migrations.test.py
       - name: Install Worker test dependencies
