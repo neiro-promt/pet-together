@@ -125,6 +125,45 @@ async function authenticate(request: Request, env: Env) {
   return verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN);
 }
 
+async function enforceAuthenticatedApiRateLimit(
+  env: Env,
+  telegramUserId: string,
+  method: string
+): Promise<{ allowed: boolean; retryAfterSeconds: number; requestCount: number }> {
+  const now = Date.now();
+  const windowStart = Math.floor(now / 60000) * 60000;
+  const isRead = method === "GET";
+  const limit = isRead ? 120 : 30;
+  const bucket = isRead ? "read" : "write";
+  const scopeKey = `${bucket}:${telegramUserId}`;
+  const result = await env.DB.prepare(
+    `INSERT INTO api_rate_limits (scope_key, window_start, request_count, expires_at)
+     VALUES (?, ?, 1, ?)
+     ON CONFLICT(scope_key) DO UPDATE SET
+       request_count = CASE
+         WHEN api_rate_limits.window_start = excluded.window_start
+           THEN api_rate_limits.request_count + 1
+         ELSE 1
+       END,
+       window_start = excluded.window_start,
+       expires_at = excluded.expires_at
+     RETURNING request_count`
+  ).bind(scopeKey, windowStart, windowStart + 120000)
+    .first<{request_count:number}>();
+  const requestCount = Number(result?.request_count || 0);
+
+  // Opportunistically prune expired buckets when a user's new window starts.
+  if (requestCount === 1) {
+    await env.DB.prepare("DELETE FROM api_rate_limits WHERE expires_at <= ?").bind(now).run();
+  }
+
+  return {
+    allowed: requestCount <= limit,
+    retryAfterSeconds: Math.max(1, Math.ceil((windowStart + 60000 - now) / 1000)),
+    requestCount
+  };
+}
+
 async function pairReadyForEggSelection(env: Env, pairId: string): Promise<boolean> {
   const pair = await env.DB.prepare(
     `SELECT p.status, p.telegram_chat_id,
@@ -794,6 +833,16 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const user = await authenticate(request, env);
       if (!user) return json({ error: "unauthorized", message: "Telegram session is missing, invalid, or expired." }, 401);
+
+      const rateLimit = await enforceAuthenticatedApiRateLimit(env, user.id, request.method);
+      if (!rateLimit.allowed) {
+        const response = json({
+          error: "api_rate_limited",
+          retry_after_seconds: rateLimit.retryAfterSeconds
+        }, 429);
+        response.headers.set("retry-after", String(rateLimit.retryAfterSeconds));
+        return response;
+      }
 
       if (url.pathname === "/api/pair/create" && request.method === "POST") {
         const existing = await env.DB.prepare("SELECT pair_id FROM pair_members WHERE telegram_user_id = ? LIMIT 1").bind(user.id).first();
