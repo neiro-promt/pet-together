@@ -94,7 +94,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     safeSend(server, { type: "snapshot", room_id: claims.room_id, participants: [...participants, participant].map(this.publicParticipant) });
     this.broadcast(claims.room_id, {
       type: "presence", event: "joined", participant: this.publicParticipant(participant)
-    }, server);
+    });
 
     return new Response(null, { status: 101, webSocket: client });
   }
