@@ -533,12 +533,13 @@ button:disabled,.mini-btn:disabled,.primary-btn:disabled{opacity:.5;filter:satur
 window.PET_API_BASE = window.PET_API_BASE || "https://pet-together-api.yar-kry888.workers.dev";
 const tg=window.Telegram?.WebApp;
 if(tg){tg.ready();tg.expand();}
-const initData=tg?.initData||"";
+const getInitData=()=>window.Telegram?.WebApp?.initData||"";
 const apiBase=(window.PET_API_BASE||"").replace(/\/$/,"");
 const $=id=>document.getElementById(id);
 let pairState=null,chosen=null;
 async function api(path,method="GET",body){
- if(!initData) throw new Error("Откройте Mini App через Telegram.");
+ const initData=getInitData();
+ if(!initData) throw new Error("Нет initData от Telegram. Закройте Mini App и откройте его кнопкой в чате бота.");
  const res=await fetch(apiBase+"/api"+path,{method,headers:{"content-type":"application/json","X-Telegram-Init-Data":initData},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({error:"bad_response"}));
  if(!res.ok){
@@ -546,6 +547,7 @@ async function api(path,method="GET",body){
    plus_invoice_already_exists:"Предыдущий счёт ещё обрабатывается. Повторный счёт пока недоступен.",
    invoice_payment_in_progress:"Платёж уже подтверждён Telegram и обрабатывается. Не создавайте новый счёт; обновите экран чуть позже."
   };
+  if(data.auth_reason) throw new Error("Ошибка Telegram-сессии: "+data.auth_reason);
   throw new Error(apiErrors[data.error]||data.message||data.error||"Ошибка сервера");
  }
  return data;
