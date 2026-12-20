@@ -150,6 +150,9 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   const safeDiagnosticJson = JSON.stringify(data.auth_diagnostics);
   expect(safeDiagnosticJson).not.toContain(BOT_TOKEN);
   expect(safeDiagnosticJson).not.toContain("0".repeat(64));
+  expect(authLogPayload).toContain('"token_whitespace_hmac"');
+  expect(authLogPayload).toContain('"original_hmac_match":false');
+  expect(authLogPayload).toContain('"candidate_stage"');
   expect(authLogPayload).not.toContain(BOT_TOKEN);
   expect(authLogPayload).not.toContain("0".repeat(64));
   expect(authLogPayload).not.toContain("synthetic-ed25519-signature");
