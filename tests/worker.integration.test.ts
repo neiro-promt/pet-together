@@ -301,7 +301,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(result.diagnostics.token_whitespace_hmac?.original_hmac_match).toBe(false);
     expect(result.diagnostics.token_whitespace_hmac?.trimmed_hmac_match).toBe(true);
 
-    const bomResult = await verifyTelegramInitData(initData, "\\uFEFF" + cleanToken, "9005472389");
+    const bomResult = await verifyTelegramInitData(initData, "\uFEFF" + cleanToken, "9005472389");
     expect(bomResult.reason).toBe("hash_mismatch");
     expect(bomResult.user).toBeNull();
     expect(bomResult.diagnostics.token_whitespace_hmac?.original_hmac_match).toBe(false);
