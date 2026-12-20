@@ -778,6 +778,27 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(snapshot.data.occupants).toHaveLength(2);
     expect(snapshot.data.events.some((event: any) => event.event_type === "emote")).toBe(true);
 
+    const blocked = await api(710020201, "/api/social/safety/block", "POST", { pet_id: profileA.data.profile.pet_id });
+    expect(blocked.response.status).toBe(200);
+    const hiddenFromFriends = await api(710020201, "/api/social/friends");
+    expect(hiddenFromFriends.data.friends).toHaveLength(0);
+    const hiddenFromDiscovery = await api(710020201, "/api/social/discover?q=" + profileA.data.profile.public_handle.slice(0,8));
+    expect(hiddenFromDiscovery.data.pets.some((pet: any) => pet.pet_id === profileA.data.profile.pet_id)).toBe(false);
+    const blockedRequest = await api(710020101, "/api/social/friends/request", "POST", { pet_id: profileB.data.profile.pet_id });
+    expect(blockedRequest.response.status).toBe(404);
+    const blockList = await api(710020201, "/api/social/safety/blocks");
+    expect(blockList.data.blocks).toHaveLength(1);
+    const muted = await api(710020201, "/api/social/safety/mute", "POST", { pet_id: profileA.data.profile.pet_id });
+    expect(muted.response.status).toBe(200);
+    const muteList = await api(710020201, "/api/social/safety/mutes");
+    expect(muteList.data.mutes).toHaveLength(1);
+    const report = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "harassment", details: "Synthetic test report" });
+    expect(report.response.status).toBe(201);
+    const unmuted = await api(710020201, "/api/social/safety/unmute", "POST", { pet_id: profileA.data.profile.pet_id });
+    expect(unmuted.response.status).toBe(200);
+    const unblocked = await api(710020201, "/api/social/safety/unblock", "POST", { pet_id: profileA.data.profile.pet_id });
+    expect(unblocked.response.status).toBe(200);
+
     const privateRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Private", theme_key: "cozy", visibility: "private" });
     expect(privateRoom.response.status).toBe(403);
     const party = await api(710020101, "/api/social/parties", "POST", { title: "Party", theme_key: "birthday" });
