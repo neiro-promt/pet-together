@@ -333,7 +333,7 @@ async function loadPetDashboard(){
    const total=Number(pet.total_points||0),pct=Math.min(100,total/54000*100);
    $("petPoints").textContent=total.toLocaleString("ru-RU")+" / 54 000";
    $("petProgressFill").style.width=pct+"%";
-   $("petStage").textContent=stageNames[pet.stage_key]||"Ваш питомец";
+   $("petStage").textContent=pet.stage_key==="baby"&&total>=8100?"Подросший малыш":(stageNames[pet.stage_key]||"Ваш питомец");
    if(previousPetStage && previousPetStage!==pet.stage_key)triggerPetEvolution();
    previousPetStage=pet.stage_key;
    if(total<3000){
