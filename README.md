@@ -11,7 +11,7 @@ The repository contains a mobile Mini App prototype, a Cloudflare Worker API, D1
 ## Core principles
 - One shared pet for two people.
 - Ten distinct animal companions: fox, cat, rabbit, wolf, deer, dragon, raccoon, axolotl, penguin and turtle.
-- Six visual evolution stages per animal: baby, grown baby, young, teen, adult and legendary. The egg is a separate pre-hatch state.
+- Six server-backed evolution stages per animal: baby (3,000 points), grown baby (8,100), young (13,200), teen (23,400), adult (33,600) and legendary (43,800). The egg is a separate pre-hatch state; the overall completion cap remains 54,000 points.
 - A 540-day intended free-path journey at the maximum free earning rate.
 - Shared pair-wide message limits: Free 1,000/day; Plus 1,500/day.
 - One point per ten eligible messages. A second pet after completing the first, with 2× points, is a planned feature and is not implemented yet.
