@@ -1341,6 +1341,22 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(room.response.status).toBe(201);
     const joined = await api(710020201, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
     expect(joined.response.status).toBe(200);
+    const guestCannotLock = await api(710020201, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, action: "lock" });
+    expect(guestCannotLock.response.status).toBe(403);
+    const lockedRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, action: "lock" });
+    expect(lockedRoom.response.status).toBe(200);
+    const lockedJoin = await api(710020301, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
+    expect(lockedJoin.response.status).toBe(404);
+    const lockedSession = await api(710020201, "/api/social/rooms/session", "POST", { room_id: room.data.room_id });
+    expect(lockedSession.response.status).toBe(403);
+    const unlockedRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, action: "unlock" });
+    expect(unlockedRoom.response.status).toBe(200);
+    const mutedInRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "mute", duration_seconds: 90 });
+    expect(mutedInRoom.response.status).toBe(200);
+    const muteRecord = await env.DB.prepare("SELECT expires_at FROM social_room_mutes WHERE room_id = ? AND muted_pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first<{expires_at:number}>();
+    expect(muteRecord?.expires_at).toBeGreaterThan(Date.now());
+    const unmutedInRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "unmute" });
+    expect(unmutedInRoom.response.status).toBe(200);
     const action = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "dance" });
     expect(action.response.status).toBe(200);
     const spammedAction = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "wave" });
@@ -1354,6 +1370,10 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(profileA.data.profile.pet_id,profileB.data.profile.pet_id).first<{friendship_level:number;shared_minutes:number}>();
     expect(friendshipProgress?.shared_minutes).toBe(5);
     expect(friendshipProgress?.friendship_level).toBe(1);
+    const kicked = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "kick" });
+    expect(kicked.response.status).toBe(200);
+    const kickedMembership = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first();
+    expect(kickedMembership).toBeNull();
 
     await env.DB.prepare("INSERT INTO pair_subscriptions (pair_id, tier_key, status, starts_at, expires_at, updated_at) VALUES (?, 'plus', 'active', ?, ?, ?) ON CONFLICT(pair_id) DO UPDATE SET tier_key = 'plus', status = 'active', expires_at = excluded.expires_at")
       .bind(pairA,Date.now(),Date.now()+30*86400000,Date.now()).run();
@@ -1404,6 +1424,17 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(expiredPartyStatus?.status).toBe("revoked");
     const expiredPartyResponse = await api(710020201, "/api/social/parties/respond", "POST", { invitation_id: expiringPartyInvite.data.invitation_id, accept: true });
     expect(expiredPartyResponse.response.status).toBe(404);
+    const pendingBeforeCancel = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
+    expect(pendingBeforeCancel.response.status).toBe(201);
+    const guestCannotCancelParty = await api(710020201, "/api/social/parties/manage", "POST", { party_id: party.data.party_id, action: "cancel" });
+    expect(guestCannotCancelParty.response.status).toBe(404);
+    const cancelledParty = await api(710020101, "/api/social/parties/manage", "POST", { party_id: party.data.party_id, action: "cancel" });
+    expect(cancelledParty.response.status).toBe(200);
+    expect(cancelledParty.data.status).toBe("cancelled");
+    const revokedByCancel = await env.DB.prepare("SELECT status FROM social_party_invitations WHERE id = ?").bind(pendingBeforeCancel.data.invitation_id).first<{status:string}>();
+    expect(revokedByCancel?.status).toBe("revoked");
+    const closedPartyRoom = await env.DB.prepare("SELECT status FROM social_rooms WHERE id = ?").bind(party.data.room_id).first<{status:string}>();
+    expect(closedPartyRoom?.status).toBe("closed");
 
     await env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_round_glasses', ?, 'grant')")
       .bind(pairA,Date.now()).run();
