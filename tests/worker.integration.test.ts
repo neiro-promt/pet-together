@@ -613,9 +613,10 @@ describe("Pet Together Worker + local D1 integration", () => {
       // Legacy paid intents without the new pre-checkout marker must also be
       // released after the associated entitlement has been expired for 24 hours.
       const expiredAt = Date.now() - 25 * 60 * 60 * 1000;
+      const replacementPayloadHash = toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payloads[1])));
       await env.DB.prepare(
-        "UPDATE plus_invoice_intents SET status = 'active', expires_at = NULL, precheckout_approved_at = NULL WHERE pair_id = ?"
-      ).bind(pairId).run();
+        "UPDATE plus_invoice_intents SET status = 'active', expires_at = NULL, precheckout_approved_at = NULL WHERE pair_id = ? AND invoice_payload_hash = ?"
+      ).bind(pairId, replacementPayloadHash).run();
       await env.DB.prepare(
         `INSERT INTO pair_subscriptions
          (pair_id, tier_key, status, provider_charge_id, subscription_charge_id,
