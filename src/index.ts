@@ -89,14 +89,20 @@ async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBu
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-async function verifyTelegramInitData(initData: string, botToken: string): Promise<{ id: string } | null> {
-  if (!initData || !botToken) return null;
+type TelegramAuthResult = { user: { id: string } | null; reason: string };
+
+async function verifyTelegramInitData(initData: string, botToken: string): Promise<TelegramAuthResult> {
+  if (!initData) return { user: null, reason: "missing_init_data" };
+  if (!botToken) return { user: null, reason: "missing_bot_token" };
   const params = new URLSearchParams(initData);
   const receivedHash = params.get("hash");
-  const authDate = Number(params.get("auth_date"));
-  if (!receivedHash || !Number.isFinite(authDate)) return null;
+  const authDateRaw = params.get("auth_date");
+  if (!receivedHash) return { user: null, reason: "missing_hash" };
+  if (!authDateRaw || !/^\\d+$/.test(authDateRaw)) return { user: null, reason: "invalid_auth_date" };
+  const authDate = Number(authDateRaw);
   const now = Math.floor(Date.now() / 1000);
-  if (authDate > now + 60 || now - authDate > 86400) return null;
+  if (authDate > now + 60) return { user: null, reason: "auth_date_in_future" };
+  if (now - authDate > 86400) return { user: null, reason: "auth_data_expired" };
 
   params.delete("hash");
   const dataCheckString = [...params.entries()]
@@ -106,23 +112,23 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
 
   const secretKey = await hmac("WebAppData", botToken);
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
-  if (calculatedHash.length !== receivedHash.length) return null;
+  if (calculatedHash.length !== receivedHash.length) return { user: null, reason: "hash_length_mismatch" };
   const a = new TextEncoder().encode(calculatedHash);
   const b = new TextEncoder().encode(receivedHash);
   let mismatch = 0;
   for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
-  if (mismatch !== 0) return null;
+  if (mismatch !== 0) return { user: null, reason: "hash_mismatch" };
 
   try {
     const user = JSON.parse(params.get("user") || "null");
-    if (!user || (typeof user.id !== "number" && typeof user.id !== "string")) return null;
-    return { id: String(user.id) };
+    if (!user || (typeof user.id !== "number" && typeof user.id !== "string")) return { user: null, reason: "missing_user" };
+    return { user: { id: String(user.id) }, reason: "ok" };
   } catch {
-    return null;
+    return { user: null, reason: "invalid_user" };
   }
 }
 
-async function authenticate(request: Request, env: Env) {
+async function authenticate(request: Request, env: Env): Promise<TelegramAuthResult> {
   const initData = request.headers.get("X-Telegram-Init-Data") || "";
   return verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN);
 }
@@ -923,8 +929,9 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) {
-      const user = await authenticate(request, env);
-      if (!user) return json({ error: "unauthorized", message: "Telegram session is missing, invalid, or expired." }, 401);
+      const auth = await authenticate(request, env);
+      if (!auth.user) return json({ error: "unauthorized", auth_reason: auth.reason, message: "Telegram session is missing, invalid, or expired." }, 401);
+      const user = auth.user;
 
       if (env.OWNER_TELEGRAM_ID && user.id === env.OWNER_TELEGRAM_ID) await ensureConfiguredOwner(env,user.id);
       const rateLimit = await enforceAuthenticatedApiRateLimit(env, user.id, request.method);
