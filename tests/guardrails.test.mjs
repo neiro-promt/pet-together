@@ -120,6 +120,8 @@ test("social realtime rooms use signed tickets and hibernatable WebSocket state"
   assert.match(roomSession, /getWebSockets/);
   assert.match(roomSession, /message_too_large/);
   assert.match(roomSession, /rate_limited/);
+  assert.match(roomSession, /currentGlobalRate/);
+  assert.match(roomSession, /samePetSockets\.length >= 2/);
   assert.match(roomSession, /Invalid or expired room ticket/);
   assert.doesNotMatch(roomSession, /server\.accept\(/);
   assert.match(source, /createSocialRoomTicket/);
