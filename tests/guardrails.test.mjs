@@ -115,7 +115,8 @@ test("refunds arriving before payment create a charge tombstone", () => {
 test("refunds release only the currently entitled Plus invoice", () => {
   const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
   assert.match(refund, /UPDATE plus_invoice_intents/);
-  assert.match(refund, /s\.provider_charge_id = \? AND s\.status = 'active'/);
+  assert.match(refund, /s\\.provider_charge_id <> \\?/);
+  assert.match(refund, /s\\.expires_at > \\?/);
   assert.match(refund, /existing\.invoice_payload_hash !== payloadHash/);
   assert.match(refund, /recorded\?\.status !== "refunded"/);
 });
