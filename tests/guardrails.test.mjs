@@ -76,6 +76,14 @@ test("message content is not persisted in the activity schema", () => {
   assert.doesNotMatch(activityTable, /message_text|message_body|caption|content TEXT/i);
 });
 
+test("Plus pre-checkout approval is persisted and required for revoked-invoice reconciliation", () => {
+  const preCheckout = section("async function handlePreCheckout", "async function handleSuccessfulPlusPayment");
+  assert.match(preCheckout, /SET precheckout_approved_at = COALESCE/);
+  assert.match(preCheckout, /status = 'pending' AND expires_at > \?/);
+  const successfulPayment = section("async function handleSuccessfulPlusPayment", "async function handleSubscriptionStateUpdate");
+  assert.match(successfulPayment, /i\.status = 'revoked' AND i\.precheckout_approved_at IS NOT NULL/);
+});
+
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const evolutionSprites = readFileSync(new URL("../assets/creatures/evolution-sprites.svg", import.meta.url), "utf8");
 const wardrobeSprites = readFileSync(new URL("../assets/wardrobe/wardrobe-sprites.svg", import.meta.url), "utf8");
