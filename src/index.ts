@@ -1,4 +1,3 @@
-import { SocialRoomSession } from "./social-room-session";
 export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
   acc_star_crown: "head",
