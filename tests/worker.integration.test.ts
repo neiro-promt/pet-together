@@ -1517,12 +1517,6 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(firstRoom.response.status).toBe(201);
     const firstTicket = await api(710030401, "/api/social/rooms/session", "POST", { room_id: firstRoom.data.room_id });
     expect(firstTicket.response.status).toBe(200);
-    await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ?")
-      .bind(firstRoom.data.room_id,petId).run();
-    const revokedSocket = await exports.default.fetch(new Request(firstTicket.data.websocket_url.replace(/^wss:/, "https:"), {
-      headers: { Upgrade: "websocket" }
-    }));
-    expect(revokedSocket.status).toBe(403);
 
     const secondRoom = await api(710030401, "/api/social/rooms", "POST", {
       title: "Closed room", theme_key: "cozy", visibility: "public", capacity: 4
@@ -1530,6 +1524,14 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(secondRoom.response.status).toBe(201);
     const secondTicket = await api(710030401, "/api/social/rooms/session", "POST", { room_id: secondRoom.data.room_id });
     expect(secondTicket.response.status).toBe(200);
+
+    await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ?")
+      .bind(firstRoom.data.room_id,petId).run();
+    const revokedSocket = await exports.default.fetch(new Request(firstTicket.data.websocket_url.replace(/^wss:/, "https:"), {
+      headers: { Upgrade: "websocket" }
+    }));
+    expect(revokedSocket.status).toBe(403);
+
     await env.DB.prepare("UPDATE social_rooms SET status = 'closed' WHERE id = ?")
       .bind(secondRoom.data.room_id).run();
     const closedSocket = await exports.default.fetch(new Request(secondTicket.data.websocket_url.replace(/^wss:/, "https:"), {
