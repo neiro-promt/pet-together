@@ -298,6 +298,7 @@ async function showAppDialog({title,description="",fields=[],confirmText="Про
    if(invalid){invalid.focus();return;}
    dialog.close("confirm");
   };
+  dialog.returnValue="";
   dialog.addEventListener("close",onClose,{once:true});
   dialog.showModal();controls[0]?.focus();
  });
