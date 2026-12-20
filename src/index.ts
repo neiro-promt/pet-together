@@ -904,6 +904,13 @@ export default {
           return json({ blocks: rows.results });
         }
 
+        if (url.pathname === "/api/social/safety/mutes" && request.method === "GET") {
+          const rows = await env.DB.prepare(
+            "SELECT m.muted_pet_id AS pet_id, sp.public_handle, sp.display_name, m.created_at FROM social_pet_mutes m JOIN social_pet_profiles sp ON sp.pet_id = m.muted_pet_id WHERE m.muter_pet_id = ? ORDER BY m.created_at DESC LIMIT 200"
+          ).bind(pet.id).all();
+          return json({ mutes: rows.results });
+        }
+
         if (url.pathname === "/api/social/safety/block" && request.method === "POST") {
           const parsed = await readBoundedJson(request);
           if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
