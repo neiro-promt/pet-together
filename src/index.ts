@@ -909,6 +909,26 @@ export default {
 
       if (url.pathname.startsWith("/api/premium/owner/")) {
         if (!await ensureConfiguredOwner(env,user.id)) return json({error:"owner_only"},403);
+        if (url.pathname === "/api/premium/owner/telegram-webhook" && request.method === "GET") {
+          const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getWebhookInfo");
+          const result = await response.json() as {ok?:boolean;result?:{url?:string;pending_update_count?:number;last_error_message?:string;max_connections?:number;allowed_updates?:string[]};description?:string};
+          if (!response.ok || !result.ok) return json({error:"telegram_webhook_info_failed",telegram_error:result.description||"Telegram API request failed"},502);
+          const expectedUrl = new URL("/telegram/webhook",url.origin).toString();
+          return json({ok:true,registered:result.result?.url===expectedUrl,url:result.result?.url||"",expected_url:expectedUrl,pending_update_count:result.result?.pending_update_count||0,last_error_message:result.result?.last_error_message||null,allowed_updates:result.result?.allowed_updates||[]});
+        }
+        if (url.pathname === "/api/premium/owner/telegram-webhook/register" && request.method === "POST") {
+          const secret = env.TELEGRAM_WEBHOOK_SECRET || "";
+          if (!env.TELEGRAM_BOT_TOKEN || !secret || !/^[A-Za-z0-9_-]{1,256}$/.test(secret)) return json({error:"telegram_webhook_secrets_not_configured_or_invalid"},503);
+          const webhookUrl = new URL("/telegram/webhook",url.origin).toString();
+          const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/setWebhook", {
+            method:"POST",
+            headers:{"content-type":"application/json"},
+            body:JSON.stringify({url:webhookUrl,secret_token:secret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false})
+          });
+          const result = await response.json() as {ok?:boolean;description?:string;result?:boolean};
+          if (!response.ok || !result.ok || result.result!==true) return json({error:"telegram_webhook_registration_failed",telegram_error:result.description||"Telegram API request failed"},502);
+          return json({ok:true,registered:true,url:webhookUrl,allowed_updates:["message","pre_checkout_query"]});
+        }
         if (url.pathname === "/api/premium/owner/overview" && request.method === "GET") {
           const now=Date.now();
           const [giftActive,paidActive,owners,history,invites,stats]=await Promise.all([
