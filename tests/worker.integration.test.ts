@@ -773,4 +773,47 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(pairA).not.toBe(pairB);
   });
 
+  it("supports owner-approved cross-bot federation with one-time scoped tokens", async () => {
+    const pairId = await createLinkedPair(710030101, 710030102, -100710030101);
+    await confirmSharedEgg(710030101, 710030102, "egg_01");
+    const clientId = "test-social-app-7100301";
+    const clientSecret = "synthetic-federation-secret";
+    const redirectUri = "https://partner.example/callback";
+    const appId = crypto.randomUUID();
+    const secretHash = toHex(await crypto.subtle.digest("SHA-256", encoder.encode(clientSecret)));
+    await env.DB.prepare("INSERT INTO federation_apps (id, client_id, client_secret_hash, display_name, redirect_uri, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)")
+      .bind(appId,clientId,secretHash,"Test partner",redirectUri,Date.now(),Date.now()).run();
+
+    const approval = await api(710030101, "/api/federation/authorize", "POST", {
+      client_id: clientId, redirect_uri: redirectUri, scopes: ["pet.profile.read"], state: "state-123", approve: true
+    });
+    expect(approval.response.status).toBe(200);
+    const callback = new URL(approval.data.redirect_url);
+    expect(callback.origin + callback.pathname).toBe(redirectUri);
+    expect(callback.searchParams.get("state")).toBe("state-123");
+    const code = callback.searchParams.get("code")!;
+
+    const exchange = await exports.default.fetch(new Request("https://pet-together.test/api/federation/token", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri })
+    }));
+    expect(exchange.status).toBe(200);
+    const tokenData = await exchange.json() as any;
+    expect(tokenData.token_type).toBe("Bearer");
+    const profileResponse = await exports.default.fetch(new Request("https://pet-together.test/api/federation/pet", {
+      headers: { authorization: "Bearer " + tokenData.access_token }
+    }));
+    expect(profileResponse.status).toBe(200);
+    const profileData = await profileResponse.json() as any;
+    expect(profileData.pet.public_handle).toMatch(/^pet-/);
+    expect(profileData.pet.species_key).toBeNull();
+
+    const replay = await exports.default.fetch(new Request("https://pet-together.test/api/federation/token", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri })
+    }));
+    expect(replay.status).toBe(400);
+    expect(pairId).toBeTruthy();
+  });
+
 });
