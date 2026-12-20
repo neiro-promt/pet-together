@@ -23,7 +23,7 @@ It validates the `X-Telegram-Bot-Api-Secret-Token` header against the Worker sec
 
 ## Required database setup
 
-Apply migrations 0001 through 0008 in order.
+Apply all D1 migrations `0001` through `0019` in order. Migration `0019` adds the one-use nonce ledger used to prevent replay of social-room WebSocket tickets.
 
 The Worker now includes pair creation, one-time invite acceptance, versioned consent, and a two-person group-link handshake. After both members join and each has accepted `activity-v1` consent, both must send `/link` in the same group. The Worker then links the group and marks the pair active. Do not manually expose a public endpoint to set `telegram_chat_id`.
 
@@ -35,6 +35,7 @@ The Worker now includes pair creation, one-time invite acceptance, versioned con
 4. Configure the webhook URL as `https://<worker-host>/telegram/webhook` and set Telegram's `secret_token` to a newly generated random value.
 5. Store that same value as the Worker secret `TELEGRAM_WEBHOOK_SECRET`.
 6. Store the bot token as the Worker secret `TELEGRAM_BOT_TOKEN`; never commit either secret.
+7. Generate at least 32 cryptographically random bytes and store them as `ROOM_SESSION_SECRET`. The Worker signs 60-second social-room tickets with this secret; the Durable Object verifies them before accepting a WebSocket. Realtime room sessions intentionally return `realtime_not_configured` until this secret is present.
 7. Test with a private test group and inspect only aggregate counters.
 
 ## Important deployment gates
@@ -43,6 +44,7 @@ The Worker now includes pair creation, one-time invite acceptance, versioned con
 - No live bot webhook has been registered.
 - No user messages are being collected by this repository yet.
 - Do not use a production group until the privacy notice and consent/onboarding screen exist. The consent API is not a substitute for a clear user-facing explanation.
-- Pair creation, invite acceptance, consent recording, and group-link confirmation routes are committed, but there is no onboarding UI yet. The code is not deployed and migrations are not applied.
+- Pair creation, invite acceptance, consent recording, and group-link confirmation routes have a Mini App onboarding UI. The code is not deployed and migrations are not applied.
 - The current schema supports one active pet per pair. The second-pet unlock and its x2 progression need a dedicated migration and product decision before implementation.
+- Social room WebSockets use the `SOCIAL_ROOMS` Durable Object namespace declared in `wrangler.toml`. Deploy the Worker with the Durable Object migration and configure `ROOM_SESSION_SECRET` before testing realtime rooms.
 - Plus is read from the server-side subscription record. Real Telegram Stars invoices and payment callbacks are not enabled.
