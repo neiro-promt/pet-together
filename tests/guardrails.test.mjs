@@ -124,6 +124,8 @@ test("social realtime rooms use signed tickets and hibernatable WebSocket state"
   assert.doesNotMatch(roomSession, /server\.accept\(/);
   assert.match(source, /createSocialRoomTicket/);
   assert.match(source, /ROOM_SESSION_SECRET/);
+  assert.match(source, /room_ticket_already_used_or_expired/);
+  assert.match(source, /social_room_session_tickets/);
   assert.match(wrangler, /class_name = "SocialRoomSession"/);
   assert.match(wrangler, /new_sqlite_classes = \["SocialRoomSession"\]/);
 });
