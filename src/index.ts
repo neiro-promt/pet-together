@@ -906,7 +906,7 @@ export default {
       }
 
 
-      if (url.pathname.startsWith("/premium/owner/")) {
+      if (url.pathname.startsWith("/api/premium/owner/")) {
         if (!await ensureConfiguredOwner(env,user.id)) return json({error:"owner_only"},403);
         if (url.pathname === "/premium/owner/overview" && request.method === "GET") {
           const now=Date.now();
@@ -972,7 +972,7 @@ export default {
         return json({error:"owner_route_not_found"},404);
       }
 
-      if (url.pathname === "/premium/invite/claim" && request.method === "POST") {
+      if (url.pathname === "/api/premium/invite/claim" && request.method === "POST") {
         const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
         const code=typeof parsed.value?.code==="string"?parsed.value.code:"";
         if(code.length<20||code.length>100)return json({error:"invalid_premium_invite_code"},400);
@@ -990,7 +990,7 @@ export default {
         } catch { return json({error:"premium_invite_unavailable_or_already_used"},409); }
         return json({ok:true,grant_id:grantId,expires_at:expires,category:"gift"},201);
       }
-      if (url.pathname === "/premium/status" && request.method === "GET") {
+      if (url.pathname === "/api/premium/status" && request.method === "GET") {
         const owner=await ensureConfiguredOwner(env,user.id);
         const grant=await env.DB.prepare("SELECT id,expires_at FROM premium_user_grants WHERE telegram_user_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY CASE WHEN expires_at IS NULL THEN 0 ELSE 1 END,expires_at DESC LIMIT 1").bind(user.id,Date.now()).first();
         return json({owner,gift_premium:Boolean(grant),gift_expires_at:grant?.expires_at||null});
