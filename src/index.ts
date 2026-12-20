@@ -946,7 +946,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown", revision: "telegram-hmac-spec-fix-561cc34" });
+      return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown", revision: "telegram-hmac-docs-fix-9e099cc" });
     }
 
     if (url.pathname.startsWith("/api/")) {
