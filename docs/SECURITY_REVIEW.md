@@ -39,7 +39,7 @@ This document records the current security controls and the remaining production
 5. Add production monitoring for D1 errors, webhook failures, Telegram Bot API non-2xx responses, and unexpected 5xx responses.
 6. Review CORS origins when the final Pages and Worker hostnames are known. The current wildcard origin is paired with explicit Telegram initData authentication and no cookie credentials, but should be narrowed once deployment domains are fixed.
 7. Perform a production smoke test with a private test group before inviting real users.
-8. Before enabling broad social discovery, add operator-facing report review/triage, room host moderation, invite expiry/revocation, stronger friendship abuse prevention and party/club moderation. Player blocking, muting, report submission (five per day) and removal from shared rooms are implemented and covered by tests.
+8. Before enabling broad social discovery, add operator-facing report review/triage, room host moderation, stronger friendship abuse prevention and party/club moderation. Friend and party invitations now expire automatically and can be cancelled or revoked by their senders. Player blocking, muting, report submission (five per day) and removal from shared rooms are implemented and covered by tests.
 9. Load-test and smoke-test the implemented Cloudflare Durable Object room coordinators, hibernatable WebSockets, one-use signed tickets, movement validation, heartbeat and reconnect snapshots.
 10. Complete third-party developer registration/onboarding and partner security review. Federation app records are operator-provisioned; only profile-read scope is currently implemented.
 
@@ -75,6 +75,12 @@ Room emotes are limited to one per pet per room per second. The cooldown is enfo
 
 Blocking a pet now removes only the blocked pet from rooms shared with the blocker; it does not unexpectedly eject the player who initiated the block from unrelated rooms. Room join repeats the two-way block check inside the conditional membership INSERT, closing the race between the preliminary user-friendly check and the write. The integration test verifies the blocker remains in the shared room while the blocked pet is removed.
 
+
+## Social invitation lifecycle
+
+Friend requests expire after seven days. The sender can cancel a pending request; expired requests are lazily marked cancelled when either participant opens the friend list or when a new request is sent. Expired requests cannot be accepted.
+
+Party invitations expire seven days after the scheduled start (and never sooner than 24 hours after issue). The party owner can revoke a pending invitation. Expired invitations are lazily marked revoked when either side opens the invitation list; expired or revoked invitations cannot be accepted. RSVP uses a guarded D1 batch: the invitation is marked accepted only while it is still pending, unexpired, the party and room remain open, capacity is available, and no block exists; room membership is inserted in the same transaction.
 
 ## Private room invitation revocation
 
