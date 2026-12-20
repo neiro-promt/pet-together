@@ -54,3 +54,8 @@ This document records the current security controls and the remaining production
 
 
 - Pet-to-pet gifts are limited to explicitly giftable cosmetic catalog items and accepted friends. Transfers reject blocked pairs, unowned/equipped items and duplicate recipient ownership; the D1 ledger and inventory move are committed in one batch with sender-scoped idempotency. The first release does not transfer currency, points, room decor or equipped items. Add abuse monitoring and recipient-facing gift notifications before broad production rollout.
+
+
+## Egg confirmation race hardening
+
+The second participant's egg confirmation now inserts the pet first from a guarded pending selection and only then marks that selection confirmed if the exact inserted pet exists. The two writes are batched atomically, and both affected-row counts are checked explicitly. A no-op SQL statement does not itself roll back a D1 batch, so the handler does not assume that batch success means every conditional write changed a row. A concurrent duplicate-confirmation integration test asserts one pet and one confirmed selection.
