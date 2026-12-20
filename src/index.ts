@@ -995,10 +995,10 @@ export default {
           const room = await env.DB.prepare("SELECT id, visibility, invite_code, capacity FROM social_rooms WHERE status = 'open' AND (id = ? OR invite_code = ?) LIMIT 1")
             .bind(typeof roomId === "string" ? roomId : "",typeof inviteCode === "string" ? inviteCode : "").first<{id:string;visibility:string;invite_code:string;capacity:number}>();
           if (!room || (room.visibility === "private" && room.invite_code !== inviteCode)) return json({ error: "room_not_found" }, 404);
-          const activeCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_room_members WHERE room_id = ? AND last_seen_at > ?").bind(room.id,now-90000).first<{n:number}>();
-          if (Number(activeCount?.n || 0) >= room.capacity) return json({ error: "room_full" }, 409);
-          await env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) VALUES (?, ?, ?, 'idle', ?, ?) ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
-            .bind(room.id,pet.id,pairId,now,now).run();
+          const joined = await env.DB.prepare(
+            "INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'idle', ?, ? WHERE EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND status = 'open') AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at"
+          ).bind(room.id,pet.id,pairId,now,now,room.id,room.id,now-90000,pet.id,room.capacity).run();
+          if (!joined.meta.changes) return json({ error: "room_full_or_closed" }, 409);
           return json({ ok: true, room_id: room.id });
         }
 
@@ -1029,6 +1029,18 @@ export default {
           wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
           wsUrl.searchParams.set("ticket",ticket);
           return json({ room_id: roomId, websocket_url: wsUrl.toString(), ticket_expires_in: 60 });
+        }
+
+        if (url.pathname === "/api/social/rooms/heartbeat" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const roomId = parsed.value?.room_id;
+          if (typeof roomId !== "string" || roomId.length > 100) return json({ error: "room_id_required" }, 400);
+          const result = await env.DB.prepare(
+            "UPDATE social_room_members SET last_seen_at = ? WHERE room_id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND status = 'open')"
+          ).bind(now,roomId,pet.id,roomId).run();
+          if (!result.meta.changes) return json({ error: "room_membership_required" }, 403);
+          return json({ ok: true, last_seen_at: now });
         }
 
         if (url.pathname === "/api/social/rooms/leave" && request.method === "POST") {
