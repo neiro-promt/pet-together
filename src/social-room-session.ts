@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 interface RoomEnv {
   ROOM_SESSION_SECRET?: string;
+  DB: D1Database;
 }
 
 interface RoomTicket {
@@ -109,6 +110,14 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     if (!participant) {
       safeSend(socket, { type: "error", error: "session_missing" });
       socket.close(4401, "session missing");
+      return;
+    }
+    const membership = await this.env.DB.prepare(
+      "SELECT 1 AS ok FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id WHERE m.room_id = ? AND m.pet_id = ? AND r.status = 'open'"
+    ).bind(participant.room_id,participant.pet_id).first();
+    if (!membership) {
+      safeSend(socket, { type: "error", error: "room_membership_revoked" });
+      try { socket.close(4403,"room membership revoked"); } catch { /* already closed */ }
       return;
     }
     const now = Date.now();
