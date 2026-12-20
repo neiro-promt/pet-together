@@ -294,10 +294,20 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        ON CONFLICT(pair_id) DO UPDATE SET
          tier_key = 'plus', status = 'active',
          provider_charge_id = excluded.provider_charge_id,
-         subscription_charge_id = COALESCE(pair_subscriptions.subscription_charge_id, excluded.subscription_charge_id),
+         subscription_charge_id = CASE
+           WHEN (SELECT invoice_payload_hash FROM payment_transactions WHERE telegram_payment_charge_id = pair_subscriptions.subscription_charge_id)
+                IS NOT (SELECT invoice_payload_hash FROM payment_transactions WHERE telegram_payment_charge_id = excluded.subscription_charge_id)
+           THEN excluded.subscription_charge_id
+           ELSE COALESCE(pair_subscriptions.subscription_charge_id, excluded.subscription_charge_id)
+         END,
          payer_telegram_user_id = excluded.payer_telegram_user_id,
          auto_renew_enabled = 1,
-         starts_at = COALESCE(pair_subscriptions.starts_at, excluded.starts_at),
+         starts_at = CASE
+           WHEN (SELECT invoice_payload_hash FROM payment_transactions WHERE telegram_payment_charge_id = pair_subscriptions.subscription_charge_id)
+                IS NOT (SELECT invoice_payload_hash FROM payment_transactions WHERE telegram_payment_charge_id = excluded.subscription_charge_id)
+           THEN excluded.starts_at
+           ELSE COALESCE(pair_subscriptions.starts_at, excluded.starts_at)
+         END,
          expires_at = MAX(COALESCE(pair_subscriptions.expires_at, 0), excluded.expires_at),
          updated_at = excluded.updated_at
        WHERE excluded.expires_at >= COALESCE(pair_subscriptions.expires_at, 0)`
