@@ -857,7 +857,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     const profile = await api(710030301, "/api/social/profile");
     expect(profile.response.status).toBe(200);
     const created = await api(710030301, "/api/social/rooms", "POST", {
-      title: "Тестовая гостиная", theme_key: "cozy", visibility: "public", capacity: 8
+      title: "Тестовая гостиная", theme_key: "cozy", visibility: "public", capacity: 2
     });
     expect(created.response.status).toBe(201);
     await createLinkedPair(710030303, 710030304, -100710030303);
