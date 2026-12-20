@@ -34,6 +34,14 @@ async function signInitData(userId: number, includeSignature = false): Promise<s
   return params.toString();
 }
 
+it("supports WebCrypto Ed25519 verification in the Worker runtime", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  const message = encoder.encode("Rinumi Ed25519 runtime capability test");
+  const signature = await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, message);
+  expect(await crypto.subtle.verify({ name: "Ed25519" }, pair.publicKey, signature, message)).toBe(true);
+  expect(await crypto.subtle.verify({ name: "Ed25519" }, pair.publicKey, signature, encoder.encode("tampered"))).toBe(false);
+});
+
 it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
   const token = "5768337691:AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8";
   const dataCheckString = [
