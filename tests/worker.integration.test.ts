@@ -128,7 +128,7 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(response.status).toBe(401);
   expect(data.auth_reason).toBe("hash_mismatch");
   expect(data.auth_diagnostics).toMatchObject({
-    worker_revision: "auth-token-whitespace-hmac-2026-12-20-05",
+    worker_revision: "auth-token-forensics-2026-12-20-06",
     init_data_present: true, has_hash: true, hash_length: 64, hash_is_hex: true,
     raw_plus_count: expect.any(Number), raw_percent_escape_count: expect.any(Number),
     raw_space_count: expect.any(Number), url_params_roundtrip_changed: false,
