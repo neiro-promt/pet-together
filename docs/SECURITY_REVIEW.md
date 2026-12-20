@@ -19,7 +19,7 @@ This document records the current security controls and the remaining production
 - Telegram Stars pre-checkout validates the payer, payload, XTR currency, configured amount and invoice-intent lifetime. Plus is granted only from a verified `successful_payment` update.
 - Each Telegram charge ID is unique in the transaction ledger; repeated invoice payload hashes are permitted for recurring renewals.
 - The payer can cancel future renewals through Telegram's subscription API; both pair members retain Plus through the paid-through expiry.
-- Telegram subscription-state and refund updates are handled idempotently; refunds are matched to the stored invoice payload and amount, an older charge cannot revoke a newer entitlement, and replaying a refunded successful-payment update cannot restore Plus.
+- Telegram subscription-state and refund updates are handled idempotently; refunds are matched to the stored invoice payload and amount, an older charge cannot revoke a newer entitlement, and replaying a refunded successful-payment update cannot restore Plus. Stale `active` subscription-state updates also cannot revive a refunded or expired entitlement.
 - Social pet identities are pair-owned; profile visibility is enforced by discovery and friend-request routes.
 - Friendship acceptance creates reciprocal unique edges; room membership and action states are constrained by D1 and allow-listed values.
 - Social room presence expires after a short heartbeat window; room snapshots expose no Telegram IDs or pre-hatch species.
