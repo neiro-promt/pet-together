@@ -1,3 +1,4 @@
+import { inspectTelegramTokenWhitespaceHmac, type TelegramTokenWhitespaceHmac } from "./telegram-token-diagnostics";
 export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
   acc_star_crown: "head",
@@ -90,17 +91,19 @@ async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBu
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-const WORKER_REVISION = "auth-hmac-signature-countercheck-2026-12-20-03";
+const WORKER_REVISION = "auth-token-whitespace-hmac-2026-12-20-09";
 
 type TelegramAuthDiagnostics = {
   worker_revision: string; request_id: string; init_data_present: boolean; init_data_bytes: number;
   parameter_count: number; field_names: string[]; duplicate_field_names: string[];
+  raw_plus_count: number; raw_percent_escape_count: number; raw_space_count: number;
+  url_params_roundtrip_changed: boolean;
   has_hash: boolean; hash_length: number; hash_is_hex: boolean; has_signature: boolean;
   has_user: boolean; has_auth_date: boolean; has_query_id: boolean;
   data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
   auth_date_age_seconds: number | null; bot_token_configured: boolean; telegram_bot_id_configured: boolean;
   ed25519_signature_valid: boolean | null; ed25519_check_stage: string;
-  hmac_hash_match_without_signature: boolean | null; failure_stage: string;
+  token_whitespace_hmac: TelegramTokenWhitespaceHmac | null; failure_stage: string;
 };
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
 
@@ -144,7 +147,7 @@ async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Pr
   }
 }
 
-async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
+export async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
   const requestId = crypto.randomUUID();
   const params = new URLSearchParams(initData);
   const entries = [...params.entries()];
@@ -171,7 +174,7 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
     auth_date_age_seconds: authDate === null ? null : now - authDate,
     bot_token_configured: Boolean(botToken), telegram_bot_id_configured: Boolean(botId),
     ed25519_signature_valid: null, ed25519_check_stage: "not_checked",
-    hmac_hash_match_without_signature: null, failure_stage: "input"
+    token_whitespace_hmac: null, failure_stage: "input"
   };
   const fail = (reason: string): TelegramAuthResult => {
     diagnostics.failure_stage = reason;
@@ -195,21 +198,21 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
     .map(([key, value]) => key + "=" + value)
     .join("\n");
   diagnostics.data_check_string_bytes = new TextEncoder().encode(dataCheckString).byteLength;
-  const secretKey = await hmac("WebAppData", botToken);
-  const calculatedHash = hex(await hmac(secretKey, dataCheckString));
-  // Diagnostic-only counterfactual: calculate HMAC with signature omitted.
-  // This result is never used to authorize a request.
-  const withoutSignature = [...params.entries()]
-    .filter(([key]) => key !== "signature")
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => key + "=" + value)
-    .join("\n");
-  const alternateHash = hex(await hmac(secretKey, withoutSignature));
-  diagnostics.hmac_hash_match_without_signature = alternateHash.length === receivedHash.length
-    && alternateHash === receivedHash;
-  diagnostics.hmac_calculated = true;
+  let calculatedHash: string;
+  try {
+    const secretKey = await hmac("WebAppData", botToken);
+    calculatedHash = hex(await hmac(secretKey, dataCheckString));
+    diagnostics.hmac_calculated = true;
+  } catch {
+    diagnostics.failure_stage = "hmac_calculation_failed";
+    return { user: null, reason: "hmac_calculation_failed", diagnostics };
+  }
   if (calculatedHash.length !== receivedHash.length) {
-    diagnostics.failure_stage = "hash_length_mismatch"; diagnostics.hash_match = false;
+    diagnostics.failure_stage = "hash_length_mismatch";
+    diagnostics.hash_match = false;
+    diagnostics.token_whitespace_hmac = await inspectTelegramTokenWhitespaceHmac(
+      botToken, dataCheckString, receivedHash, false
+    );
     return { user: null, reason: "hash_length_mismatch", diagnostics };
   }
   const a = new TextEncoder().encode(calculatedHash);
@@ -218,6 +221,11 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
   diagnostics.hash_match = mismatch === 0;
   if (mismatch !== 0) {
+    // All candidate checks below use the exact same Telegram data_check_string,
+    // including signature. They are diagnostic-only and never authorize requests.
+    diagnostics.token_whitespace_hmac = await inspectTelegramTokenWhitespaceHmac(
+      botToken, dataCheckString, receivedHash, diagnostics.hash_match
+    );
     diagnostics.failure_stage = "hash_mismatch";
     return { user: null, reason: "hash_mismatch", diagnostics };
   }
@@ -1053,10 +1061,13 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const auth = await authenticate(request, env);
       if (!auth.user) {
+        // Keep token-specific candidate comparisons in server logs only.
+        // The HTTP response contains the pre-existing non-secret auth diagnostics.
         console.warn("telegram_webapp_auth_failed", JSON.stringify(auth.diagnostics));
+        const { token_whitespace_hmac: _tokenWhitespaceHmac, ...clientDiagnostics } = auth.diagnostics;
         return json({
           error: "unauthorized", auth_reason: auth.reason,
-          auth_diagnostics: auth.diagnostics,
+          auth_diagnostics: clientDiagnostics,
           message: "Telegram session is missing, invalid, or expired."
         }, 401);
       }
@@ -1180,7 +1191,7 @@ export default {
         const code=typeof parsed.value?.code==="string"?parsed.value.code:"";
         if(code.length<20||code.length>100)return json({error:"invalid_premium_invite_code"},400);
         const hash=await sha256Hex(code),now=Date.now(),claimId=crypto.randomUUID();
-        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first();
+        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first<{ duration_key: string }>();
         if(!invite)return json({error:"premium_invite_unavailable"},404);
         const days=PREMIUM_DURATIONS[invite.duration_key],expires=days===null?null:now+days*86400000,grantId=crypto.randomUUID();
         try {
