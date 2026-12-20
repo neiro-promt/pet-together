@@ -207,15 +207,31 @@ async function handlePreCheckout(query: any, env: Env): Promise<Response> {
   const expectedPrice = Number.isSafeInteger(configuredPrice) && configuredPrice > 0 && configuredPrice <= 10000 ? configuredPrice : 200;
   try {
     const payload = typeof query.invoice_payload === "string" ? query.invoice_payload : "";
+    const payerId = String(query.from?.id || "");
     const payloadHash = await sha256Hex(payload);
+    const now = Date.now();
     const intent = await env.DB.prepare(
       `SELECT payer_telegram_user_id, amount_stars, currency, status, expires_at
        FROM plus_invoice_intents WHERE invoice_payload_hash = ? LIMIT 1`
     ).bind(payloadHash).first<{payer_telegram_user_id:string;amount_stars:number;currency:string;status:string;expires_at:number|null}>();
-    valid = Boolean(intent && (intent.status === "active" || (intent.status === "pending" && Number(intent.expires_at || 0) > Date.now())) &&
-      intent.payer_telegram_user_id === String(query.from?.id) &&
-      intent.amount_stars === expectedPrice && query.total_amount === expectedPrice && query.currency === "XTR" &&
-      intent.currency === "XTR");
+    const candidate = Boolean(payload && payerId && intent &&
+      (intent.status === "active" || (intent.status === "pending" && Number(intent.expires_at || 0) > now)) &&
+      intent.payer_telegram_user_id === payerId &&
+      intent.amount_stars === expectedPrice && query.total_amount === expectedPrice &&
+      query.currency === "XTR" && intent.currency === "XTR");
+    if (candidate) {
+      // Persist approval before replying to Telegram. If the client revokes the
+      // local invoice while Telegram is finalizing payment, the later paid
+      // webhook can still be reconciled instead of losing a real charge.
+      const approval = await env.DB.prepare(
+        `UPDATE plus_invoice_intents
+         SET precheckout_approved_at = COALESCE(precheckout_approved_at, ?)
+         WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?
+           AND amount_stars = ? AND currency = 'XTR'
+           AND (status = 'active' OR (status = 'pending' AND expires_at > ?))`
+      ).bind(now, payloadHash, payerId, expectedPrice, now).run();
+      valid = Number(approval.meta.changes || 0) > 0;
+    }
   } catch (error) {
     console.error("pre_checkout_validation_failed", error instanceof Error ? error.name : "unknown");
   }
@@ -260,7 +276,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        FROM plus_invoice_intents i
        WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
          AND i.amount_stars = ? AND i.currency = 'XTR'
-         AND i.status IN ('pending','active')`
+         AND (i.status IN ('pending','active') OR (i.status = 'revoked' AND i.precheckout_approved_at IS NOT NULL))`
     ).bind(txId, chargeId, payloadHash, payerId, amount, payment.is_recurring ? 1 : 0,
       expiresAt, now, now, payloadHash, payerId, expectedPrice),
     env.DB.prepare(
