@@ -510,6 +510,7 @@ $("cancelPlus").addEventListener("click",async()=>{
 let socialRoomSocket=null;
 let activeSocialRoomId=null;
 let socialRoomReconnectTimer=null;
+let socialRoomHeartbeatTimer=null;
 let socialRoomReconnectAttempts=0;
 let socialRoomParticipants=new Map();
 let socialRoomManualClose=false;
@@ -554,6 +555,8 @@ function applySocialRoomMessage(message){
  if(message.type==="error")$("socialLiveStatus").textContent="Событие не принято: "+message.error;
 }
 async function connectSocialRoom(roomId,reconnect=false){
+ const previousRoomId=activeSocialRoomId;
+ if(previousRoomId&&previousRoomId!==roomId&&!reconnect){try{await api("/social/rooms/leave","POST",{room_id:previousRoomId});}catch{}}
  activeSocialRoomId=roomId;
  socialRoomManualClose=false;
  if(socialRoomReconnectTimer){clearTimeout(socialRoomReconnectTimer);socialRoomReconnectTimer=null;}
@@ -565,10 +568,14 @@ async function connectSocialRoom(roomId,reconnect=false){
   const session=await api("/social/rooms/session","POST",{room_id:roomId});
   if(activeSocialRoomId!==roomId)return;
   const socket=new WebSocket(session.websocket_url);socialRoomSocket=socket;
-  socket.onopen=()=>{socialRoomReconnectAttempts=0;$("socialLiveStatus").textContent="На связи · нажмите на комнату, чтобы переместить питомца.";};
+  socket.onopen=()=>{socialRoomReconnectAttempts=0;$("socialLiveStatus").textContent="На связи · нажмите на комнату, чтобы переместить питомца.";
+   if(socialRoomHeartbeatTimer)clearInterval(socialRoomHeartbeatTimer);
+   socialRoomHeartbeatTimer=setInterval(async()=>{if(activeSocialRoomId===roomId){try{await api("/social/rooms/heartbeat","POST",{room_id:roomId});}catch(e){$("socialLiveStatus").textContent=e.message;}}},30000);
+  };
   socket.onmessage=event=>{try{applySocialRoomMessage(JSON.parse(event.data));}catch{}};
   socket.onerror=()=>{$("socialLiveStatus").textContent="Пробуем восстановить соединение…";};
   socket.onclose=()=>{
+   if(socialRoomHeartbeatTimer){clearInterval(socialRoomHeartbeatTimer);socialRoomHeartbeatTimer=null;}
    if(socialRoomSocket===socket)socialRoomSocket=null;
    if(!socialRoomManualClose&&activeSocialRoomId===roomId&&socialRoomReconnectAttempts<8){
     const delay=Math.min(15000,500*Math.pow(2,socialRoomReconnectAttempts++));
@@ -592,6 +599,7 @@ document.querySelectorAll("[data-room-emote]").forEach(button=>button.addEventLi
 document.querySelectorAll("[data-room-action]").forEach(button=>button.addEventListener("click",()=>sendSocialRoomMessage({type:"action",action:button.dataset.roomAction})));
 $("leaveSocialRoom").addEventListener("click",async()=>{
  const roomId=activeSocialRoomId;socialRoomManualClose=true;activeSocialRoomId=null;
+ if(socialRoomHeartbeatTimer){clearInterval(socialRoomHeartbeatTimer);socialRoomHeartbeatTimer=null;}
  if(socialRoomReconnectTimer)clearTimeout(socialRoomReconnectTimer);
  if(socialRoomSocket){try{socialRoomSocket.close(1000,"leave room");}catch{}socialRoomSocket=null;}
  $("socialLive").classList.add("hidden");socialRoomParticipants.clear();
