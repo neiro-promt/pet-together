@@ -142,6 +142,15 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(data.auth_diagnostics).not.toHaveProperty("secret_key");
   expect(data.auth_diagnostics).not.toHaveProperty("user_id");
   expect(data.auth_diagnostics).not.toHaveProperty("user");
+  expect(data.auth_diagnostics.token_diagnostics).toMatchObject({
+    original_hmac_match: false,
+    candidate_stage: "no_candidate_matches",
+    original_utf8_bytes: expect.any(Number),
+    normalized_utf8_bytes: expect.any(Number)
+  });
+  const safeDiagnosticJson = JSON.stringify(data.auth_diagnostics);
+  expect(safeDiagnosticJson).not.toContain(BOT_TOKEN);
+  expect(safeDiagnosticJson).not.toContain("0".repeat(64));
 });
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
