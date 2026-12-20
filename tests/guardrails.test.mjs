@@ -86,6 +86,19 @@ test("Plus pre-checkout approval is persisted and required for revoked-invoice r
   assert.match(successfulPayment, /FROM payment_transactions p WHERE p\.invoice_payload_hash = i\.invoice_payload_hash/);
 });
 
+test("approved Plus invoices stay locked during payment and expire safely after 24 hours", () => {
+  const invoiceRoute = section('url.pathname === "/api/pair/plus/invoice"', 'url.pathname === "/api/pair/plus/invoice/revoke"');
+  assert.match(invoiceRoute, /24 \* 60 \* 60 \* 1000/);
+  assert.match(invoiceRoute, /precheckout_approved_at = NULL/);
+  assert.match(invoiceRoute, /precheckout_approved_at IS NOT NULL/);
+});
+
+test("refunds release only the currently entitled Plus invoice", () => {
+  const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
+  assert.match(refund, /UPDATE plus_invoice_intents/);
+  assert.match(refund, /s\.provider_charge_id = \? AND s\.status = 'active'/);
+});
+
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const evolutionSprites = readFileSync(new URL("../assets/creatures/evolution-sprites.svg", import.meta.url), "utf8");
 const wardrobeSprites = readFileSync(new URL("../assets/wardrobe/wardrobe-sprites.svg", import.meta.url), "utf8");
