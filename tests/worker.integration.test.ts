@@ -609,6 +609,27 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(intents.results[0].status).toBe("revoked");
       expect(intents.results[0].precheckout_approved_at).toBeNull();
       expect(intents.results[1].status).toBe("pending");
+
+      // Legacy paid intents without the new pre-checkout marker must also be
+      // released after the associated entitlement has been expired for 24 hours.
+      const expiredAt = Date.now() - 25 * 60 * 60 * 1000;
+      await env.DB.prepare(
+        "UPDATE plus_invoice_intents SET status = 'active', expires_at = NULL, precheckout_approved_at = NULL WHERE pair_id = ?"
+      ).bind(pairId).run();
+      await env.DB.prepare(
+        `INSERT INTO pair_subscriptions
+         (pair_id, tier_key, status, provider_charge_id, subscription_charge_id,
+          payer_telegram_user_id, auto_renew_enabled, starts_at, expires_at, updated_at)
+         VALUES (?, 'plus', 'active', 'stale-expired-charge', 'stale-expired-charge',
+                 ?, 0, ?, ?, ?)`
+      ).bind(pairId, String(userA), expiredAt - 2592000000, expiredAt, Date.now()).run();
+      const afterExpiredEntitlement = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(afterExpiredEntitlement.response.status).toBe(200);
+      const oldActiveIntent = await env.DB.prepare(
+        "SELECT status FROM plus_invoice_intents WHERE pair_id = ? AND invoice_payload_hash = ?"
+      ).bind(pairId, toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payloads[1])))).first<{status:string}>();
+      expect(oldActiveIntent?.status).toBe("revoked");
+      expect(payloads).toHaveLength(3);
     } finally {
       vi.unstubAllGlobals();
     }
