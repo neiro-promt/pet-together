@@ -778,6 +778,23 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(snapshot.data.occupants).toHaveLength(2);
     expect(snapshot.data.events.some((event: any) => event.event_type === "emote")).toBe(true);
 
+    await env.DB.prepare("INSERT INTO pair_subscriptions (pair_id, tier_key, status, starts_at, expires_at, updated_at) VALUES (?, 'plus', 'active', ?, ?, ?) ON CONFLICT(pair_id) DO UPDATE SET tier_key = 'plus', status = 'active', expires_at = excluded.expires_at")
+      .bind(pairA,Date.now(),Date.now()+30*86400000,Date.now()).run();
+    const party = await api(710020101, "/api/social/parties", "POST", { title: "Friend party", theme_key: "birthday" });
+    expect(party.response.status).toBe(201);
+    const partyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
+    expect(partyInvite.response.status).toBe(201);
+    const duplicatePartyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
+    expect(duplicatePartyInvite.response.status).toBe(409);
+    const invitationInbox = await api(710020201, "/api/social/party-invitations");
+    expect(invitationInbox.data.incoming).toHaveLength(1);
+    const acceptedPartyInvite = await api(710020201, "/api/social/parties/respond", "POST", { invitation_id: partyInvite.data.invitation_id, accept: true });
+    expect(acceptedPartyInvite.response.status).toBe(200);
+    expect(acceptedPartyInvite.data.room_id).toBeTruthy();
+    const partyRoomMembers = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_room_members WHERE room_id = ? AND pet_id = ?")
+      .bind(party.data.room_id,profileB.data.profile.pet_id).first<{n:number}>();
+    expect(partyRoomMembers?.n).toBe(1);
+
     const blocked = await api(710020201, "/api/social/safety/block", "POST", { pet_id: profileA.data.profile.pet_id });
     expect(blocked.response.status).toBe(200);
     const hiddenFromFriends = await api(710020201, "/api/social/friends");
@@ -812,8 +829,8 @@ describe("Pet Together Worker + local D1 integration", () => {
 
     const privateRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Private", theme_key: "cozy", visibility: "private" });
     expect(privateRoom.response.status).toBe(403);
-    const party = await api(710020101, "/api/social/parties", "POST", { title: "Party", theme_key: "birthday" });
-    expect(party.response.status).toBe(403);
+    const privateParty = await api(710020101, "/api/social/parties", "POST", { title: "Party", theme_key: "birthday" });
+    expect(privateParty.response.status).toBe(201);
     expect(pairA).not.toBe(pairB);
   });
 
