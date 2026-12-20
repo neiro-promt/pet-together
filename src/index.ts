@@ -1170,13 +1170,15 @@ export default {
           const details = typeof parsed.value?.details === "string" ? parsed.value.details.trim().slice(0,300) : "";
           if ((!targetId && !roomId) || (targetId && targetId.length > 64) || (roomId && roomId.length > 100) ||
               !["spam","harassment","inappropriate","impersonation","other"].includes(category) || targetId === pet.id) return json({ error: "invalid_report" }, 400);
-          const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_content_reports WHERE reporter_pet_id = ? AND created_at > ?").bind(pet.id,now-86400000).first<{n:number}>();
-          if (Number(recent?.n || 0) >= 5) return json({ error: "report_limit_reached" }, 429);
           if (targetId && !(await env.DB.prepare("SELECT 1 AS ok FROM pets WHERE id = ?").bind(targetId).first())) return json({ error: "pet_not_found" }, 404);
           if (roomId && !(await env.DB.prepare("SELECT 1 AS ok FROM social_rooms WHERE id = ?").bind(roomId).first())) return json({ error: "room_not_found" }, 404);
           const reportId = crypto.randomUUID();
-          await env.DB.prepare("INSERT INTO social_content_reports (id, reporter_pet_id, target_pet_id, room_id, category, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .bind(reportId,pet.id,targetId,roomId,category,details,now).run();
+          // Enforce the rolling daily quota in the INSERT itself. A separate
+          // COUNT followed by INSERT lets concurrent requests exceed the cap.
+          const inserted = await env.DB.prepare(
+            "INSERT INTO social_content_reports (id, reporter_pet_id, target_pet_id, room_id, category, details, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM social_content_reports WHERE reporter_pet_id = ? AND created_at > ?) < 5"
+          ).bind(reportId,pet.id,targetId,roomId,category,details,now,pet.id,now-86400000).run();
+          if (!inserted.meta.changes) return json({ error: "report_limit_reached" }, 429);
           return json({ ok: true, report_id: reportId }, 201);
         }
 
