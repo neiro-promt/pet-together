@@ -894,6 +894,27 @@ export default {
           return json({ clubs: clubs.results });
         }
 
+
+        if (url.pathname === "/api/social/clubs/join" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const clubId = parsed.value?.club_id;
+          if (typeof clubId !== "string") return json({ error: "club_id_required" }, 400);
+          const club = await env.DB.prepare("SELECT id, visibility FROM social_clubs WHERE id = ?").bind(clubId).first<{id:string;visibility:string}>();
+          if (!club || club.visibility !== "public") return json({ error: "club_not_found" }, 404);
+          await env.DB.prepare("INSERT OR IGNORE INTO social_club_members (club_id, pet_id, role, joined_at) VALUES (?, ?, 'member', ?)").bind(clubId,pet.id,now).run();
+          return json({ ok: true, club_id: clubId });
+        }
+
+        if (url.pathname === "/api/social/clubs/leave" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const clubId = parsed.value?.club_id;
+          if (typeof clubId !== "string") return json({ error: "club_id_required" }, 400);
+          const result = await env.DB.prepare("DELETE FROM social_club_members WHERE club_id = ? AND pet_id = ? AND role <> 'owner'").bind(clubId,pet.id).run();
+          return json({ ok: true, left: Boolean(result.meta.changes) });
+        }
+
         if (url.pathname === "/api/social/clubs" && request.method === "POST") {
           const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
           if (!active) return json({ error: "premium_required" }, 403);
