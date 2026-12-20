@@ -730,4 +730,47 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(revealed.response.status).toBe(200);
     expect(revealed.data.species_key).toBe("fire_dragon");
   });
+  it("supports social profiles, friend requests, public rooms and Premium gates", async () => {
+    const pairA = await createLinkedPair(710020101, 710020102, -100710020101);
+    const pairB = await createLinkedPair(710020201, 710020202, -100710020201);
+    await confirmSharedEgg(710020101, 710020102, "egg_01");
+    await confirmSharedEgg(710020201, 710020202, "egg_02");
+
+    const profileA = await api(710020101, "/api/social/profile");
+    const profileB = await api(710020201, "/api/social/profile");
+    expect(profileA.response.status).toBe(200);
+    expect(profileA.data.profile.public_handle).toMatch(/^pet-/);
+    expect(profileA.data.profile.species_key).toBeNull();
+
+    const discover = await api(710020201, "/api/social/discover?q=" + profileA.data.profile.public_handle.slice(0, 8));
+    expect(discover.response.status).toBe(200);
+    const target = discover.data.pets.find((pet: any) => pet.pet_id === profileA.data.profile.pet_id);
+    expect(target).toBeTruthy();
+
+    const request = await api(710020201, "/api/social/friends/request", "POST", { pet_id: profileA.data.profile.pet_id });
+    expect(request.response.status).toBe(201);
+    const incoming = await api(710020101, "/api/social/friends");
+    expect(incoming.data.incoming).toHaveLength(1);
+    const accepted = await api(710020101, "/api/social/friends/respond", "POST", { request_id: request.data.request_id, accept: true });
+    expect(accepted.response.status).toBe(200);
+    const friends = await api(710020201, "/api/social/friends");
+    expect(friends.data.friends).toHaveLength(1);
+
+    const room = await api(710020101, "/api/social/rooms", "POST", { title: "Тестовая комната", theme_key: "cozy", visibility: "public" });
+    expect(room.response.status).toBe(201);
+    const joined = await api(710020201, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
+    expect(joined.response.status).toBe(200);
+    const action = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "dance" });
+    expect(action.response.status).toBe(200);
+    const snapshot = await api(710020101, "/api/social/rooms/" + room.data.room_id);
+    expect(snapshot.data.occupants).toHaveLength(2);
+    expect(snapshot.data.events.some((event: any) => event.event_type === "emote")).toBe(true);
+
+    const privateRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Private", theme_key: "cozy", visibility: "private" });
+    expect(privateRoom.response.status).toBe(403);
+    const party = await api(710020101, "/api/social/parties", "POST", { title: "Party", theme_key: "birthday" });
+    expect(party.response.status).toBe(403);
+    expect(pairA).not.toBe(pairB);
+  });
+
 });
