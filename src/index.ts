@@ -106,11 +106,11 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
 
   params.delete("hash");
   const dataCheckString = [...params.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  const secretKey = await hmac("WebAppData", botToken);
+  const secretKey = await hmac(botToken, "WebAppData");
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
   if (calculatedHash.length !== receivedHash.length) return { user: null, reason: "hash_length_mismatch" };
   const a = new TextEncoder().encode(calculatedHash);
