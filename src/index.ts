@@ -386,6 +386,20 @@ async function handleRefundedPayment(message: any, updateId: number, env: Env): 
       "UPDATE payment_transactions SET status = 'refunded', updated_at = ? WHERE telegram_payment_charge_id = ? AND status = 'paid'"
     ).bind(now, chargeId),
     env.DB.prepare(
+      `UPDATE plus_invoice_intents
+       SET status = 'revoked', revoked_at = ?, precheckout_approved_at = NULL
+       WHERE invoice_payload_hash = (
+         SELECT invoice_payload_hash FROM payment_transactions
+         WHERE telegram_payment_charge_id = ?
+       )
+       AND EXISTS (
+         SELECT 1 FROM payment_transactions t
+         JOIN pair_subscriptions s ON s.pair_id = t.pair_id
+         WHERE t.telegram_payment_charge_id = ?
+           AND s.provider_charge_id = ? AND s.status = 'active'
+       )`
+    ).bind(now, chargeId, chargeId, chargeId),
+    env.DB.prepare(
       "UPDATE pair_subscriptions SET tier_key = 'free', status = 'refunded', auto_renew_enabled = 0, updated_at = ? WHERE provider_charge_id = ? AND status = 'active'"
     ).bind(now, chargeId),
     env.DB.prepare(
@@ -1441,9 +1455,21 @@ export default {
           return json({ error: "pair_not_ready_for_plus" }, 409);
         }
         const now = Date.now();
+        const staleApprovalBefore = now - 24 * 60 * 60 * 1000;
         await env.DB.prepare(
-          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE pair_id = ? AND status = 'pending' AND expires_at <= ? AND precheckout_approved_at IS NULL"
-        ).bind(now, membership.pair_id, now).run();
+          `UPDATE plus_invoice_intents
+           SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?), precheckout_approved_at = NULL
+           WHERE pair_id = ? AND (
+             (status = 'pending' AND expires_at <= ?
+               AND (precheckout_approved_at IS NULL OR precheckout_approved_at <= ?))
+             OR (status = 'revoked' AND precheckout_approved_at <= ?)
+             OR (status = 'active' AND precheckout_approved_at <= ? AND EXISTS (
+               SELECT 1 FROM pair_subscriptions s
+               WHERE s.pair_id = plus_invoice_intents.pair_id
+                 AND s.tier_key = 'plus' AND s.expires_at <= ?
+             ))
+           )`
+        ).bind(now, membership.pair_id, now, staleApprovalBefore, staleApprovalBefore, staleApprovalBefore, staleApprovalBefore).run();
         const active = await env.DB.prepare(
           "SELECT expires_at FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
         ).bind(membership.pair_id).first<{expires_at:number}>();
