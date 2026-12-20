@@ -104,10 +104,9 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   if (authDate > now + 60) return { user: null, reason: "auth_date_in_future" };
   if (now - authDate > 86400) return { user: null, reason: "auth_data_expired" };
 
-  // Telegram's newer initData may include an Ed25519 "signature" field.
-  // That field is for third-party validation and is not part of the bot-token HMAC.
+  // Bot-token HMAC covers every initData field except "hash", including "signature".
+  // The separate third-party Ed25519 check uses a different data-check string.
   params.delete("hash");
-  params.delete("signature");
   const dataCheckString = [...params.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
