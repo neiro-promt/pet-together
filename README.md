@@ -6,7 +6,7 @@
 Pet Together is a Telegram Mini App and companion bot about two people raising one shared creature in a richly detailed pixel-art world.
 
 ## Project status
-The repository contains a mobile Mini App prototype, a Cloudflare Worker API, D1 migrations, and automated local tests. The project is not deployed to production; bot credentials, production D1, webhook registration, and payments are not configured.
+The repository contains a mobile Mini App prototype, a Cloudflare Worker API, D1 migrations, and automated local tests. The Worker has been deployed and its public health endpoint has been checked; D1 migrations through 0034 have been confirmed. The static Mini App still needs its first Cloudflare Pages deployment. Telegram webhook registration, end-to-end onboarding, and real payments are not yet verified/configured.
 
 ## Core principles
 - One shared pet for two people.
@@ -35,7 +35,7 @@ The initial prototype is available in index.html. The full product baseline and 
 
 ## Mini App onboarding
 
-The mobile onboarding and shared egg-selection interface is in `index.html`. It uses Telegram Mini App `initData` and the Worker routes documented in [docs/MINI_APP_ONBOARDING_UI.md](docs/MINI_APP_ONBOARDING_UI.md). The page assumes the API is same-origin unless `window.PET_API_BASE` is configured before the app script. It must be hosted over HTTPS and opened inside Telegram.
+The mobile onboarding and shared egg-selection interface is in `index.html`. It uses Telegram Mini App `initData` and the Worker routes documented in [docs/MINI_APP_ONBOARDING_UI.md](docs/MINI_APP_ONBOARDING_UI.md). The page is configured to call the deployed Worker API at `https://pet-together-api.yar-kry888.workers.dev`. It must be hosted over HTTPS and opened inside Telegram.
 
 The shared pet room, daily progress dashboard, inventory/quest summaries, six-stage evolution atlas and 3,000-point hatch reveal are documented in [docs/PET_ROOM_DASHBOARD.md](docs/PET_ROOM_DASHBOARD.md). The current creature roster uses the new ten-animal lineup; atlas art is a prototype and requires final production animation and per-stage wardrobe anchor polish.
 
