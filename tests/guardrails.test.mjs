@@ -104,6 +104,14 @@ test("Telegram active subscription updates require a currently paid entitlement"
   assert.match(stateUpdate, /s\.tier_key = 'plus' AND s\.status = 'active' AND s\.expires_at > \?/);
 });
 
+test("refunds arriving before payment create a charge tombstone", () => {
+  const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
+  assert.match(refund, /INSERT OR IGNORE INTO payment_transactions/);
+  assert.match(refund, /'refunded', 0, NULL/);
+  assert.match(refund, /status IN \('paid','pending'\)/);
+  assert.match(refund, /preemptive: !existing/);
+});
+
 test("refunds release only the currently entitled Plus invoice", () => {
   const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
   assert.match(refund, /UPDATE plus_invoice_intents/);
