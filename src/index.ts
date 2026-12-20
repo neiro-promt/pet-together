@@ -1218,6 +1218,18 @@ export default {
         }
 
 
+        if (url.pathname === "/api/social/rooms/invite/rotate" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const roomId = parsed.value?.room_id;
+          if (typeof roomId !== "string" || roomId.length > 100) return json({ error: "room_id_required" }, 400);
+          const nextInviteCode = crypto.randomUUID().replace(/-/g,"");
+          const rotated = await env.DB.prepare(
+            "UPDATE social_rooms SET invite_code = ?, updated_at = ? WHERE id = ? AND owner_pet_id = ? AND visibility = 'private' AND status = 'open'"
+          ).bind(nextInviteCode,now,roomId,pet.id).run();
+          if (!rotated.meta.changes) return json({ error: "owned_private_room_not_found" }, 404);
+          return json({ ok: true, room_id: roomId, invite_code: nextInviteCode });
+        }
         if (url.pathname === "/api/social/parties" && request.method === "GET") {
           const parties = await env.DB.prepare(
             "SELECT e.id, e.owner_pet_id, e.title, e.theme_key, e.starts_at, e.ends_at, e.status, r.id AS room_id, r.title AS room_title FROM social_parties e JOIN social_rooms r ON r.id = e.room_id WHERE e.status IN ('scheduled','live') AND (r.visibility = 'public' OR e.owner_pet_id = ? OR EXISTS (SELECT 1 FROM social_room_members m WHERE m.room_id = r.id AND m.pet_id = ?)) ORDER BY COALESCE(e.starts_at, e.created_at) LIMIT 40"
