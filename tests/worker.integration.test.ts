@@ -798,6 +798,34 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(incoming.data.incoming).toHaveLength(1);
     const accepted = await api(710020101, "/api/social/friends/respond", "POST", { request_id: request.data.request_id, accept: true });
     expect(accepted.response.status).toBe(200);
+
+    await env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_scarf_sky', ?, 'grant')")
+      .bind(pairA,Date.now()).run();
+    const gift = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileB.data.profile.pet_id, item_id: "acc_scarf_sky", idempotency_key: "gift-scarf-0001"
+    });
+    expect(gift.response.status).toBe(201);
+    const giftReplay = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileB.data.profile.pet_id, item_id: "acc_scarf_sky", idempotency_key: "gift-scarf-0001"
+    });
+    expect(giftReplay.response.status).toBe(200);
+    expect(giftReplay.data.duplicate).toBe(true);
+    const senderNoLongerOwns = await env.DB.prepare("SELECT COUNT(*) AS n FROM pair_inventory WHERE pair_id = ? AND item_id = 'acc_scarf_sky'")
+      .bind(pairA).first<{n:number}>();
+    const recipientOwnsGift = await env.DB.prepare("SELECT COUNT(*) AS n FROM pair_inventory WHERE pair_id = ? AND item_id = 'acc_scarf_sky'")
+      .bind(pairB).first<{n:number}>();
+    expect(senderNoLongerOwns?.n).toBe(0);
+    expect(recipientOwnsGift?.n).toBe(1);
+
+    await env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_star_crown', ?, 'grant')")
+      .bind(pairA,Date.now()).run();
+    await env.DB.prepare("INSERT INTO pair_equipped_items (pair_id, slot_key, item_id, updated_at) VALUES (?, 'head', 'acc_star_crown', ?)")
+      .bind(pairA,Date.now()).run();
+    const equippedGift = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileB.data.profile.pet_id, item_id: "acc_star_crown", idempotency_key: "gift-equipped-001"
+    });
+    expect(equippedGift.response.status).toBe(409);
+
     const friends = await api(710020201, "/api/social/friends");
     expect(friends.data.friends).toHaveLength(1);
     expect(friends.data.friends[0].is_online).toBe(1);
@@ -841,8 +869,14 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(party.data.room_id,profileB.data.profile.pet_id).first<{n:number}>();
     expect(partyRoomMembers?.n).toBe(1);
 
+    await env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_round_glasses', ?, 'grant')")
+      .bind(pairA,Date.now()).run();
     const blocked = await api(710020201, "/api/social/safety/block", "POST", { pet_id: profileA.data.profile.pet_id });
     expect(blocked.response.status).toBe(200);
+    const giftAfterBlock = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileB.data.profile.pet_id, item_id: "acc_round_glasses", idempotency_key: "gift-blocked-001"
+    });
+    expect(giftAfterBlock.response.status).toBe(409);
     const hiddenFromFriends = await api(710020201, "/api/social/friends");
     expect(hiddenFromFriends.data.friends).toHaveLength(0);
     const hiddenFromDiscovery = await api(710020201, "/api/social/discover?q=" + profileA.data.profile.public_handle.slice(0,8));
