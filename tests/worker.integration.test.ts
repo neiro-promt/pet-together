@@ -287,9 +287,9 @@ describe("Pet Together Worker + local D1 integration", () => {
           "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
         },
         body: JSON.stringify({
-          update_id: 710009816,
+          update_id: 710009814,
           message: {
-            message_id: 816,
+            message_id: 814,
             from: { id: userA, is_bot: false },
             chat: { id: userA, type: "private" },
             refunded_payment: {
@@ -341,9 +341,9 @@ describe("Pet Together Worker + local D1 integration", () => {
           "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
         },
         body: JSON.stringify({
-          update_id: 710009814,
+          update_id: 710009816,
           message: {
-            message_id: 814,
+            message_id: 816,
             from: { id: userA, is_bot: false },
             chat: { id: userA, type: "private" },
             refunded_payment: {
