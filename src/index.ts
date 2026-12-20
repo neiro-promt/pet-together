@@ -841,8 +841,19 @@ export default {
 
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
           const rows = await env.DB.prepare(
-            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, CASE WHEN sp.updated_at > ? THEN 1 ELSE 0 END AS is_online, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = f.pet_id AND b.blocked_pet_id = f.friend_pet_id) OR (b.blocker_pet_id = f.friend_pet_id AND b.blocked_pet_id = f.pet_id))
-            ORDER BY is_online DESC, f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
+            `SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name,
+             CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key,
+             p.stage_key, p.total_points, CASE WHEN sp.updated_at > ? THEN 1 ELSE 0 END AS is_online,
+             f.friendship_level, f.created_at, f.last_interaction_at
+             FROM social_friendships f
+             JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id
+             JOIN pets p ON p.id = f.friend_pet_id
+             WHERE f.pet_id = ? AND NOT EXISTS (
+               SELECT 1 FROM social_pet_blocks b
+               WHERE (b.blocker_pet_id = f.pet_id AND b.blocked_pet_id = f.friend_pet_id)
+                  OR (b.blocker_pet_id = f.friend_pet_id AND b.blocked_pet_id = f.pet_id)
+             )
+             ORDER BY is_online DESC, f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100`
           ).bind(now-90000,pet.id).all();
           const incoming = await env.DB.prepare(
             "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
