@@ -704,7 +704,7 @@ export default {
 
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
           const rows = await env.DB.prepare(
-            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, p.species_key, p.stage_key, p.total_points, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
+            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
           ).bind(pet.id).all();
           const incoming = await env.DB.prepare(
             "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
@@ -724,6 +724,10 @@ export default {
             "SELECT s.visibility FROM social_pet_profiles s WHERE s.pet_id = ?"
           ).bind(targetId).first<{visibility:string}>();
           if (!target || target.visibility === "private") return json({ error: "pet_not_found" }, 404);
+          if (target.visibility === "friends") {
+            const alreadyConnected = await env.DB.prepare("SELECT 1 AS ok FROM social_friendships WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)").bind(pet.id,targetId,targetId,pet.id).first();
+            if (!alreadyConnected) return json({ error: "pet_not_found" }, 404);
+          }
           const existing = await env.DB.prepare(
             "SELECT id, status FROM social_friend_requests WHERE (from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?) ORDER BY created_at DESC LIMIT 1"
           ).bind(pet.id,targetId,targetId,pet.id).first<{id:string;status:string}>();
@@ -892,7 +896,7 @@ export default {
           if (!allowed) return json({ error: "room_private" }, 403);
           await env.DB.prepare("UPDATE social_room_members SET last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(now,roomId,pet.id).run();
           const occupants = await env.DB.prepare(
-            "SELECT p.id AS pet_id, sp.display_name, sp.public_handle, p.species_key, p.stage_key, p.total_points, m.presence_state, m.last_seen_at FROM social_room_members m JOIN pets p ON p.id = m.pet_id JOIN social_pet_profiles sp ON sp.pet_id = p.id WHERE m.room_id = ? AND m.last_seen_at > ? ORDER BY m.joined_at LIMIT 24"
+            "SELECT p.id AS pet_id, sp.display_name, sp.public_handle, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, m.presence_state, m.last_seen_at FROM social_room_members m JOIN pets p ON p.id = m.pet_id JOIN social_pet_profiles sp ON sp.pet_id = p.id WHERE m.room_id = ? AND m.last_seen_at > ? ORDER BY m.joined_at LIMIT 24"
           ).bind(roomId,now-90000).all();
           const events = await env.DB.prepare("SELECT id, pet_id, event_type, payload_json, created_at FROM social_room_events WHERE room_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 30").bind(roomId,now-300000).all();
           return json({ room, occupants: occupants.results, events: events.results });
