@@ -1436,10 +1436,8 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(muteList.data.mutes).toHaveLength(1);
     const report = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "harassment", details: "Synthetic test report" });
     expect(report.response.status).toBe(201);
-    const previousModerationToken = (env as any).MODERATION_API_TOKEN;
     const unconfiguredQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports"));
     expect(unconfiguredQueue.status).toBe(503);
-    (env as any).MODERATION_API_TOKEN = "synthetic-moderation-token-at-least-32-bytes";
     const unauthorizedQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports", {
       headers: { Authorization: "Bearer wrong-token" }
     }));
@@ -1460,7 +1458,6 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(report.data.report_id).first<{action:string;note:string}>();
     expect(audit?.action).toBe("reviewing");
     expect(audit?.note).toBe("Reviewed synthetic fixture");
-    (env as any).MODERATION_API_TOKEN = previousModerationToken;
     for (let index = 0; index < 3; index += 1) {
       const additionalReport = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "other" });
       expect(additionalReport.response.status).toBe(201);
