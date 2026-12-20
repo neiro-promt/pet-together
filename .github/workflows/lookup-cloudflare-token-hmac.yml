@@ -165,13 +165,8 @@ jobs:
             'token_has_bom_prefix', 'token_has_bom_anywhere', 'token_has_cr', 'token_has_lf', 'token_has_tab',
             'token_has_leading_unicode_whitespace', 'token_has_trailing_unicode_whitespace',
             'token_has_unicode_whitespace', 'token_has_non_ascii',
-            'original_utf8_bytes', 'original_code_units', 'original_code_points',
-            'normalized_utf8_bytes', 'normalized_code_units', 'normalized_code_points',
-            'trimmed_utf8_bytes', 'trimmed_code_units', 'trimmed_code_points', 'trim_changes_token',
-            'original_hmac_match', 'normalized_hmac_match', 'trimmed_hmac_match', 'bom_stripped_hmac_match',
-            'unicode_whitespace_removed_hmac_match', 'nfc_hmac_match',
-            'percent_decoded_once_hmac_match', 'percent_decoded_twice_hmac_match',
-            'base64_decoded_once_hmac_match', 'base64_decoded_twice_hmac_match', 'candidate_stage'
+            'original_utf8_bytes', 'trimmed_utf8_bytes', 'original_code_units', 'trimmed_code_units',
+            'trim_changes_token', 'original_hmac_match', 'trimmed_hmac_match', 'bom_stripped_hmac_match'
           ];
           const source = diagnostic.token_whitespace_hmac;
           if (!source || typeof source !== 'object') {
@@ -189,13 +184,7 @@ jobs:
           const safeTokenDiagnostics = {};
           for (const key of tokenFields) {
             const value = source[key];
-            if (key === 'candidate_stage') {
-              if (!['original_token_matches', 'transformed_candidate_matches', 'no_candidate_matches'].includes(value)) {
-                status('API_ERROR', 'A candidate stage field had an unexpected value.');
-                process.exit(1);
-              }
-              safeTokenDiagnostics[key] = value;
-            } else if (key.endsWith('_hmac_match')) {
+            if (key.endsWith('_hmac_match')) {
               if (typeof value !== 'boolean' && value !== null) {
                 status('API_ERROR', 'A candidate HMAC result had an unexpected type.');
                 process.exit(1);
