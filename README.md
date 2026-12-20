@@ -51,3 +51,8 @@ Automated local Worker/D1 integration tests and migration checks are documented 
 
 
 Social room safety now includes owner-only room lock/kick/temporary mute controls and owner-only party cancellation/ending. The 33-migration chain adds persisted room lock and mute state.
+
+
+## OWNER and free Premium invitations
+
+The project includes server-authoritative OWNER access and gift Premium grants/invites, with an owner-only Mini App management panel, expiry options, usage limits, revocation, audit history, and a unified OWNER/GIFT/PAID entitlement resolver. See [`docs/PREMIUM_GIFTS_AND_OWNER.md`](docs/PREMIUM_GIFTS_AND_OWNER.md). Apply migration `0034_premium_entitlements.sql` and configure the Cloudflare Worker secret `OWNER_TELEGRAM_ID` with the owner's numeric Telegram ID before enabling the owner panel.
