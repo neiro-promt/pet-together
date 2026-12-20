@@ -762,7 +762,7 @@ async function loadSocial(){
    ["Пожаловаться",async()=>{await reportSocialPet(x.pet_id);}]
   ]));
   friends.incoming.forEach(x=>addItem(list,"Заявка от "+x.display_name,x.public_handle,[["Принять",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:true});loadSocial();}],["Отклонить",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:false});loadSocial();}]]));
-  friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle));
+  friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle+" · до "+new Date(x.expires_at).toLocaleDateString("ru-RU"),[["Отменить",async()=>{try{await api("/social/friends/cancel","POST",{request_id:x.id});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
   if(giftHistory.gifts.length){
    addItem(list,"История подарков","Последние отправленные и полученные предметы");
    giftHistory.gifts.slice(0,8).forEach(gift=>addItem(list,(gift.sender_pet_id===profile.profile.pet_id?"Отправлен":"Получен")+" · "+gift.item_title,(gift.sender_pet_id===profile.profile.pet_id?"Для "+gift.recipient_name:"От "+gift.sender_name)+" · "+new Date(gift.created_at).toLocaleDateString("ru-RU")));
@@ -805,7 +805,7 @@ async function loadSocial(){
    actions.push(["Открыть комнату",async()=>{try{await api("/social/rooms/join","POST",{room_id:x.room_id});await connectSocialRoom(x.room_id);}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]);
    addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU"),actions);
   });
-  partyInvites.outgoing.forEach(x=>addItem(partyList,"Ожидает ответа: "+x.invitee_name,x.title+" · "+x.theme_key));
+  partyInvites.outgoing.forEach(x=>addItem(partyList,"Ожидает ответа: "+x.invitee_name,x.title+" · "+x.theme_key+" · до "+new Date(x.expires_at).toLocaleDateString("ru-RU"),[["Отозвать",async()=>{try{await api("/social/parties/revoke","POST",{invitation_id:x.id});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
   if(!parties.parties.length&&!partyInvites.incoming.length&&!partyInvites.outgoing.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
   const blockList=$("socialBlocks");blockList.replaceChildren();
   if(!blocks.blocks.length)addItem(blockList,"Чёрный список пуст","Заблокированные питомцы не смогут отправлять вам заявки.");
