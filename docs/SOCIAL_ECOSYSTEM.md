@@ -210,6 +210,6 @@ The private operator API exposes `GET /api/moderation/reports?status=open` (also
 
 ## Room host moderation and party lifecycle
 
-The owner of an open room can use `POST /api/social/rooms/moderate` with `room_id` and action `lock`, `unlock`, `kick`, `mute`, or `unmute`. A lock prevents new joins and new WebSocket sessions while existing guests remain connected. Kicks remove membership and close the guest's active room sockets. Mutes suppress movement, actions and emotes for 30 seconds to 24 hours; pings remain available and mute expiry is enforced server-side. Guests cannot moderate, and the host cannot target their own pet.
+The owner of an open room can use `POST /api/social/rooms/moderate` with `room_id` and action `lock`, `unlock`, `kick`, `mute`, or `unmute`. A lock prevents new joins and new WebSocket sessions while existing guests remain connected. Kicks remove membership and close the guest's active room sockets. Mutes suppress movement, actions and emotes through both the REST API and WebSocket path for 30 seconds to 24 hours; pings remain available and mute expiry is enforced server-side. Guests cannot moderate, and the host cannot target their own pet.
 
 Party owners can use `POST /api/social/parties/manage` with `cancel` or `end`. This revokes pending invitations, closes the party room, removes its memberships, and closes active sockets. Only the party owner can perform this operation.
