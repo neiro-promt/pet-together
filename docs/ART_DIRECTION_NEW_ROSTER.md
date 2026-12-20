@@ -27,6 +27,9 @@ The egg remains a neutral separate pre-hatch state. Visual evolution row thresho
 - Face items must avoid eyes/muzzle; hats must not obscure ear/antler/horn identity; back items render behind the body; effects render above all layers.
 - Current Mini App preview includes starter crown, scarf and firefly effect. These are preview glyphs, not final independent sprite files. Full clothing catalog and per-stage anchor editor remain unimplemented.
 
+## Current wardrobe sprite atlas
+`assets/wardrobe/wardrobe-sprites.svg` is a 12-cell horizontal 32×32 atlas (11 current items plus one reserved cell): star crown, sky scarf, fireflies, red tee, blue jeans, white sneakers, navy cap, round glasses, travel backpack, headphones and sky wings. Item IDs and slot assignments are mapped in the Mini App and validated server-side. The current CSS anchors are shared across the roster; before shipping a larger wardrobe, replace the shared offsets with per-species/per-stage anchor metadata and verify the eye line, muzzle, ears, horns, wings and tail remain unobstructed.
+
 ## Room visual contract
 - Room camera and baseline match the creature sprite scale. The pet should occupy approximately 30–40% of room height.
 - Starter Room and Cloud Nook share the same scene geometry, window/shelf/plant anchors and UI labels; only palette, background and owned furniture change.
