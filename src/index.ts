@@ -134,7 +134,6 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   if (!authDateRaw || authDate === null) return fail("invalid_auth_date");
   if (authDate > now + 60) return fail("auth_date_in_future");
   if (now - authDate > 86400) return fail("auth_data_expired");
-  if (duplicateFieldNames.length > 0) return fail("duplicate_parameters");
 
   // Keep the existing Telegram bot-token HMAC behavior unchanged during diagnosis.
   params.delete("hash");
