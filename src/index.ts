@@ -651,7 +651,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     return json({ ok: true, ignored: true, reason: "service_message" });
   }
 
-  if (message.chat.type === "private" && typeof message.text === "string" && /^\/(?:start|help)(?:@\\w+)?(?:\\s|$)/i.test(message.text)) {
+  if (message.chat.type === "private" && typeof message.text === "string" && /^\/(?:start|help)(?:@\w+)?(?:\s|$)/i.test(message.text)) {
     await replyWithMiniApp(env, String(message.chat.id));
     await env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'private_start', ?, ?, 'processed')"
