@@ -116,9 +116,17 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   const userId = 987654322;
   const initData = new URLSearchParams(await signInitData(userId, true));
   initData.set("hash", "0".repeat(64));
-  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
-    headers: { "X-Telegram-Init-Data": initData.toString() }
-  }));
+  const authLogSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let response: Response;
+  try {
+    response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+      headers: { "X-Telegram-Init-Data": initData.toString() }
+    }));
+  } finally {
+    // Restore after the response is captured below; the logger only receives safe diagnostics.
+  }
+  const authLogPayload = authLogSpy.mock.calls.map(call => call.map(String).join(" ")).join("\\n");
+  authLogSpy.mockRestore();
   const data = await response.json() as any;
   expect(response.status).toBe(401);
   expect(data.auth_reason).toBe("hash_mismatch");
@@ -151,6 +159,8 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   const safeDiagnosticJson = JSON.stringify(data.auth_diagnostics);
   expect(safeDiagnosticJson).not.toContain(BOT_TOKEN);
   expect(safeDiagnosticJson).not.toContain("0".repeat(64));
+  expect(authLogPayload).not.toContain(BOT_TOKEN);
+  expect(authLogPayload).not.toContain("0".repeat(64));
 });
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
