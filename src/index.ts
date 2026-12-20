@@ -1,3 +1,17 @@
+const WARDROBE_ITEM_SLOTS: Record<string, string> = {
+  acc_star_crown: "head",
+  acc_navy_cap: "head",
+  acc_scarf_sky: "neck",
+  acc_red_tee: "body",
+  acc_blue_jeans: "legs",
+  acc_white_sneakers: "feet",
+  acc_travel_pack: "back",
+  acc_sky_wings: "back",
+  acc_round_glasses: "face",
+  acc_headphones: "ears",
+  fx_fireflies: "effect"
+};
+
 interface Env {
   DB: D1Database;
   TELEGRAM_BOT_TOKEN: string;
@@ -1298,9 +1312,9 @@ export default {
         const parsed = await readBoundedJson(request);
         if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
         const body = parsed.value as { slot_key?: string; item_id?: string };
-        const slots = ["head","neck","body","back","face","effect"];
+        const slots = ["head","neck","body","legs","feet","back","face","ears","effect","hand"];
         if (!body || typeof body.slot_key !== "string" || !slots.includes(body.slot_key) ||
-            typeof body.item_id !== "string" || !/^[a-z0-9_]{1,64}$/.test(body.item_id)) {
+            typeof body.item_id !== "string" || !/^[a-z0-9_]{1,64}$/.test(body.item_id) || WARDROBE_ITEM_SLOTS[body.item_id] !== body.slot_key) {
           return json({ error: "valid_slot_and_item_required" }, 400);
         }
         const owned = await env.DB.prepare(
@@ -1320,7 +1334,7 @@ export default {
         const parsed = await readBoundedJson(request);
         if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
         const slot = parsed.value?.slot_key;
-        if (typeof slot !== "string" || !["head","neck","body","back","face","effect"].includes(slot)) return json({ error: "valid_slot_required" }, 400);
+        if (typeof slot !== "string" || !["head","neck","body","legs","feet","back","face","ears","effect","hand"].includes(slot)) return json({ error: "valid_slot_required" }, 400);
         const result = await env.DB.prepare("DELETE FROM pair_equipped_items WHERE pair_id = ? AND slot_key = ?")
           .bind(membership!.pair_id,slot).run();
         return json({ ok: true, removed: Boolean(result.meta.changes) });
