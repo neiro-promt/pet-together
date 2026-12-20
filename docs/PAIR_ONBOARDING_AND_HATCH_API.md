@@ -14,7 +14,7 @@ The intended flow is:
 5. The group ID is linked only after a bot-admin/group verification handshake.
 6. Egg selection becomes available to both participants.
 
-The schema is committed, but the pair creation, invitation acceptance, consent UI, and group-link verification endpoints are not implemented yet. Do not treat the onboarding flow as live.
+The schema, Worker endpoints and Mini App onboarding UI are implemented in source. They are not usable by players until the Worker is deployed, the D1 migrations are applied, Telegram secrets are configured and the bot webhook is registered.
 
 ## Implemented pair onboarding endpoints
 
@@ -59,7 +59,12 @@ Returns the species key only after the pet reaches 3,000 points. Before that, re
 
 ## Important implementation boundary
 
-The current Worker has pair-scoped routes, but does not yet create pairs or invitations. The schema and API notes describe implemented Worker routes that still require deployment and migrations before they are usable.
+The Worker creates the pet record atomically as part of the second participant's egg confirmation. The insert is guarded by the pending selection, pair membership and absence of an existing pet; the selection is marked confirmed only after that exact pet row exists. Duplicate or concurrent confirmation requests cannot create a second pet.
 
 
 Activity messages are counted only after the pair has confirmed its shared egg and the pet record exists. Messages sent in the linked group before egg confirmation are ignored and do not consume the daily pair cap.
+
+
+## Egg confirmation concurrency
+
+The confirmation route inserts the pair's pet from the still-pending selection before transitioning that selection to confirmed. Both writes run in one D1 batch. Because D1 treats a statement matching zero rows as a successful no-op rather than a transaction failure, the Worker checks both result change counts and only reports success when the pet insert and selection transition both occurred. A concurrent duplicate confirmation returns a conflict/not-found response and leaves exactly one pet.
