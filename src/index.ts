@@ -830,14 +830,17 @@ export default {
           const query = (url.searchParams.get("q") || "").trim().replace(/^@/,"").slice(0,40);
           if (query.length < 3) return json({ error: "search_query_too_short" }, 400);
           const found = await env.DB.prepare(
-            "SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, p.stage_key, p.total_points, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key FROM social_pet_profiles s JOIN pets p ON p.id = s.pet_id WHERE s.visibility = 'public' AND s.public_handle LIKE ? AND p.id <> ? ORDER BY s.updated_at DESC LIMIT 20"
-          ).bind("%"+query+"%",pet.id).all();
+            "SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, p.stage_key, p.total_points, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key FROM social_pet_profiles s JOIN pets p ON p.id = s.pet_id WHERE s.visibility = 'public' AND s.public_handle LIKE ? AND p.id <> ?
+              AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = p.id) OR (b.blocker_pet_id = p.id AND b.blocked_pet_id = ?))
+              ORDER BY s.updated_at DESC LIMIT 20"
+          ).bind("%"+query+"%",pet.id,pet.id,pet.id).all();
           return json({ pets: found.results });
         }
 
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
           const rows = await env.DB.prepare(
-            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, CASE WHEN sp.updated_at > ? THEN 1 ELSE 0 END AS is_online, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY is_online DESC, f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
+            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, CASE WHEN sp.updated_at > ? THEN 1 ELSE 0 END AS is_online, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = f.pet_id AND b.blocked_pet_id = f.friend_pet_id) OR (b.blocker_pet_id = f.friend_pet_id AND b.blocked_pet_id = f.pet_id))
+            ORDER BY is_online DESC, f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
           ).bind(now-90000,pet.id).all();
           const incoming = await env.DB.prepare(
             "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
@@ -854,9 +857,9 @@ export default {
           const targetId = parsed.value?.pet_id;
           if (typeof targetId !== "string" || targetId.length > 64 || targetId === pet.id) return json({ error: "invalid_target_pet" }, 400);
           const target = await env.DB.prepare(
-            "SELECT s.visibility FROM social_pet_profiles s WHERE s.pet_id = ?"
-          ).bind(targetId).first<{visibility:string}>();
-          if (!target || target.visibility === "private") return json({ error: "pet_not_found" }, 404);
+            "SELECT s.visibility, EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = s.pet_id) OR (b.blocker_pet_id = s.pet_id AND b.blocked_pet_id = ?)) AS blocked FROM social_pet_profiles s WHERE s.pet_id = ?"
+          ).bind(pet.id,pet.id,targetId).first<{visibility:string;blocked:number}>();
+          if (!target || target.visibility === "private" || target.blocked) return json({ error: "pet_not_found" }, 404);
           const existing = await env.DB.prepare(
             "SELECT id, status FROM social_friend_requests WHERE (from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?) ORDER BY created_at DESC LIMIT 1"
           ).bind(pet.id,targetId,targetId,pet.id).first<{id:string;status:string}>();
@@ -892,6 +895,76 @@ export default {
             await env.DB.prepare("UPDATE social_friend_requests SET status = 'declined', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending'").bind(now,requestId,pet.id).run();
           }
           return json({ ok: true, status: accept ? "accepted" : "declined" });
+        }
+
+        if (url.pathname === "/api/social/safety/blocks" && request.method === "GET") {
+          const rows = await env.DB.prepare(
+            "SELECT b.blocked_pet_id AS pet_id, sp.public_handle, sp.display_name, b.created_at FROM social_pet_blocks b JOIN social_pet_profiles sp ON sp.pet_id = b.blocked_pet_id WHERE b.blocker_pet_id = ? ORDER BY b.created_at DESC LIMIT 200"
+          ).bind(pet.id).all();
+          return json({ blocks: rows.results });
+        }
+
+        if (url.pathname === "/api/social/safety/block" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetId = parsed.value?.pet_id;
+          if (typeof targetId !== "string" || targetId.length > 64 || targetId === pet.id) return json({ error: "invalid_target_pet" }, 400);
+          const exists = await env.DB.prepare("SELECT 1 AS ok FROM pets WHERE id = ?").bind(targetId).first();
+          if (!exists) return json({ error: "pet_not_found" }, 404);
+          await env.DB.batch([
+            env.DB.prepare("INSERT OR IGNORE INTO social_pet_blocks (blocker_pet_id, blocked_pet_id, created_at) VALUES (?, ?, ?)").bind(pet.id,targetId,now),
+            env.DB.prepare("DELETE FROM social_friendships WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)").bind(pet.id,targetId,targetId,pet.id),
+            env.DB.prepare("UPDATE social_friend_requests SET status = 'cancelled', updated_at = ? WHERE status = 'pending' AND ((from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?))").bind(now,pet.id,targetId,targetId,pet.id)
+          ]);
+          return json({ ok: true, blocked: true });
+        }
+
+        if (url.pathname === "/api/social/safety/unblock" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetId = parsed.value?.pet_id;
+          if (typeof targetId !== "string" || targetId.length > 64) return json({ error: "invalid_target_pet" }, 400);
+          await env.DB.prepare("DELETE FROM social_pet_blocks WHERE blocker_pet_id = ? AND blocked_pet_id = ?").bind(pet.id,targetId).run();
+          return json({ ok: true, blocked: false });
+        }
+
+        if (url.pathname === "/api/social/safety/mute" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetId = parsed.value?.pet_id;
+          if (typeof targetId !== "string" || targetId.length > 64 || targetId === pet.id) return json({ error: "invalid_target_pet" }, 400);
+          const exists = await env.DB.prepare("SELECT 1 AS ok FROM pets WHERE id = ?").bind(targetId).first();
+          if (!exists) return json({ error: "pet_not_found" }, 404);
+          await env.DB.prepare("INSERT OR IGNORE INTO social_pet_mutes (muter_pet_id, muted_pet_id, created_at) VALUES (?, ?, ?)").bind(pet.id,targetId,now).run();
+          return json({ ok: true, muted: true });
+        }
+
+        if (url.pathname === "/api/social/safety/unmute" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetId = parsed.value?.pet_id;
+          if (typeof targetId !== "string" || targetId.length > 64) return json({ error: "invalid_target_pet" }, 400);
+          await env.DB.prepare("DELETE FROM social_pet_mutes WHERE muter_pet_id = ? AND muted_pet_id = ?").bind(pet.id,targetId).run();
+          return json({ ok: true, muted: false });
+        }
+
+        if (url.pathname === "/api/social/safety/report" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetId = typeof parsed.value?.pet_id === "string" ? parsed.value.pet_id : null;
+          const roomId = typeof parsed.value?.room_id === "string" ? parsed.value.room_id : null;
+          const category = parsed.value?.category;
+          const details = typeof parsed.value?.details === "string" ? parsed.value.details.trim().slice(0,300) : "";
+          if ((!targetId && !roomId) || (targetId && targetId.length > 64) || (roomId && roomId.length > 100) ||
+              !["spam","harassment","inappropriate","impersonation","other"].includes(category) || targetId === pet.id) return json({ error: "invalid_report" }, 400);
+          const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_content_reports WHERE reporter_pet_id = ? AND created_at > ?").bind(pet.id,now-86400000).first<{n:number}>();
+          if (Number(recent?.n || 0) >= 5) return json({ error: "report_limit_reached" }, 429);
+          if (targetId && !(await env.DB.prepare("SELECT 1 AS ok FROM pets WHERE id = ?").bind(targetId).first())) return json({ error: "pet_not_found" }, 404);
+          if (roomId && !(await env.DB.prepare("SELECT 1 AS ok FROM social_rooms WHERE id = ?").bind(roomId).first())) return json({ error: "room_not_found" }, 404);
+          const reportId = crypto.randomUUID();
+          await env.DB.prepare("INSERT INTO social_content_reports (id, reporter_pet_id, target_pet_id, room_id, category, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(reportId,pet.id,targetId,roomId,category,details,now).run();
+          return json({ ok: true, report_id: reportId }, 201);
         }
 
         if (url.pathname === "/api/social/rooms" && request.method === "GET") {
