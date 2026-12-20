@@ -426,8 +426,8 @@ async function handleRefundedPayment(message: any, updateId: number, env: Env): 
        )`
     ).bind(now, chargeId, chargeId, chargeId),
     env.DB.prepare(
-      "UPDATE pair_subscriptions SET tier_key = 'free', status = 'refunded', auto_renew_enabled = 0, updated_at = ? WHERE provider_charge_id = ? AND status = 'active'"
-    ).bind(now, chargeId),
+      "UPDATE pair_subscriptions SET tier_key = 'free', status = 'refunded', auto_renew_enabled = 0, expires_at = ?, updated_at = ? WHERE provider_charge_id = ? AND status = 'active'"
+    ).bind(now, now, chargeId),
     env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'refunded_payment', ?, ?, 'processed')"
     ).bind(updateId, now, now)
