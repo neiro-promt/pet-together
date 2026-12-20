@@ -253,6 +253,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
   it.each([
     ["leading space", " synthetic-token-123", { token_has_leading_unicode_whitespace: true }],
     ["trailing space", "synthetic-token-123 ", { token_has_trailing_unicode_whitespace: true }],
+    ["LF", "synthetic-token-123\n", { token_has_lf: true }],
     ["CR/LF", "synthetic-token-123\r\n", { token_has_cr: true, token_has_lf: true }],
     ["TAB", "synthetic-token-123\t", { token_has_tab: true, token_has_trailing_unicode_whitespace: true }],
     ["BOM", "\uFEFFsynthetic-token-123", { token_has_bom_prefix: true, token_has_bom_anywhere: true }],
@@ -276,6 +277,43 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(withoutBom.bom_stripped_hmac_match).toBeNull();
   });
 
+  it("detects percent, base64, and double-encoded token candidates", async () => {
+    const cleanToken = "synthetic:token 123";
+    const hash = await hashForToken(cleanToken);
+
+    const percentOnce = await inspectTelegramTokenWhitespaceHmac(
+      encodeURIComponent(cleanToken), dataCheckString, hash, false
+    );
+    expect(percentOnce.percent_decoded_once_hmac_match).toBe(true);
+
+    const percentTwice = await inspectTelegramTokenWhitespaceHmac(
+      encodeURIComponent(encodeURIComponent(cleanToken)), dataCheckString, hash, false
+    );
+    expect(percentTwice.percent_decoded_twice_hmac_match).toBe(true);
+
+    const base64Once = await inspectTelegramTokenWhitespaceHmac(
+      btoa(cleanToken), dataCheckString, hash, false
+    );
+    expect(base64Once.base64_decoded_once_hmac_match).toBe(true);
+
+    const base64Twice = await inspectTelegramTokenWhitespaceHmac(
+      btoa(btoa(cleanToken)), dataCheckString, hash, false
+    );
+    expect(base64Twice.base64_decoded_twice_hmac_match).toBe(true);
+  });
+
+  it("detects Unicode normalization differences without changing the original token", async () => {
+    const normalizedToken = "synthetic-café";
+    const decomposedToken = "synthetic-cafe\u0301";
+    const hash = await hashForToken(normalizedToken);
+    const diagnostic = await inspectTelegramTokenWhitespaceHmac(
+      decomposedToken, dataCheckString, hash, false
+    );
+    expect(diagnostic.token_has_non_ascii).toBe(true);
+    expect(diagnostic.nfc_hmac_match).toBe(true);
+    expect(diagnostic.original_hmac_match).toBe(false);
+  });
+
   it("reports UTF-8 bytes separately from JavaScript UTF-16 code units", async () => {
     const token = "\u2003synthetic-token-123\u00A0";
     const hash = await hashForToken("synthetic-token-123");
@@ -283,6 +321,9 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(diagnostic.original_code_units).toBe(token.length);
     expect(diagnostic.original_utf8_bytes).toBe(encoder.encode(token).byteLength);
     expect(diagnostic.original_utf8_bytes).toBeGreaterThan(diagnostic.original_code_units);
+    expect(diagnostic.original_code_points).toBe([...token].length);
+    expect(diagnostic.normalized_utf8_bytes).toBe(encoder.encode("synthetic-token-123").byteLength);
+    expect(diagnostic.normalized_code_points).toBe("synthetic-token-123".length);
     expect(diagnostic.trimmed_code_units).toBe("synthetic-token-123".length);
     expect(diagnostic.trimmed_utf8_bytes).toBe(encoder.encode("synthetic-token-123").byteLength);
   });
