@@ -76,7 +76,7 @@
 - Неактивность ставит прогресс на паузу без штрафа.
 
 ## Sprite atlas
-- `assets/creatures/evolution-sprites.svg`: 10 колонок × 5 строк, ячейка 32×32 px.
+- `assets/creatures/evolution-sprites.svg`: 10 колонок × 6 строк, ячейка 32×32 px.
 - Колонки: 0=foxling, 1=owlcat, 2=mossbun, 3=shadowwolf, 4=deerling, 5=drakepup, 6=raccoonix, 7=axolup, 8=penguinny, 9=turtlizard.
-- Ряды: baby, young, teen, adult, ancient. Яйцо рендерится отдельно и нейтрально.
+- Ряды: baby, grown_baby, young, teen, adult, legendary. `grown_baby` — визуальная промежуточная форма внутри серверной стадии baby; `legendary` соответствует серверному ключу ancient. Яйцо рендерится отдельно и нейтрально.
 - SVG — прототипные игровые спрайты, не финальный анимационный набор.
