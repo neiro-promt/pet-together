@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 21:
-            raise AssertionError(f"Expected 21 ordered migrations, found {len(files)}")
+        if len(files) != 22:
+            raise AssertionError(f"Expected 22 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
