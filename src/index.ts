@@ -177,6 +177,30 @@ async function pairReadyForEggSelection(env: Env, pairId: string): Promise<boole
   return pair?.status === "active" && Boolean(pair.telegram_chat_id) && Number(pair.consent_count) === 2;
 }
 
+async function replyWithMiniApp(env: Env, chatId: string): Promise<void> {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: "Добро пожаловать в Pet Together! Запустите приложение, чтобы создать пару и выбрать общее яйцо питомца.",
+        reply_markup: {
+          inline_keyboard: [[{
+            text: "Открыть Pet Together",
+            web_app: { url: "https://pet-together-web.yar-kry888.workers.dev/" }
+          }]]
+        },
+        disable_web_page_preview: true
+      }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) console.error("telegram_mini_app_welcome_failed", response.status);
+  } catch (error) {
+    console.error("telegram_mini_app_welcome_error", error instanceof Error ? error.name : "unknown");
+  }
+}
+
 async function replyInTelegramGroup(env: Env, chatId: string, text: string): Promise<void> {
   try {
     const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -625,6 +649,14 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'service_message', ?, ?, 'ignored')"
     ).bind(update.update_id, Date.now(), Date.now()).run();
     return json({ ok: true, ignored: true, reason: "service_message" });
+  }
+
+  if (message.chat.type === "private" && typeof message.text === "string" && /^\/(?:start|help)(?:@\\w+)?(?:\\s|$)/i.test(message.text)) {
+    await replyWithMiniApp(env, String(message.chat.id));
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, processed_at, status) VALUES (?, 'private_start', ?, ?, 'processed')"
+    ).bind(update.update_id, Date.now(), Date.now()).run();
+    return json({ ok: true, mini_app_welcome_sent: true });
   }
 
   if (message.chat.type !== "group" && message.chat.type !== "supergroup") {
