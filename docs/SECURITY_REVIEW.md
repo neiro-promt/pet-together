@@ -15,11 +15,11 @@ This document records the current security controls and the remaining production
 - Pair membership is unique per Telegram user. Invitations store only a SHA-256 token hash, expire after 24 hours, and can be accepted once.
 - A pair can have only one pet and only one pending egg proposal. Database unique indexes backstop concurrent API requests.
 - Egg species mappings remain server-side and are returned only after the pet reaches the hatch threshold.
-- Plus invoice intents are bound to one pair and one payer by an opaque payload hash; pending invoice links expire after 15 minutes and only one open Plus intent is allowed per pair.
+- Plus invoice intents are bound to one pair and one payer by an opaque payload hash; pending invoice links expire after 15 minutes, approved checkouts remain pair-locked until Telegram resolves them, and stale unresolved approvals are released after a 24-hour recovery window.
 - Telegram Stars pre-checkout validates the payer, payload, XTR currency, configured amount and invoice-intent lifetime. Plus is granted only from a verified `successful_payment` update.
 - Each Telegram charge ID is unique in the transaction ledger; repeated invoice payload hashes are permitted for recurring renewals.
 - The payer can cancel future renewals through Telegram's subscription API; both pair members retain Plus through the paid-through expiry.
-- Telegram subscription-state and refund updates are handled idempotently; refunding an older charge does not revoke a newer paid entitlement.
+- Telegram subscription-state and refund updates are handled idempotently; refunds are matched to the stored invoice payload and amount, an older charge cannot revoke a newer entitlement, and replaying a refunded successful-payment update cannot restore Plus.
 - Social pet identities are pair-owned; profile visibility is enforced by discovery and friend-request routes.
 - Friendship acceptance creates reciprocal unique edges; room membership and action states are constrained by D1 and allow-listed values.
 - Social room presence expires after a short heartbeat window; room snapshots expose no Telegram IDs or pre-hatch species.
