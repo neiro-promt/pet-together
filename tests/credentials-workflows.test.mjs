@@ -159,7 +159,7 @@ test("HMAC lookup never passes token or Telegram hash material to console output
     ts.forEachChild(node,visit);
   };
   visit(script);
-  assert.doesNotMatch(match[1],/\\b(?:initData|receivedHash|calculatedHash)\\b/);
+  for (const name of ["initData","receivedHash","calculatedHash"]) assert.equal(match[1].includes(name),false,"sensitive value name in lookup script: "+name);
 });
 
 test("diagnostic HMAC candidates never control authorization when PR #1 source is present",(t)=>{
