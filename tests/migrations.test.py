@@ -15,8 +15,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 30:
-            raise AssertionError(f"Expected 30 ordered migrations, found {len(files)}")
+        if len(files) != 32:
+            raise AssertionError(f"Expected 32 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -79,7 +79,7 @@ class MigrationChainTests(unittest.TestCase):
             "achievements", "pair_achievements", "gift_transfers", "seasonal_collections",
             "seasonal_collection_items", "pair_collection_progress",
             "pair_group_link_confirmations", "pair_equipped_items", "social_room_session_tickets",
-            "social_pet_blocks", "social_pet_mutes", "social_content_reports", "social_party_invitations", "social_pet_gift_transfers", "api_rate_limits",
+            "social_pet_blocks", "social_pet_mutes", "social_content_reports", "social_party_invitations", "social_pet_gift_transfers", "api_rate_limits", "social_moderation_audit",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
 
