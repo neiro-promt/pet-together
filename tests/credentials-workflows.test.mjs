@@ -60,6 +60,9 @@ test("read-only Cloudflare workflows receive only the observability token", () =
     ["auth log lookup", authLog, "lookup-auth-log"],
     ["token HMAC lookup", tokenHmac, "lookup-token-hmac"],
   ]) {
+    const triggerSection = source.split("\npermissions:")[0];
+    assert.match(triggerSection, /workflow_dispatch:/, `${label}: explicit manual trigger required`);
+    assert.doesNotMatch(triggerSection, /^\s+push:/m, `${label}: diagnostic lookups must not run automatically on push`);
     const job = jobBlock(source, jobName);
     assert.match(job, /if: github\.ref == 'refs\/heads\/main'/, `${label}: main-only guard required`);
     assert.match(job, /CF_OBSERVABILITY_READ_TOKEN/, `${label}: read-only token required`);
