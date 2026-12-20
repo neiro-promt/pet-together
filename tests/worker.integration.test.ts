@@ -1351,8 +1351,6 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(lockedSession.response.status).toBe(403);
     const unlockedRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, action: "unlock" });
     expect(unlockedRoom.response.status).toBe(200);
-    const joinedC = await api(710020301, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
-    expect(joinedC.response.status).toBe(200);
     const mutedInRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "mute", duration_seconds: 90 });
     expect(mutedInRoom.response.status).toBe(200);
     const muteRecord = await env.DB.prepare("SELECT expires_at FROM social_room_mutes WHERE room_id = ? AND muted_pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first<{expires_at:number}>();
@@ -1375,6 +1373,8 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(profileA.data.profile.pet_id,profileB.data.profile.pet_id).first<{friendship_level:number;shared_minutes:number}>();
     expect(friendshipProgress?.shared_minutes).toBe(5);
     expect(friendshipProgress?.friendship_level).toBe(1);
+    const joinedC = await api(710020301, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
+    expect(joinedC.response.status).toBe(200);
     const guestTicket = await api(710020301, "/api/social/rooms/session", "POST", { room_id: room.data.room_id });
     expect(guestTicket.response.status).toBe(200);
     const guestSocketResponse = await exports.default.fetch(new Request(guestTicket.data.websocket_url.replace(/^wss:/, "https:"), { headers: { Upgrade: "websocket" } }));
