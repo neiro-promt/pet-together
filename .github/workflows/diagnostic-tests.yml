@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install --no-package-lock
+        run: npm install --no-package-lock --legacy-peer-deps --no-audit --no-fund
       - name: Verify official Telegram HMAC and Ed25519 vectors
         run: node tests/telegram-auth-stand.mjs
       - name: Run Worker and D1 integration tests
