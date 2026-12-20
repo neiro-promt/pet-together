@@ -1393,7 +1393,14 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(unblocked.response.status).toBe(200);
 
     const privateRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Private", theme_key: "cozy", visibility: "private" });
-    expect(privateRoom.response.status).toBe(201);    const oldInviteAttempt = await api(710020201, "/api/social/rooms/join", "POST", { invite_code: privateRoom.data.invite_code });
+    expect(privateRoom.response.status).toBe(201);    const guestRoomList = await api(710020201, "/api/social/rooms");
+    const guestPrivateRoom = guestRoomList.data.my_rooms.find((item: any) => item.id === privateRoom.data.room_id);
+    expect(guestPrivateRoom).toBeTruthy();
+    expect(guestPrivateRoom.invite_code).toBeNull();
+    const ownerRoomList = await api(710020101, "/api/social/rooms");
+    const ownerPrivateRoom = ownerRoomList.data.my_rooms.find((item: any) => item.id === privateRoom.data.room_id);
+    expect(ownerPrivateRoom.invite_code).toBe(privateRoom.data.invite_code);
+    const oldInviteAttempt = await api(710020201, "/api/social/rooms/join", "POST", { invite_code: privateRoom.data.invite_code });
     expect(oldInviteAttempt.response.status).toBe(200);
     await api(710020201, "/api/social/rooms/leave", "POST", { room_id: privateRoom.data.room_id });
     const rotatedInvite = await api(710020101, "/api/social/rooms/invite/rotate", "POST", { room_id: privateRoom.data.room_id });
