@@ -15,8 +15,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 29:
-            raise AssertionError(f"Expected 29 ordered migrations, found {len(files)}")
+        if len(files) != 30:
+            raise AssertionError(f"Expected 30 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -54,6 +54,15 @@ class MigrationChainTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(same_window, 2)
         self.assertEqual(next_window, 1)
+
+    def test_social_invitation_expiry_columns_and_indexes_exist(self):
+        for table in ("social_friend_requests", "social_party_invitations"):
+            columns = {row[1] for row in self.db.execute(f"PRAGMA table_info({table})")}
+            self.assertIn("expires_at", columns)
+        indexes = {row[1] for row in self.db.execute("PRAGMA index_list(social_friend_requests)")}
+        self.assertIn("idx_social_friend_request_expiry", indexes)
+        party_indexes = {row[1] for row in self.db.execute("PRAGMA index_list(social_party_invitations)")}
+        self.assertIn("idx_social_party_invitation_expiry", party_indexes)
 
     def test_all_expected_tables_exist(self):
         names = {
