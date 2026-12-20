@@ -669,8 +669,10 @@ async function loadSocial(){
    for(const [label,fn] of buttons){const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);row.append(btn);}
    if(buttons.length)el.append(row);root.append(el);
   };
-  if(!friends.friends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду.");
-  friends.friends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key,[
+  const mutedPetIds=new Set(mutes.mutes.map(x=>x.pet_id));
+  const visibleFriends=friends.friends.filter(x=>!mutedPetIds.has(x.pet_id));
+  if(!visibleFriends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду или верните скрытых питомцев ниже.");
+  visibleFriends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key,[
    ["Скрыть",async()=>{await socialSafety("mute",x.pet_id);loadSocial();}],
    ["Заблокировать",async()=>{if(confirm("Заблокировать этого питомца? Дружба и ожидающие заявки будут удалены.")){await socialSafety("block",x.pet_id);loadSocial();}}],
    ["Пожаловаться",async()=>{await reportSocialPet(x.pet_id);}]
