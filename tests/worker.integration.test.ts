@@ -430,6 +430,71 @@ describe("Pet Together Worker + local D1 integration", () => {
     }
   });
 
+  it("releases an approved Plus invoice lock after 24 hours without a payment outcome", async () => {
+    const userA = 710009931;
+    const userB = 710009932;
+    const chatId = -100710009931;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    const payloads: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/createInvoiceLink")) {
+        payloads.push(String((JSON.parse(String(init?.body || "{}")) as any).payload || ""));
+        return new Response(JSON.stringify({ ok: true, result: "https://t.me/$stale_plus_invoice" }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      if (url.endsWith("/answerPreCheckoutQuery")) {
+        return new Response(JSON.stringify({ ok: true, result: true }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      throw new Error("Unexpected Telegram API request: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const firstInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(firstInvoice.response.status).toBe(200);
+      const firstPayload = payloads[0];
+      const preCheckout = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009933,
+          pre_checkout_query: {
+            id: "precheckout-stale-710009933",
+            from: { id: userA },
+            currency: "XTR",
+            total_amount: 200,
+            invoice_payload: firstPayload
+          }
+        })
+      }));
+      expect(preCheckout.status).toBe(200);
+
+      const staleAt = Date.now() - 25 * 60 * 60 * 1000;
+      await env.DB.prepare(
+        "UPDATE plus_invoice_intents SET expires_at = ?, precheckout_approved_at = ? WHERE pair_id = ?"
+      ).bind(staleAt, staleAt, pairId).run();
+
+      const replacement = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(replacement.response.status).toBe(200);
+      expect(payloads).toHaveLength(2);
+      const intents = await env.DB.prepare(
+        "SELECT status, precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ? ORDER BY created_at"
+      ).bind(pairId).all<{status:string;precheckout_approved_at:number|null}>();
+      expect(intents.results).toHaveLength(2);
+      expect(intents.results[0].status).toBe("revoked");
+      expect(intents.results[0].precheckout_approved_at).toBeNull();
+      expect(intents.results[1].status).toBe("pending");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("ignores Telegram service messages without consuming pair activity", async () => {
     const userA = 710000131;
     const userB = 710000132;
