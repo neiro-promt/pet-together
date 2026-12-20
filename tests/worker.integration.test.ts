@@ -478,11 +478,12 @@ describe("Pet Together Worker + local D1 integration", () => {
       }));
       expect(replacementPayment.status).toBe(200);
       const repurchasedSubscription = await env.DB.prepare(
-        "SELECT tier_key, status, provider_charge_id, expires_at FROM pair_subscriptions WHERE pair_id = ?"
+        "SELECT tier_key, status, provider_charge_id, subscription_charge_id, expires_at FROM pair_subscriptions WHERE pair_id = ?"
       ).bind(pairId).first<any>();
       expect(repurchasedSubscription?.tier_key).toBe("plus");
       expect(repurchasedSubscription?.status).toBe("active");
       expect(repurchasedSubscription?.provider_charge_id).toBe("after-refund-charge-710009821");
+      expect(repurchasedSubscription?.subscription_charge_id).toBe("after-refund-charge-710009821");
       expect(Number(repurchasedSubscription?.expires_at)).toBeGreaterThan(Date.now());
     } finally {
       vi.unstubAllGlobals();
