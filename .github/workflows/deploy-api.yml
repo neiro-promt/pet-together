@@ -58,4 +58,4 @@ jobs:
           set -euo pipefail
           response="$(curl --retry 5 --retry-delay 2 --retry-all-errors --fail --silent --show-error https://pet-together-api.yar-kry888.workers.dev/health)"
           echo "$response"
-          echo "$response" | grep -F '"revision":"auth-diagnostics-2026-12-20-01'
+          echo "$response" | grep -F '"revision":"auth-ed25519-diagnostics-2026-12-20-02'
