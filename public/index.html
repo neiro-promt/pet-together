@@ -429,7 +429,15 @@ function setCreatureSprite(element,creature,stageKey,totalPoints){
  element.textContent="";
  element.classList.remove("egg");
  element.classList.add("creature-sprite");
- element.style.backgroundPosition=(col/9*100)+"% "+(row/5*100)+"%";
+ if(creature.spriteIndex===0){
+  element.style.backgroundImage='url("assets/creatures/fox-evolution.svg")';
+  element.style.backgroundSize="600% 100%";
+  element.style.backgroundPosition=(row*20)+"% 0";
+ }else{
+  element.style.backgroundImage='url("assets/creatures/evolution-sprites.svg")';
+  element.style.backgroundSize="1000% 600%";
+  element.style.backgroundPosition=(col/9*100)+"% "+(row/5*100)+"%";
+ }
  element.setAttribute("aria-label",creature.name+" — "+(stageNames[stageKey]||"питомец"));
 }
 let revealShown=false;
