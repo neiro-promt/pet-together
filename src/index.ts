@@ -220,12 +220,12 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   let mismatch = 0;
   for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
   diagnostics.hash_match = mismatch === 0;
-  // All candidate checks below use the exact same Telegram data_check_string,
-  // including signature. They are diagnostic-only and never authorize requests.
-  diagnostics.token_diagnostics = await inspectTelegramTokenCandidates(
-    botToken, dataCheckString, receivedHash, diagnostics.hash_match
-  );
   if (mismatch !== 0) {
+    // All candidate checks below use the exact same Telegram data_check_string,
+    // including signature. They are diagnostic-only and never authorize requests.
+    diagnostics.token_diagnostics = await inspectTelegramTokenCandidates(
+      botToken, dataCheckString, receivedHash, diagnostics.hash_match
+    );
     diagnostics.failure_stage = "hash_mismatch";
     return { user: null, reason: "hash_mismatch", diagnostics };
   }
