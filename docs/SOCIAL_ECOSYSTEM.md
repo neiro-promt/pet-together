@@ -150,7 +150,7 @@ Premium room themes, furniture, emotes and accessory catalogue; Telegram Stars i
 
 Migration `0021_social_party_invitations.sql` adds explicit friend invitations and RSVP flow for parties. Party owners can invite accepted friends; invitees can accept and enter the private party room in one guarded D1 batch, or decline. Pending invitations are unique per party/guest and exposed in the Mini App inbox.
 
-The source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migrations 0016–0021 have not been applied to production. The WebSocket/Durable Object source is implemented but not deployed; the room-session secret is not configured. External bot federation is not live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
+The source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migrations 0016–0030 have not been applied to production. The WebSocket/Durable Object source is implemented but not deployed; the room-session secret is not configured. External bot federation is not live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
 
 
 ## Club moderation
