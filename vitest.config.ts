@@ -21,6 +21,7 @@ export default defineConfig({
             MODERATION_API_TOKEN: "synthetic-moderation-token-at-least-32-bytes",
             OWNER_TELEGRAM_ID: "7990000999",
             TELEGRAM_BOT_USERNAME: "pet_together_test_bot",
+            TELEGRAM_BOT_ID: "123456789",
             TEST_MIGRATIONS: migrations
           }
         }
