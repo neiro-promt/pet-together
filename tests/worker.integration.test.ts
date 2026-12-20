@@ -152,6 +152,8 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(safeDiagnosticJson).not.toContain("0".repeat(64));
   expect(authLogPayload).not.toContain(BOT_TOKEN);
   expect(authLogPayload).not.toContain("0".repeat(64));
+  expect(authLogPayload).not.toContain("synthetic-ed25519-signature");
+  expect(authLogPayload).not.toContain("Test + % café");
 });
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
@@ -298,6 +300,12 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(result.diagnostics.hash_match).toBe(false);
     expect(result.diagnostics.token_whitespace_hmac?.original_hmac_match).toBe(false);
     expect(result.diagnostics.token_whitespace_hmac?.trimmed_hmac_match).toBe(true);
+
+    const bomResult = await verifyTelegramInitData(initData, "\\uFEFF" + cleanToken, "9005472389");
+    expect(bomResult.reason).toBe("hash_mismatch");
+    expect(bomResult.user).toBeNull();
+    expect(bomResult.diagnostics.token_whitespace_hmac?.original_hmac_match).toBe(false);
+    expect(bomResult.diagnostics.token_whitespace_hmac?.bom_stripped_hmac_match).toBe(true);
   });
 
   it("authorizes with the original synthetic token when its HMAC matches", async () => {
