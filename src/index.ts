@@ -925,7 +925,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown" });
+      return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown", revision: "auth-fix-267d1c2" });
     }
 
     if (url.pathname.startsWith("/api/")) {
