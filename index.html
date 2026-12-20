@@ -235,7 +235,13 @@ async function api(path,method="GET",body){
  if(!initData) throw new Error("Откройте Mini App через Telegram.");
  const res=await fetch(apiBase+"/api"+path,{method,headers:{"content-type":"application/json","X-Telegram-Init-Data":initData},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({error:"bad_response"}));
- if(!res.ok) throw new Error(data.message||data.error||"Ошибка сервера");
+ if(!res.ok){
+  const apiErrors={
+   plus_invoice_already_exists:"Предыдущий счёт ещё обрабатывается. Повторный счёт пока недоступен.",
+   invoice_payment_in_progress:"Платёж уже подтверждён Telegram и обрабатывается. Не создавайте новый счёт; обновите экран чуть позже."
+  };
+  throw new Error(apiErrors[data.error]||data.message||data.error||"Ошибка сервера");
+ }
  return data;
 }
 function message(text,error=false){$("pairStatus").textContent=text;$("pairStatus").style.color=error?"#ffb4b4":"#d9d1e8";}
@@ -518,7 +524,14 @@ $("buyPlus").addEventListener("click",async()=>{
   tg.openInvoice(invoice.invoice_url,async status=>{
    if(status==="paid"){ $("toast").textContent="Plus активирован для вашей пары! ⭐";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);loadPetDashboard();}
    else{
-    try{await api("/pair/plus/invoice/revoke","POST",{intent_id:invoice.intent_id});}catch{}
+    try{await api("/pair/plus/invoice/revoke","POST",{intent_id:invoice.intent_id});}
+    catch(e){
+     if(e.message==="Платёж уже подтверждён Telegram и обрабатывается. Не создавайте новый счёт; обновите экран чуть позже."){
+      $("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),4500);
+      await loadPetDashboard();
+      return;
+     }
+    }
     if(status==="failed"){ $("toast").textContent="Не удалось завершить оплату. Попробуйте ещё раз.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
    }
   });
