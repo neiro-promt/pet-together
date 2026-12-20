@@ -558,9 +558,11 @@ export default {
       const tokenHash = await sha256Hex(accessToken);
       const now = Date.now();
       const expiresAt = now + 30 * 86400000;
+      const markerBytes = new Uint32Array(1); crypto.getRandomValues(markerBytes);
+      const consumeMarker = now + (markerBytes[0] % 1000000) + 1;
       const batch = await env.DB.batch([
-        env.DB.prepare("UPDATE federation_authorization_codes SET used_at = ? WHERE code_hash = ? AND app_id = ? AND used_at IS NULL AND expires_at > ?").bind(now,codeHash,app.id,now),
-        env.DB.prepare("INSERT INTO federation_access_tokens (token_hash, app_id, pet_id, scopes, expires_at, created_at) SELECT ?, app_id, pet_id, scopes, ?, ? FROM federation_authorization_codes WHERE code_hash = ? AND app_id = ? AND used_at = ?").bind(tokenHash,expiresAt,now,codeHash,app.id,now)
+        env.DB.prepare("UPDATE federation_authorization_codes SET used_at = ? WHERE code_hash = ? AND app_id = ? AND used_at IS NULL AND expires_at > ?").bind(consumeMarker,codeHash,app.id,now),
+        env.DB.prepare("INSERT INTO federation_access_tokens (token_hash, app_id, pet_id, scopes, expires_at, created_at) SELECT ?, app_id, pet_id, scopes, ?, ? FROM federation_authorization_codes WHERE code_hash = ? AND app_id = ? AND used_at = ?").bind(tokenHash,expiresAt,now,codeHash,app.id,consumeMarker)
       ]);
       if (!batch[0]?.meta?.changes || !batch[1]?.meta?.changes) return json({ error: "authorization_code_invalid_or_used" }, 400);
       return json({ access_token: accessToken, token_type: "Bearer", expires_in: 2592000, scope: "granted" });
