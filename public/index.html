@@ -232,6 +232,163 @@ button:disabled,.mini-btn:disabled,.primary-btn:disabled{filter:grayscale(.35);o
 .wardrobe-item button{padding:7px 10px;font-size:11px}
 .social-controls .mini-btn,.btnrow .mini-btn{min-height:40px}
 @media(prefers-reduced-motion:reduce){button,.mini-btn,.primary-btn,.quest-claim,.hatch-close{transition:none}}
+
+/* Rinumi pastel redesign — unified pink / sky-blue / peach interface */
+:root{
+ --bg:#f4dce8;--panel:#fff5f0;--ink:#57495f;--muted:#88788e;
+ --pink:#e9a9c5;--mint:#b8d9e8;--gold:#f2c69f;
+ --rinumi-pink:#eeb7ce;--rinumi-blue:#b8d9eb;--rinumi-peach:#f5c9aa;
+ --rinumi-cream:#fff8f1;--rinumi-ink:#5c4c65;--rinumi-shadow:#8f789455;
+}
+html{background:#b8d9eb}
+body{color:var(--rinumi-ink);background:transparent}
+body::before{background-color:#c8dff0}
+body::after{opacity:.52}
+main{width:min(100%,580px);padding-bottom:18px}
+header{
+ margin:7px 0 16px;padding:24px 18px 22px;border:2px solid #fff9;
+ border-radius:28px;background:linear-gradient(145deg,#fff1f4ed 0%,#e4f2fbed 55%,#ffe8d9ed 100%);
+ box-shadow:0 7px 0 #c49dbb66,0 18px 38px #806b8a2b;
+}
+header:before{content:"✦  ·  ✧";right:18px;top:15px;color:#d69db9;font-size:20px;letter-spacing:8px}
+header:after{background:#f4c8ad66}
+header .eyebrow{border:1px solid #d6b3cb;background:#fff9;color:#9c7396}
+header h1{color:#765d7c;text-shadow:2px 3px 0 #fff,0 8px 18px #dcaec766}
+header p{color:#86768e}
+.intro,.onboarding,.pet-panel,.app-dialog,.hatch-card,#premiumRedeemPanel{
+ color:var(--rinumi-ink);border:2px solid #fff9;
+ background:linear-gradient(145deg,#fff8f3f2,#f8eaf2f2 58%,#eaf4f8f2);
+ box-shadow:0 5px 0 #c7a8c466,0 12px 26px #77618122;
+ border-radius:22px;
+}
+.intro{padding:17px 18px;margin:15px 0 14px}
+.intro strong,.onboarding h2,.pet-top h2,.pet-section-title,.app-dialog h2{color:#765d7c}
+.intro p,.onboarding p,.pet-sub,.app-dialog p{color:#87768e}
+.onboarding{padding:18px;margin-bottom:16px}
+.onboarding h2{font-size:21px}
+.step{border-top:1px solid #d8c3d7}
+.stepnum{background:linear-gradient(145deg,#c8e2ed,#edc4d6);color:#65536f;box-shadow:0 2px 0 #b89dbd}
+.stepbody b{color:#68556f}
+.stepbody small{color:#88788e}
+.statusline{background:#e8f3f7;border:1px solid #c5dce8;color:#6b6379}
+#connectionWarning{background:#fff0e4;border-color:#efc9aa;color:#946f61}
+#pairStatus{color:#6e6079}
+.consentbox{color:#71627b}
+.consentbox input{accent-color:#d993b5}
+#premiumRedeemPanel{padding:15px 16px;margin-bottom:14px}
+#premiumRedeemCode,.field,.app-dialog input,.app-dialog select,.app-dialog textarea,
+.social-controls input,.social-panel input,.social-panel select{
+ background:#fffaf7!important;color:#5e4d66!important;border:2px solid #d8c1d9!important;
+ border-radius:13px;box-shadow:inset 0 2px 4px #947a9814;
+}
+input::placeholder,textarea::placeholder{color:#aa9aaa}
+.mini-btn,.app-dialog-actions button,.wardrobe-item button,.quest-claim{
+ border:2px solid #c3dce8;background:linear-gradient(180deg,#d9edf5,#b9d9e9);
+ color:#536779;border-radius:13px;padding:10px 15px;font-weight:850;
+ box-shadow:0 3px 0 #8eafc2,0 7px 13px #718da522;text-shadow:none;
+}
+.mini-btn:hover,.app-dialog-actions button:hover,.wardrobe-item button:hover{
+ filter:brightness(1.035);box-shadow:0 4px 0 #8eafc2,0 9px 16px #718da533
+}
+.mini-btn.primary,.app-dialog-actions button.primary,.primary-btn,.quest-claim,.hatch-close,
+button.action{
+ border:2px solid #f4d1b5;background:linear-gradient(180deg,#ffe1c9 0%,#f3c4a4 100%);
+ color:#725567;border-radius:14px;font-weight:950;
+ box-shadow:0 4px 0 #c99a85,0 8px 16px #92788a25;text-shadow:0 1px #fff9;
+}
+.mini-btn.primary:hover,.primary-btn:hover,.quest-claim:hover,.hatch-close:hover,button.action:hover{
+ filter:brightness(1.04);box-shadow:0 5px 0 #c99a85,0 10px 18px #92788a30
+}
+button:focus-visible,.mini-btn:focus-visible,.primary-btn:focus-visible{outline:3px solid #d99fbd;outline-offset:3px}
+button:active:not(:disabled),.mini-btn:active:not(:disabled),.primary-btn:active:not(:disabled){transform:translateY(2px) scale(.985)}
+button:disabled,.mini-btn:disabled,.primary-btn:disabled{opacity:.5;filter:saturate(.6);box-shadow:none}
+.app-dialog{background:linear-gradient(145deg,#fff8f3,#f4e8f2);border-color:#d8bdd5}
+.app-dialog::backdrop{background:#5b4a68a8;backdrop-filter:blur(7px)}
+.app-dialog label{color:#76647d}
+.app-dialog-actions button:not(.primary){background:linear-gradient(180deg,#dceef4,#bfdce9);border-color:#c1dce8;color:#536779}
+.toast{background:#fff3e9;color:#68546d;border:2px solid #fff;box-shadow:0 5px 18px #76618133}
+.grid{gap:12px}
+.egg-card{
+ border:2px solid #fff9;border-radius:21px;
+ background:linear-gradient(155deg,#fff7f2,#f5e9f2 65%,#e8f2f6);
+ color:#62516c;padding:9px 9px 13px;
+ box-shadow:0 4px 0 #c7a8c477,0 10px 20px #806b8a22;
+}
+.egg-card.selected{border:2px solid #e4a8c2;padding:9px 9px 13px;box-shadow:0 0 0 4px #eebbd455,0 5px 0 #c78da9,0 12px 22px #806b8a2b}
+.art{border:1px solid #fff9;box-shadow:inset 0 -7px 0 #fff2}
+.art:before{opacity:.34}
+.label b{color:#68556f;font-size:13px}
+.number{color:#a17c9e}
+.mystery{color:#928198}
+.bottom{background:linear-gradient(transparent,#f4dce8ee 24%,#f4dce8 100%)}
+.selection{color:#786781}
+.note{color:#87768e}
+.pet-dashboard{margin-top:20px}
+.pet-panel{padding:16px;margin:13px 0}
+.plus-panel{background:linear-gradient(145deg,#fff0e6,#f9e6f0 55%,#e8f3f8);border-color:#fff}
+.pet-room{
+ border:3px solid #fff;border-radius:19px;
+ background-color:#c6dfed;
+ background-image:
+ linear-gradient(#ffffff44 2px,transparent 2px),
+ linear-gradient(90deg,#ffffff44 2px,transparent 2px),
+ linear-gradient(180deg,#c6e4f1 0%,#e9d8e9 63%,#f4cbb6 63%,#e9b9b0 100%);
+ background-size:16px 16px,16px 16px,100% 100%;
+ box-shadow:inset 0 0 0 2px #c7a9c8,0 5px 0 #c7a8c477;
+}
+.room-window{border-color:#fff;background:linear-gradient(#a9d8ed,#ffe1c9);box-shadow:inset 0 0 0 4px #d8b8cf}
+.room-window:after,.room-window:before{background:#fff}
+.room-shelf{background:#e5bba5;box-shadow:0 9px 0 #c89591}
+.room-plant{filter:drop-shadow(2px 2px #c69caf)}
+.pet-room-label{color:#826c85}
+.pet-stage{border:1px solid #d9b8cf;background:#fff5f2;color:#98718d}
+.pet-progress-track{background:#e7dce9;border:1px solid #d3bfd8}
+.pet-progress-fill{background:linear-gradient(90deg,#b8d9eb,#eab4cd,#f5c8a7)}
+.pet-stats{gap:9px}
+.pet-stat{background:linear-gradient(145deg,#fff9f4,#edf5f8);border:1px solid #fff;box-shadow:0 2px 0 #d9c4d8}
+.pet-stat b{color:#765d7c}
+.pet-stat small{color:#8e7d93}
+.pet-list-item,.wardrobe-item{
+ background:linear-gradient(120deg,#fff9f5,#f2edf5);
+ border:1px solid #e4d3e2;border-radius:14px;color:#685770;
+}
+.pet-list-item small,.wardrobe-item small{color:#948397}
+.wardrobe-item button{padding:7px 10px}
+.wardrobe-grid{gap:9px}
+.social-panel{background:linear-gradient(145deg,#edf5f8,#f8eaf2);border-color:#fff}
+.social-panel .social-block{border-top-color:#dbcbdc}
+.social-pill{border-color:#d4b8d2;color:#866d8b;background:#fff8}
+.social-live{border-color:#d9bfd8;background:#fff8}
+.social-room-stage{border:3px solid #fff;box-shadow:0 3px 0 #c9b0ce}
+.social-room-stage.theme-cozy{background:linear-gradient(#c6e4f1,#eadbed 70%,#f4cbb6 70%,#e9b9b0)}
+.social-room-stage.theme-beach{background:linear-gradient(#a8d9ed,#ffe4c5 66%,#f2cba8 66%,#e6b28f)}
+.social-room-stage.theme-disco{background:linear-gradient(#a8c8e8,#e7b9d2 65%,#b895c7 65%,#9879ad)}
+.social-room-stage.theme-space{background:radial-gradient(circle at 75% 22%,#fff0c7 0 2px,transparent 3px),radial-gradient(circle at 22% 30%,#fff 0 1px,transparent 2px),linear-gradient(#8eafd2,#b8a8cf 70%,#8d7ca7 70%)}
+.social-room-stage.theme-forest{background:linear-gradient(#c5e1d7,#e4e6c8 68%,#d9b9a2 68%,#bd9b8d)}
+.social-room-stage.theme-winter{background:linear-gradient(#b8dff0,#edf5f7 68%,#d8eaf0 68%,#b7d7e3)}
+.social-room-stage.theme-halloween{background:linear-gradient(#c9b6d7,#e7bac1 68%,#c79eaa 68%,#a9859d)}
+.social-room-stage.theme-birthday{background:linear-gradient(#f2c7d9,#d7c8ec 68%,#e4acc8 68%,#c88db3)}
+.social-room-stage.theme-picnic{background:linear-gradient(#c7e4c8,#f4e9bf 68%,#d3dfa8 68%,#b5c78e)}
+.social-room-stage.theme-pajama{background:linear-gradient(#b7c8e8,#d8c9eb 70%,#aaa1d0 70%,#8f88b5)}
+.social-room-stage.theme-new_year{background:linear-gradient(#9fb9dc,#c9dff0 70%,#e9f0f3 70%,#c2dbe5)}
+.social-room-stage.theme-animal_club{background:linear-gradient(#c4dfd4,#e8dfc7 70%,#cdb99a 70%,#ad987b)}
+.hatch-overlay{background:#796b8bd9;backdrop-filter:blur(8px)}
+.hatch-card{background:radial-gradient(circle at 50% 15%,#fff1e7,#f3dfe9 65%,#dcecf4);border:3px solid #fff;box-shadow:0 7px 0 #c39cbd,0 20px 55px #4f3e5e55}
+.hatch-title{color:#765d7c}
+.hatch-copy{color:#806f88}
+.hatch-close{margin-top:16px}
+.pet-room.theme-cloud_nook{background-image:linear-gradient(#ffffff44 2px,transparent 2px),linear-gradient(90deg,#ffffff44 2px,transparent 2px),linear-gradient(180deg,#b9dff0,#d9d8ed 72%,#f0cbbd 72%,#e2b4ad)}
+.pet-room.theme-cloud_nook .room-window{background:linear-gradient(#a9d8ed,#ffe1c9);border-color:#fff}
+.pet-room.theme-cloud_nook .room-shelf{background:#e6c3aa}
+.pet-room.theme-cloud_nook .room-plant{filter:drop-shadow(0 0 5px #fff)}
+#ownerPremiumPanel .pet-panel,.pet-panel{color:#5c4c65}
+@media(max-width:380px){
+ main{padding-bottom:12px}header{border-radius:23px;padding:20px 13px}
+ .pet-panel,.onboarding{padding:14px}.egg-card{border-radius:18px}
+ .pet-room{height:190px}.pet-stats{gap:7px}.pet-stat{padding:9px}
+}
+@media(prefers-reduced-motion:reduce){.egg,.pet-avatar,.hatch-egg,.hatch-creature{animation:none!important}}
+
 </style>
 </head>
 <body>
