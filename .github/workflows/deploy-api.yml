@@ -45,8 +45,8 @@ jobs:
             let raw = "";
             for await (const chunk of process.stdin) raw += chunk;
             const result = JSON.parse(raw);
-            if (result.ok !== true || String(result.bot_username || "").toLowerCase() !== "rinumibot") {
-              console.error("Production Telegram token identity check failed; username did not match @RinumiBot.");
+            if (result.ok !== true || String(result.bot_username || "").toLowerCase() !== "rinumibot" || String(result.bot_id || "") !== "9005472389") {
+              console.error("Production Telegram token identity check failed; username or bot ID did not match @RinumiBot.");
               process.exit(1);
             }
             console.log(JSON.stringify({ ok: true, bot_username: result.bot_username, bot_id: result.bot_id }));
