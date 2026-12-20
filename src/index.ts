@@ -1666,11 +1666,13 @@ export default {
         const now = Date.now();
         const petId = crypto.randomUUID();
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE pair_egg_selections SET status = 'confirmed', confirmed_by_user_id = ?, confirmed_at = ? WHERE id = ? AND pair_id = ? AND status = 'pending' AND proposed_by_user_id <> ?")
-            .bind(user.id, now, selection.id, membership!.pair_id, user.id),
-          env.DB.prepare("INSERT INTO pets (id, pair_id, egg_id, species_key, total_points, stage_key, created_at, updated_at) SELECT ?, ?, ?, ?, 0, 'egg', ?, ? WHERE EXISTS (SELECT 1 FROM pair_egg_selections WHERE id = ? AND status = 'confirmed' AND confirmed_by_user_id = ?) AND NOT EXISTS (SELECT 1 FROM pets WHERE pair_id = ?)")
-            .bind(petId, membership!.pair_id, selection.egg_id, secret.species_key, now, now, selection.id, user.id, membership!.pair_id)
+          env.DB.prepare("INSERT INTO pets (id, pair_id, egg_id, species_key, total_points, stage_key, created_at, updated_at) SELECT ?, ?, ?, ?, 0, 'egg', ?, ? WHERE EXISTS (SELECT 1 FROM pair_egg_selections WHERE id = ? AND pair_id = ? AND status = 'pending' AND proposed_by_user_id <> ?) AND NOT EXISTS (SELECT 1 FROM pets WHERE pair_id = ?)")
+            .bind(petId, membership!.pair_id, selection.egg_id, secret.species_key, now, now, selection.id, membership!.pair_id, user.id, membership!.pair_id),
+          env.DB.prepare("UPDATE pair_egg_selections SET status = 'confirmed', confirmed_by_user_id = ?, confirmed_at = ? WHERE id = ? AND pair_id = ? AND status = 'pending' AND proposed_by_user_id <> ? AND EXISTS (SELECT 1 FROM pets WHERE id = ? AND pair_id = ? AND egg_id = ?)")
+            .bind(user.id, now, selection.id, membership!.pair_id, user.id, petId, membership!.pair_id, selection.egg_id)
         ]);
+        // A no-op SQL statement does not abort D1.batch(). Check both writes explicitly:
+        // the pet is inserted first, and the selection is confirmed only when that exact pet exists.
         if (!results[0].meta.changes || !results[1].meta.changes) return json({ error: "selection_race_lost" }, 409);
         return json({ ok: true, status: "confirmed", pet_created: true });
       }
