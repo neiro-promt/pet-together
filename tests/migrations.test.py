@@ -1,5 +1,7 @@
 import sqlite3
 import unittest
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -220,20 +222,62 @@ class MigrationChainTests(unittest.TestCase):
         }
         self.assertIn("expires_at", columns)
 
-    def test_foreign_keys_are_consistent(self):
-        for table in (
-            "pair_members", "pair_egg_selections", "pets", "activity_events",
-            "pair_invites", "member_privacy_consents",
-            "pair_group_link_confirmations",
-        ):
-            violations = self.db.execute(
-                f"PRAGMA foreign_key_check('{table}')"
-            ).fetchall()
-            self.assertEqual(violations, [], f"Foreign key violations in {table}")
+    def test_creature_sprite_atlases_are_valid_xml_and_complete(self):
+        expected_species = [
+            "foxling", "owlcat", "mossbun", "shadowwolf", "deerling",
+            "drakepup", "raccoonix", "axolup", "penguinny", "turtlizard",
+        ]
+        expected_stages = [
+            "baby", "grown_baby", "young", "teen", "adult", "ancient",
+        ]
+        namespace = "{http://www.w3.org/2000/svg}"
+        atlas_path = ROOT / "assets" / "creatures" / "evolution-sprites.svg"
+        roster_path = ROOT / "assets" / "creatures" / "creature-roster.svg"
+        atlas = ET.parse(atlas_path).getroot()
+        roster = ET.parse(roster_path).getroot()
 
+        self.assertEqual(atlas.attrib.get("viewBox"), "0 0 320 192")
+        self.assertEqual(roster.attrib.get("viewBox"), "0 0 320 32")
+        cells = atlas.findall(f"{namespace}g")
+        roster_cells = roster.findall(f"{namespace}g")
+        self.assertEqual(len(cells), 60)
+        self.assertEqual(len(roster_cells), 10)
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
+        expected_pairs = [
+            (species, stage)
+            for stage in expected_stages
+            for species in expected_species
+        ]
+        actual_pairs = [
+            (cell.attrib.get("data-species"), cell.attrib.get("data-stage"))
+            for cell in cells
+        ]
+        self.assertEqual(actual_pairs, expected_pairs)
+
+        features = {cell.attrib.get("data-feature") for cell in cells}
+        self.assertEqual(len(features), 10)
+        for species in expected_species:
+            species_cells = [cell for cell in cells if cell.attrib.get("data-species") == species]
+            self.assertEqual(len(species_cells), 6)
+            self.assertEqual(
+                {cell.attrib.get("data-stage") for cell in species_cells},
+                set(expected_stages),
+            )
+
+        def geometry_signature(cell):
+            inner = ET.tostring(cell[0], encoding="unicode")
+            return re.sub(r'\s(?:fill|stroke|stroke-width)="[^"]+"', "", inner)
+
+        adult_cells = [cell for cell in cells if cell.attrib.get("data-stage") == "adult"]
+        self.assertEqual(
+            len({geometry_signature(cell) for cell in adult_cells}),
+            10,
+            "each animal must have a distinct silhouette, not only a different palette",
+        )
+        self.assertEqual(
+            [cell.attrib.get("data-species") for cell in roster_cells],
+            expected_species,
+        )
 
     def test_cosmetic_gifts_are_explicitly_giftable_and_idempotent(self):
         columns = {
@@ -250,3 +294,18 @@ if __name__ == "__main__":
             for index in indexes if index[2]
         ]
         self.assertIn(("sender_pair_id", "idempotency_key"), unique_columns)
+
+    def test_foreign_keys_are_consistent(self):
+        for table in (
+            "pair_members", "pair_egg_selections", "pets", "activity_events",
+            "pair_invites", "member_privacy_consents",
+            "pair_group_link_confirmations",
+        ):
+            violations = self.db.execute(
+                f"PRAGMA foreign_key_check('{table}')"
+            ).fetchall()
+            self.assertEqual(violations, [], f"Foreign key violations in {table}")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
