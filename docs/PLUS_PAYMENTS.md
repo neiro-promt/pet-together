@@ -16,8 +16,8 @@
 3. It creates a cryptographically random opaque payload, stores only its SHA-256 hash, binds it to the pair and payer, and asks Telegram `createInvoiceLink` for an XTR recurring invoice.
 4. The invoice is 200 Stars by default (configurable via `PLUS_MONTHLY_STARS`, within Telegram's 1–10,000 Stars limit) and uses Telegram's required 2,592,000-second period.
 5. The Mini App opens the returned invoice using Telegram WebApp `openInvoice`.
-6. Telegram sends `pre_checkout_query`. The Worker checks payload hash, payer ID, currency, amount and pending-intent expiry, then answers the query.
-7. Only `successful_payment` grants Plus. The Worker verifies the same fields, records the unique charge ID, stores the payer and paid-through expiry, and activates the pair entitlement in a D1 batch.
+6. Telegram sends `pre_checkout_query`. The Worker checks payload hash, payer ID, currency, amount and pending-intent expiry, persists `precheckout_approved_at`, then answers the query.
+7. Only `successful_payment` grants Plus. The Worker verifies the server-side invoice intent, records the unique charge ID, stores the payer and paid-through expiry, and activates the pair entitlement in a D1 batch. A delayed paid webhook is still reconciled if the Mini App locally revoked the invoice after Telegram had already approved pre-checkout.
 8. Recurring payments use the same invoice payload but create a new transaction row for each unique Telegram charge ID.
 9. Telegram subscription-state updates keep the auto-renew flag in sync. Refund updates mark the charge refunded and revoke Plus only when that charge is the current entitlement charge.
 
@@ -26,6 +26,7 @@
 - An invoice payload is never trusted by itself; its hash must match a server-side intent.
 - The intent is bound to the exact payer, pair, amount and XTR currency.
 - Unpaid invoice intents expire after 15 minutes.
+- Pre-checkout approval is persisted before answering Telegram. A locally revoked intent can be fulfilled only if that approval marker exists; a revoked invoice that never passed pre-checkout cannot grant Plus.
 - Only one pending or active recurring Plus invoice intent is allowed per pair.
 - A new invoice cannot be created while the pair already has an unexpired Plus entitlement.
 - Replayed charge IDs do not create a second transaction or extend access.
@@ -41,7 +42,7 @@
 ## Launch gates still outstanding
 
 - Production Cloudflare Worker and D1 database are not deployed.
-- Migration files 0001–0012 must be applied to the production D1 database in order.
+- All migration files 0001–0027 must be applied to the production D1 database in order.
 - Telegram bot token and webhook secret must be configured as Cloudflare secrets.
 - The webhook must be registered with Telegram and include payment/subscription updates.
 - Cloudflare Pages must be configured to call the deployed Worker origin.
