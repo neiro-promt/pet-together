@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 15:
-            raise AssertionError(f"Expected 15 ordered migrations, found {len(files)}")
+        if len(files) != 16:
+            raise AssertionError(f"Expected 16 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -55,6 +55,21 @@ class MigrationChainTests(unittest.TestCase):
         self.assertEqual(public_count, 10)
         self.assertEqual(secret_count, 10)
 
+
+
+    def test_social_schema_supports_friendship_rooms_parties_clubs_and_federation(self):
+        tables = {row[0] for row in self.db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()}
+        self.assertTrue({
+            "social_pet_profiles", "social_friend_requests", "social_friendships",
+            "social_rooms", "social_room_members", "social_room_events",
+            "social_parties", "social_clubs", "social_club_members",
+            "federation_apps", "federation_authorization_codes",
+            "federation_access_tokens",
+        }.issubset(tables))
+        checks = self.db.execute("PRAGMA foreign_key_check").fetchall()
+        self.assertEqual(checks, [])
 
     def test_new_roster_is_seeded_in_the_approved_egg_order(self):
         rows = self.db.execute(
