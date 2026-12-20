@@ -250,6 +250,7 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(plusQuest?.completed_at).not.toBeNull();
 
       const firstChargeId = "test-charge-710009812";
+      const renewalExpirySeconds = Math.floor(Date.now() / 1000) + 2 * 2592000;
       const renewalResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
         headers: {
@@ -268,7 +269,7 @@ describe("Pet Together Worker + local D1 integration", () => {
               invoice_payload: payload,
               telegram_payment_charge_id: "renewal-charge-710009815",
               is_recurring: true,
-              subscription_expiration_date: Math.floor(Date.now() / 1000) + 2 * 2592000
+              subscription_expiration_date: renewalExpirySeconds
             }
           }
         })
@@ -279,6 +280,36 @@ describe("Pet Together Worker + local D1 integration", () => {
       ).bind(pairId).first<any>();
       expect(chargeState?.provider_charge_id).toBe("renewal-charge-710009815");
       expect(chargeState?.subscription_charge_id).toBe(firstChargeId);
+
+      const mismatchedRefund = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009818,
+          message: {
+            message_id: 818,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            refunded_payment: {
+              currency: "XTR",
+              total_amount: 1,
+              invoice_payload: payload,
+              telegram_payment_charge_id: "renewal-charge-710009815"
+            }
+          }
+        })
+      }));
+      expect(mismatchedRefund.status).toBe(200);
+      const mismatchResult = await mismatchedRefund.json() as any;
+      expect(mismatchResult.reason).toBe("refund_mismatch");
+      const afterMismatchedRefund = await env.DB.prepare(
+        "SELECT tier_key, status FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(afterMismatchedRefund?.tier_key).toBe("plus");
+      expect(afterMismatchedRefund?.status).toBe("active");
 
       const refundedOlderCharge = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
@@ -366,6 +397,38 @@ describe("Pet Together Worker + local D1 integration", () => {
       ).bind(pairId).first<any>();
       expect(refundedIntent?.status).toBe("revoked");
       expect(refundedIntent?.precheckout_approved_at).toBeNull();
+
+      const replayedPayment = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009819,
+          message: {
+            message_id: 819,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            successful_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: payload,
+              telegram_payment_charge_id: "renewal-charge-710009815",
+              is_recurring: true,
+              subscription_expiration_date: renewalExpirySeconds
+            }
+          }
+        })
+      }));
+      expect(replayedPayment.status).toBe(200);
+      const replayResult = await replayedPayment.json() as any;
+      expect(replayResult.reason).toBe("charge_already_refunded");
+      const afterReplay = await env.DB.prepare(
+        "SELECT tier_key, status FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(afterReplay?.tier_key).toBe("free");
+      expect(afterReplay?.status).toBe("refunded");
     } finally {
       vi.unstubAllGlobals();
     }
