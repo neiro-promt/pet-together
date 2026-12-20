@@ -951,17 +951,21 @@ export default {
         if (url.pathname === "/api/premium/owner/invites/revoke" && request.method === "POST") {
           const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
           const id=String(parsed.value?.invite_id||""),now=Date.now();
-          const changed=await env.DB.prepare("UPDATE premium_invites SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,id).run();
-          if(!changed.meta.changes)return json({error:"invite_not_active"},404);
-          await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,invite_id,note,created_at) VALUES (?,'invite_revoked',?,?,'Owner revoked invitation',?)").bind(crypto.randomUUID(),user.id,id,now).run();
+          const revoked=await env.DB.batch([
+            env.DB.prepare("UPDATE premium_invites SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,id),
+            env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,invite_id,note,created_at) SELECT ?,'invite_revoked',?,id,'Owner revoked invitation',? FROM premium_invites WHERE id=? AND revoked_at=?").bind(crypto.randomUUID(),user.id,now,id,now)
+          ]);
+          if(!revoked[0].meta.changes)return json({error:"invite_not_active"},404);
           return json({ok:true});
         }
         if (url.pathname === "/api/premium/owner/grants/revoke" && request.method === "POST") {
           const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
           const id=String(parsed.value?.grant_id||""),reason=typeof parsed.value?.reason==="string"?parsed.value.reason.trim().slice(0,240):"Owner revoked gift Premium",now=Date.now();
-          const grant=await env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason=? WHERE id=? AND source='gift' AND revoked_at IS NULL RETURNING telegram_user_id,category").bind(now,reason,id).first();
-          if(!grant)return json({error:"active_gift_grant_not_found"},404);
-          await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,grant_id,note,created_at) VALUES (?,'revoke',?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,grant.telegram_user_id,grant.category,id,reason,now).run();
+          const revoked=await env.DB.batch([
+            env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason=? WHERE id=? AND source='gift' AND revoked_at IS NULL").bind(now,reason,id),
+            env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,grant_id,note,created_at) SELECT ?,'revoke',?,telegram_user_id,category,id,?,? FROM premium_user_grants WHERE id=? AND source='gift' AND revoked_at=? AND revoked_reason=?").bind(crypto.randomUUID(),user.id,reason,now,id,now,reason)
+          ]);
+          if(!revoked[0].meta.changes)return json({error:"active_gift_grant_not_found"},404);
           return json({ok:true});
         }
         if (url.pathname === "/api/premium/owner/users" && request.method === "GET") {
