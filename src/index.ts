@@ -378,10 +378,10 @@ async function handleSubscriptionStateUpdate(subscription: any, updateId: number
 async function handleRefundedPayment(message: any, updateId: number, env: Env): Promise<Response> {
   const payment = message.refunded_payment;
   const chargeId = typeof payment?.telegram_payment_charge_id === "string" ? payment.telegram_payment_charge_id : "";
-  const payerId = String(message.from?.id || "");
+  const payerId = message.from?.id == null ? null : String(message.from.id);
   const payload = typeof payment?.invoice_payload === "string" ? payment.invoice_payload : "";
   const amount = Number(payment?.total_amount);
-  if (!chargeId || !payerId || !payload || payment?.currency !== "XTR" ||
+  if (!chargeId || !payload || payment?.currency !== "XTR" ||
       !Number.isSafeInteger(amount) || amount <= 0) {
     return json({ error: "invalid_refunded_payment" }, 400);
   }
@@ -394,7 +394,7 @@ async function handleRefundedPayment(message: any, updateId: number, env: Env): 
     console.error("plus_refund_charge_not_found", updateId);
     return json({ ok: true, ignored: true, reason: "charge_not_found" });
   }
-  if (transaction.payer_telegram_user_id !== payerId || transaction.amount_stars !== amount ||
+  if ((payerId !== null && transaction.payer_telegram_user_id !== payerId) || transaction.amount_stars !== amount ||
       transaction.currency !== "XTR" || transaction.invoice_payload_hash !== payloadHash) {
     console.error("plus_refund_mismatch", updateId);
     return json({ ok: true, ignored: true, reason: "refund_mismatch" });
