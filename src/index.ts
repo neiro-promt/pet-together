@@ -1287,6 +1287,73 @@ export default {
         return json({ items: inventory.results });
       }
 
+      if (url.pathname === "/api/pair/wardrobe" && request.method === "GET") {
+        const equipped = await env.DB.prepare(
+          "SELECT e.slot_key, e.item_id, c.title, c.rarity FROM pair_equipped_items e JOIN shop_catalog c ON c.item_id = e.item_id WHERE e.pair_id = ? ORDER BY e.slot_key"
+        ).bind(membership!.pair_id).all();
+        return json({ equipped: equipped.results });
+      }
+
+      if (url.pathname === "/api/pair/wardrobe/equip" && request.method === "POST") {
+        const parsed = await readBoundedJson(request);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.value as { slot_key?: string; item_id?: string };
+        const slots = ["head","neck","body","back","face","effect"];
+        if (!body || typeof body.slot_key !== "string" || !slots.includes(body.slot_key) ||
+            typeof body.item_id !== "string" || !/^[a-z0-9_]{1,64}$/.test(body.item_id)) {
+          return json({ error: "valid_slot_and_item_required" }, 400);
+        }
+        const owned = await env.DB.prepare(
+          "SELECT 1 AS ok FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? AND i.item_id = ? AND c.category IN ('accessory','effect')"
+        ).bind(membership!.pair_id,body.item_id).first();
+        if (!owned) return json({ error: "item_not_owned_or_not_wearable" }, 403);
+        const now = Date.now();
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM pair_equipped_items WHERE pair_id = ? AND item_id = ?").bind(membership!.pair_id,body.item_id),
+          env.DB.prepare("INSERT INTO pair_equipped_items (pair_id, slot_key, item_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(pair_id, slot_key) DO UPDATE SET item_id = excluded.item_id, updated_at = excluded.updated_at")
+            .bind(membership!.pair_id,body.slot_key,body.item_id,now)
+        ]);
+        return json({ ok: true, slot_key: body.slot_key, item_id: body.item_id });
+      }
+
+      if (url.pathname === "/api/pair/wardrobe/unequip" && request.method === "POST") {
+        const parsed = await readBoundedJson(request);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const slot = parsed.value?.slot_key;
+        if (typeof slot !== "string" || !["head","neck","body","back","face","effect"].includes(slot)) return json({ error: "valid_slot_required" }, 400);
+        const result = await env.DB.prepare("DELETE FROM pair_equipped_items WHERE pair_id = ? AND slot_key = ?")
+          .bind(membership!.pair_id,slot).run();
+        return json({ ok: true, removed: Boolean(result.meta.changes) });
+      }
+
+      if (url.pathname === "/api/pair/room" && request.method === "POST") {
+        const parsed = await readBoundedJson(request);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.value as { room_theme?: string; placed_items?: string[] };
+        const theme = body?.room_theme || "starter_room";
+        const placed = body?.placed_items || [];
+        if (typeof theme !== "string" || !["starter_room","cloud_nook"].includes(theme) ||
+            !Array.isArray(placed) || placed.length > 8 ||
+            placed.some((id: unknown) => typeof id !== "string" || !/^[a-z0-9_]{1,64}$/.test(id))) {
+          return json({ error: "invalid_room_layout" }, 400);
+        }
+        if (theme === "cloud_nook") {
+          const ownsTheme = await env.DB.prepare("SELECT 1 AS ok FROM pair_inventory WHERE pair_id = ? AND item_id = 'room_cloud_nook'").bind(membership!.pair_id).first();
+          if (!ownsTheme) return json({ error: "room_theme_not_owned" }, 403);
+        }
+        if (placed.length) {
+          const placeholders = placed.map(() => "?").join(",");
+          const owned = await env.DB.prepare(
+            "SELECT COUNT(*) AS count FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? AND c.category = 'room' AND i.item_id IN ("+placeholders+")"
+          ).bind(membership!.pair_id,...placed).first<{count:number}>();
+          if ((owned?.count || 0) !== new Set(placed).size) return json({ error: "room_items_not_owned" }, 403);
+        }
+        const now = Date.now();
+        await env.DB.prepare("INSERT INTO room_layout (pair_id, room_theme, placed_items_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(pair_id) DO UPDATE SET room_theme = excluded.room_theme, placed_items_json = excluded.placed_items_json, updated_at = excluded.updated_at")
+          .bind(membership!.pair_id,theme,JSON.stringify([...new Set(placed)]),now).run();
+        return json({ ok: true, room_theme: theme, placed_items: [...new Set(placed)] });
+      }
+
       if (url.pathname === "/api/pair/quests/claim" && request.method === "POST") {
         const parsedBody = await readBoundedJson(request);
         if (!parsedBody.ok) return json({ error: parsedBody.error }, parsedBody.status);
