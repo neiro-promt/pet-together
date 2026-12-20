@@ -116,7 +116,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   const diagnostics: TelegramAuthDiagnostics = {
     worker_revision: WORKER_REVISION, request_id: requestId,
     init_data_present: initData.length > 0, init_data_bytes: new TextEncoder().encode(initData).byteLength,
-    raw_plus_count: (initData.match(/\\+/g) || []).length,
+    raw_plus_count: (initData.match(/\+/g) || []).length,
     raw_percent_escape_count: (initData.match(/%[0-9a-fA-F]{2}/g) || []).length,
     raw_space_count: (initData.match(/ /g) || []).length,
     url_params_roundtrip_changed: params.toString() !== initData,
