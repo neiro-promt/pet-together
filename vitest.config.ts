@@ -19,6 +19,8 @@ export default defineConfig({
             PLUS_MONTHLY_STARS: "200",
             ROOM_SESSION_SECRET: "synthetic-room-session-secret-with-at-least-32-bytes",
             MODERATION_API_TOKEN: "synthetic-moderation-token-at-least-32-bytes",
+            OWNER_TELEGRAM_ID: "710000001",
+            TELEGRAM_BOT_USERNAME: "pet_together_test_bot",
             TEST_MIGRATIONS: migrations
           }
         }
