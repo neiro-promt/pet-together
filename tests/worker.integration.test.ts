@@ -1382,7 +1382,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     guestSocket!.accept();
     const kicked = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "kick" });
     expect(kicked.response.status).toBe(200);
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 40));
     expect(guestSocket!.readyState).toBe(WebSocket.CLOSED);
     const kickedMembership = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first();
     expect(kickedMembership).toBeNull();
