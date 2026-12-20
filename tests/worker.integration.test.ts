@@ -16,14 +16,14 @@ async function signInitData(userId: number): Promise<string> {
     user: JSON.stringify({ id: userId, first_name: "Test" })
   });
   const dataCheckString = [...params.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
   const webAppDataKey = await crypto.subtle.importKey(
-    "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    "raw", encoder.encode(BOT_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
-  const secret = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(BOT_TOKEN));
+  const secret = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode("WebAppData"));
   const signingKey = await crypto.subtle.importKey(
     "raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
