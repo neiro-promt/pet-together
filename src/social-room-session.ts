@@ -95,7 +95,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     const participants = this.ctx.getWebSockets("room:" + claims.room_id)
       .map(socket => socket.deserializeAttachment() as Participant)
       .filter(item => item && item.pet_id !== claims.pet_id);
-    safeSend(server, { type: "snapshot", room_id: claims.room_id, participants: participants.map(this.publicParticipant) });
+    safeSend(server, { type: "snapshot", room_id: claims.room_id, participants: [...participants, participant].map(this.publicParticipant) });
     this.broadcast(claims.room_id, {
       type: "presence", event: "joined", participant: this.publicParticipant(participant)
     }, server);
