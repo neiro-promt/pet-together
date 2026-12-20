@@ -90,7 +90,7 @@ async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBu
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-const WORKER_REVISION = "auth-ed25519-diagnostics-2026-12-20-02";
+const WORKER_REVISION = "auth-hmac-signature-countercheck-2026-12-20-03";
 
 type TelegramAuthDiagnostics = {
   worker_revision: string; request_id: string; init_data_present: boolean; init_data_bytes: number;
@@ -99,7 +99,8 @@ type TelegramAuthDiagnostics = {
   has_user: boolean; has_auth_date: boolean; has_query_id: boolean;
   data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
   auth_date_age_seconds: number | null; bot_token_configured: boolean; telegram_bot_id_configured: boolean;
-  ed25519_signature_valid: boolean | null; ed25519_check_stage: string; failure_stage: string;
+  ed25519_signature_valid: boolean | null; ed25519_check_stage: string;
+  hmac_hash_match_without_signature: boolean | null; failure_stage: string;
 };
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
 
@@ -169,7 +170,8 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
     data_check_string_bytes: null, hmac_calculated: false, hash_match: null,
     auth_date_age_seconds: authDate === null ? null : now - authDate,
     bot_token_configured: Boolean(botToken), telegram_bot_id_configured: Boolean(botId),
-    ed25519_signature_valid: null, ed25519_check_stage: "not_checked", failure_stage: "input"
+    ed25519_signature_valid: null, ed25519_check_stage: "not_checked",
+    hmac_hash_match_without_signature: null, failure_stage: "input"
   };
   const fail = (reason: string): TelegramAuthResult => {
     diagnostics.failure_stage = reason;
@@ -195,6 +197,16 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   diagnostics.data_check_string_bytes = new TextEncoder().encode(dataCheckString).byteLength;
   const secretKey = await hmac("WebAppData", botToken);
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
+  // Diagnostic-only counterfactual: calculate HMAC with signature omitted.
+  // This result is never used to authorize a request.
+  const withoutSignature = [...params.entries()]
+    .filter(([key]) => key !== "signature")
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, value]) => key + "=" + value)
+    .join("\n");
+  const alternateHash = hex(await hmac(secretKey, withoutSignature));
+  diagnostics.hmac_hash_match_without_signature = alternateHash.length === receivedHash.length
+    && alternateHash === receivedHash;
   diagnostics.hmac_calculated = true;
   if (calculatedHash.length !== receivedHash.length) {
     diagnostics.failure_stage = "hash_length_mismatch"; diagnostics.hash_match = false;
