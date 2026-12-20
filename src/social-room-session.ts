@@ -1,0 +1,201 @@
+import { DurableObject } from "cloudflare:workers";
+
+interface RoomEnv {
+  ROOM_SESSION_SECRET?: string;
+}
+
+interface RoomTicket {
+  room_id: string;
+  pet_id: string;
+  pair_id: string;
+  display_name: string;
+  species_key: string | null;
+  stage_key: string;
+  exp: number;
+  nonce: string;
+}
+
+interface Participant extends RoomTicket {
+  joined_at: number;
+  message_window_at: number;
+  message_count: number;
+  x: number;
+  y: number;
+  action: string;
+}
+
+const ACTIONS = new Set(["idle","wave","dance","sit","sleep","play","cheer"]);
+const EMOTES = new Set(["hello","heart","laugh","sparkle","clap","wow","sad"]);
+
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+function encodeBase64Url(value: ArrayBuffer): string {
+  return btoa(String.fromCharCode(...new Uint8Array(value)))
+    .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+async function verifyTicket(ticket: string, secret: string): Promise<RoomTicket | null> {
+  if (ticket.length > 3000) return null;
+  const parts = ticket.split(".");
+  if (parts.length !== 2) return null;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+    );
+    const valid = await crypto.subtle.verify("HMAC", key, decodeBase64Url(parts[1]), new TextEncoder().encode(parts[0]));
+    if (!valid) return null;
+    const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0]))) as RoomTicket;
+    if (!claims || typeof claims.room_id !== "string" || typeof claims.pet_id !== "string" ||
+        typeof claims.pair_id !== "string" || typeof claims.display_name !== "string" ||
+        typeof claims.exp !== "number" || claims.exp <= Date.now() ||
+        typeof claims.stage_key !== "string" || claims.display_name.length > 40) return null;
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+function safeSend(socket: WebSocket, payload: unknown): void {
+  try { socket.send(JSON.stringify(payload)); } catch { /* disconnected peer */ }
+}
+
+export class SocialRoomSession extends DurableObject<RoomEnv> {
+  constructor(ctx: DurableObjectState, env: RoomEnv) {
+    super(ctx, env);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("WebSocket upgrade required", { status: 426 });
+    }
+    const secret = this.env.ROOM_SESSION_SECRET || "";
+    if (secret.length < 32) return new Response("Realtime room service is not configured", { status: 503 });
+    const claims = await verifyTicket(new URL(request.url).searchParams.get("ticket") || "", secret);
+    if (!claims) return new Response("Invalid or expired room ticket", { status: 401 });
+
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    const participant: Participant = {
+      ...claims,
+      joined_at: Date.now(),
+      message_window_at: Date.now(),
+      message_count: 0,
+      x: 50,
+      y: 78,
+      action: "idle"
+    };
+    this.ctx.acceptWebSocket(server, ["room:" + claims.room_id]);
+    server.serializeAttachment(participant);
+
+    const participants = this.ctx.getWebSockets("room:" + claims.room_id)
+      .map(socket => socket.deserializeAttachment() as Participant)
+      .filter(item => item && item.pet_id !== claims.pet_id);
+    safeSend(server, { type: "snapshot", room_id: claims.room_id, participants: participants.map(this.publicParticipant) });
+    this.broadcast(claims.room_id, {
+      type: "presence", event: "joined", participant: this.publicParticipant(participant)
+    }, server);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
+    if (raw.length > 1024) {
+      safeSend(socket, { type: "error", error: "message_too_large" });
+      return;
+    }
+    let body: any;
+    try { body = JSON.parse(raw); } catch {
+      safeSend(socket, { type: "error", error: "invalid_message" });
+      return;
+    }
+    const participant = socket.deserializeAttachment() as Participant | null;
+    if (!participant) {
+      safeSend(socket, { type: "error", error: "session_missing" });
+      socket.close(4401, "session missing");
+      return;
+    }
+    const now = Date.now();
+    if (now - participant.message_window_at >= 5000) {
+      participant.message_window_at = now;
+      participant.message_count = 0;
+    }
+    participant.message_count += 1;
+    if (participant.message_count > 12) {
+      safeSend(socket, { type: "error", error: "rate_limited" });
+      socket.serializeAttachment(participant);
+      return;
+    }
+
+    let event: Record<string, unknown> | null = null;
+    if (body?.type === "move") {
+      const x = Number(body.x);
+      const y = Number(body.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 5 || x > 95 || y < 45 || y > 88) {
+        safeSend(socket, { type: "error", error: "invalid_position" });
+        return;
+      }
+      participant.x = Math.round(x);
+      participant.y = Math.round(y);
+      participant.action = "idle";
+      event = { type: "move", pet_id: participant.pet_id, x: participant.x, y: participant.y, action: participant.action };
+    } else if (body?.type === "action" && typeof body.action === "string" && ACTIONS.has(body.action)) {
+      participant.action = body.action;
+      event = { type: "action", pet_id: participant.pet_id, action: participant.action };
+    } else if (body?.type === "emote" && typeof body.emote === "string" && EMOTES.has(body.emote)) {
+      event = { type: "emote", pet_id: participant.pet_id, emote: body.emote };
+    } else if (body?.type === "ping") {
+      safeSend(socket, { type: "pong", at: now });
+      socket.serializeAttachment(participant);
+      return;
+    } else {
+      safeSend(socket, { type: "error", error: "unsupported_event" });
+      return;
+    }
+
+    socket.serializeAttachment(participant);
+    this.broadcast(participant.room_id, event, socket);
+  }
+
+  async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
+    const participant = socket.deserializeAttachment() as Participant | null;
+    if (participant) {
+      this.broadcast(participant.room_id, {
+        type: "presence", event: "left", pet_id: participant.pet_id
+      }, socket);
+    }
+    if (code >= 1000 && code < 5000 && ![1004,1005,1006,1015].includes(code)) {
+      try { socket.close(code, reason); } catch { /* already closed */ }
+    } else {
+      try { socket.close(); } catch { /* already closed */ }
+    }
+  }
+
+  async webSocketError(socket: WebSocket): Promise<void> {
+    try { socket.close(1011, "socket error"); } catch { /* already closed */ }
+  }
+
+  private publicParticipant(participant: Participant): Record<string, unknown> {
+    return {
+      pet_id: participant.pet_id,
+      display_name: participant.display_name,
+      species_key: participant.species_key,
+      stage_key: participant.stage_key,
+      x: participant.x,
+      y: participant.y,
+      action: participant.action
+    };
+  }
+
+  private broadcast(roomId: string, payload: unknown, except?: WebSocket): void {
+    for (const socket of this.ctx.getWebSockets("room:" + roomId)) {
+      if (socket === except) continue;
+      safeSend(socket, payload);
+    }
+  }
+}
