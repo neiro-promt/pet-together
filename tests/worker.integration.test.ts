@@ -34,6 +34,24 @@ async function signInitData(userId: number, includeSignature = false): Promise<s
   return params.toString();
 }
 
+it("verifies Telegram's published production Ed25519 initData example", async () => {
+  const publicKeyHex = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
+  const publicKeyBytes = Uint8Array.from(publicKeyHex.match(/.{2}/g) || [], byte => parseInt(byte, 16));
+  const publicKey = await crypto.subtle.importKey("raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]);
+  const signature = "zL-ucjNyREiHDE8aihFwpfR9aggP2xiAo3NSpfe-p7IbCisNlDKlo7Kb6G4D0Ao2mBrSgEk4maLSdv6MLIlADQ";
+  const normalized = signature.replaceAll("-", "+").replaceAll("_", "/");
+  const signatureBytes = Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));
+  const dataCheckString = [
+    "7342037359:WebAppData",
+    "auth_date=1733584787",
+    "chat_instance=8134722200314281151",
+    "chat_type=private",
+    'user={"id":279058397,"first_name":"Vladislav + - ? \\/","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true,"allows_write_to_pm":true,"photo_url":"https:\\/\\/t.me\\/i\\/userpic\\/320\\/4FPEE4tmP3ATHa57u6MqTDih13LTOiMoKoLDRG4PnSA.svg"}'
+  ].join("\n");
+  expect(signatureBytes).toHaveLength(64);
+  expect(await crypto.subtle.verify({ name: "Ed25519" }, publicKey, signatureBytes, encoder.encode(dataCheckString))).toBe(true);
+});
+
 it("supports WebCrypto Ed25519 verification in the Worker runtime", async () => {
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
   const message = encoder.encode("Rinumi Ed25519 runtime capability test");
