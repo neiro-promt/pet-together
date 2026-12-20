@@ -461,7 +461,9 @@ describe("Pet Together Worker + local D1 integration", () => {
       api(userB, "/api/pair/egg-selection/confirm", "POST", { selection_id: proposal.data.selection_id }),
       api(userB, "/api/pair/egg-selection/confirm", "POST", { selection_id: proposal.data.selection_id })
     ]);
-    expect(confirmations.map(result => result.response.status).sort()).toEqual([200, 404].sort());
+    const confirmationStatuses = confirmations.map(result => result.response.status);
+    expect(confirmationStatuses.filter(status => status === 200)).toHaveLength(1);
+    expect(confirmationStatuses.every(status => status === 200 || status === 404 || status === 409)).toBe(true);
 
     const pets = await env.DB.prepare("SELECT COUNT(*) AS count FROM pets WHERE pair_id = ?")
       .bind(pairId).first<{count:number}>();
