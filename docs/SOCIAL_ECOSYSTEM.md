@@ -159,3 +159,8 @@ The first version deliberately transfers only unique cosmetic catalog items, not
 ## Abuse report quota concurrency
 
 The per-pet limit of five reports per rolling 24-hour window is enforced atomically in the report insert statement. Concurrent requests cannot all pass a stale pre-insert count and exceed the quota; requests after the fifth accepted report receive HTTP 429.
+
+
+## Room action pacing
+
+To keep shared room feeds responsive and prevent event spam, each pet can publish at most one emote/action event per room per second. The write-side conditional insert enforces the cooldown atomically; rejected rapid repeats receive HTTP 429 and do not change the pet's presence state.
