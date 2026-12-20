@@ -122,12 +122,12 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(response.status).toBe(401);
   expect(data.auth_reason).toBe("hash_mismatch");
   expect(data.auth_diagnostics).toMatchObject({
-    worker_revision: "auth-ed25519-diagnostics-2026-12-20-02",
+    worker_revision: "auth-hmac-signature-countercheck-2026-12-20-03",
     init_data_present: true, has_hash: true, hash_length: 64, hash_is_hex: true,
     raw_plus_count: expect.any(Number), raw_percent_escape_count: expect.any(Number),
     raw_space_count: expect.any(Number), url_params_roundtrip_changed: false,
     has_signature: true, has_user: true, has_auth_date: true,
-    hmac_calculated: true, hash_match: false, ed25519_signature_valid: false,
+    hmac_calculated: true, hash_match: false, hmac_hash_match_without_signature: false, ed25519_signature_valid: false,
     ed25519_check_stage: "signature_invalid_for_configured_bot", failure_stage: "hash_mismatch"
   });
   expect(data.auth_diagnostics.field_names).toContain("signature");
