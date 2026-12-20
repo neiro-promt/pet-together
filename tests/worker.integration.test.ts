@@ -1373,6 +1373,8 @@ describe("Pet Together Worker + local D1 integration", () => {
     }
     const partyQuota = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
     expect(partyQuota.response.status).toBe(429);
+    await env.DB.prepare("DELETE FROM social_party_invitations WHERE inviter_pet_id = ? AND party_id = ? AND status = 'revoked' AND created_at > ?")
+      .bind(profileA.data.profile.pet_id,party.data.party_id,Date.now()-1000).run();
     const partyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
     expect(partyInvite.response.status).toBe(201);
     const duplicatePartyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
