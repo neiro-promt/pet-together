@@ -78,6 +78,27 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .social-pet-sprite{width:40px;height:40px;display:block;background-image:url("assets/creatures/evolution-sprites.svg");background-repeat:no-repeat;background-size:1000% 600%;image-rendering:pixelated;filter:drop-shadow(2px 3px 0 #30243c)}
 .social-pet-name{max-width:76px;padding:2px 4px;border-radius:5px;background:#30243cdd;color:white;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .social-pet-emote{position:absolute;top:-7px;right:-7px;padding:2px 4px;border-radius:8px;background:#fff2c9;color:#46345a;font-size:12px}
+.social-room-stage.theme-beach{background:linear-gradient(#65b8e9,#ffe0a6 66%,#eac17d 66%,#d49c62)}
+.social-room-stage.theme-disco{background:linear-gradient(#33245f,#8c4a9e 65%,#3b285d 65%,#261c43)}
+.social-room-stage.theme-space{background:radial-gradient(circle at 75% 22%,#fff0a5 0 2px,transparent 3px),radial-gradient(circle at 22% 30%,#fff 0 1px,transparent 2px),linear-gradient(#202b5d,#61548c 70%,#32284e 70%)}
+.social-room-stage.theme-forest{background:linear-gradient(#8ac69a,#d5d9a1 68%,#9c795d 68%,#70563f)}
+.social-room-stage.theme-winter{background:linear-gradient(#9ad4ed,#e4f2f6 68%,#b5d7e4 68%,#82aebe)}
+.social-room-stage.theme-halloween{background:linear-gradient(#4b365d,#9a5e5c 68%,#4c354b 68%,#30223c)}
+.social-room-stage.theme-birthday{background:linear-gradient(#f6b9d1,#c8b7e9 68%,#c88db3 68%,#9a668f)}
+.social-room-stage.theme-picnic{background:linear-gradient(#a7d8a1,#f3e5a5 68%,#a7c77d 68%,#78965e)}
+.social-room-stage.theme-cozy{background:linear-gradient(#8b92bd,#b6a7ca 70%,#8c728d 70%,#765d78)}
+.social-room-stage.theme-pajama{background:linear-gradient(#454a7d,#a69bc8 70%,#68618c 70%,#403a61)}
+.social-room-stage.theme-new_year{background:linear-gradient(#283b65,#7c9dc2 70%,#c8dce8 70%,#9bbbd0)}
+.social-room-stage.theme-animal_club{background:linear-gradient(#91b7a3,#d5c8a4 70%,#8d7a5e 70%,#62513f)}
+.social-pet-token .social-pet-sprite{transform-origin:50% 85%}
+.social-pet-token.social-action-dance .social-pet-sprite{animation:socialDance .55s steps(3,end) infinite alternate}
+.social-pet-token.social-action-wave .social-pet-sprite{animation:socialWave .7s steps(3,end) infinite alternate}
+.social-pet-token.social-action-cheer .social-pet-sprite{animation:socialCheer .5s steps(3,end) infinite alternate}
+.social-pet-token.social-action-sleep .social-pet-sprite{filter:brightness(.72) drop-shadow(2px 3px 0 #30243c)}
+.social-pet-token.social-action-sit .social-pet-sprite{transform:scaleY(.88) translateY(3px)}
+@keyframes socialDance{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-5px) rotate(6deg)}}
+@keyframes socialWave{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
+@keyframes socialCheer{from{transform:translateY(0) scale(1)}to{transform:translateY(-6px) scale(1.08)}}
 .social-room-stage .social-room-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;color:#413450;background:#ffffffa8;padding:5px 8px;border-radius:8px}
 .wardrobe-icon{width:32px;height:32px;flex:0 0 32px;display:inline-block;background-image:url("assets/wardrobe/wardrobe-sprites.svg");background-size:1200% 100%;background-repeat:no-repeat;image-rendering:pixelated}
 .wardrobe-item-info{display:flex;align-items:center;gap:6px;min-width:0}
@@ -521,7 +542,7 @@ function drawSocialRoom(){
  root.replaceChildren();
  if(!socialRoomParticipants.size){const empty=document.createElement("span");empty.className="social-room-empty";empty.textContent="Комната пока ждёт гостей";root.append(empty);return;}
  socialRoomParticipants.forEach(p=>{
-  const token=document.createElement("div");token.className="social-pet-token";
+  const token=document.createElement("div");token.className="social-pet-token"+(p.action&&p.action!=="idle"?" social-action-"+p.action:"");
   token.style.left=(p.x??50)+"%";token.style.top=(p.y??78)+"%";
   const sprite=document.createElement("span");
   if(p.species_key&&socialSpeciesColumns[p.species_key]!==undefined){
@@ -565,7 +586,7 @@ async function connectSocialRoom(roomId,reconnect=false){
  $("socialLiveTitle").textContent="Общая комната";
  $("socialLiveStatus").textContent=reconnect?"Восстанавливаем соединение…":"Подключаем питомца…";
  try{
-  const session=await api("/social/rooms/session","POST",{room_id:roomId});
+  const roomSnapshot=await api("/social/rooms/"+roomId);\n  $("socialLiveTitle").textContent=roomSnapshot.room?.title||"Общая комната";\n  const stage=$("socialRoomStage");stage.className="social-room-stage theme-"+(roomSnapshot.room?.theme_key||"cozy");\n  const session=await api("/social/rooms/session","POST",{room_id:roomId});
   if(activeSocialRoomId!==roomId)return;
   const socket=new WebSocket(session.websocket_url);socialRoomSocket=socket;
   socket.onopen=()=>{if(socialRoomReconnectTimer){clearTimeout(socialRoomReconnectTimer);socialRoomReconnectTimer=null;}socialRoomReconnectAttempts=0;$("socialLiveStatus").textContent="На связи · нажмите на комнату, чтобы переместить питомца.";
