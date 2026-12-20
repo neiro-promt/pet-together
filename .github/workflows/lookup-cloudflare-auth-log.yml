@@ -27,8 +27,8 @@ jobs:
           const ACCOUNT = process.env.CF_ACCOUNT_ID;
           const BASE = 'https://api.cloudflare.com/client/v4/accounts/';
           const TARGET_IDS = [
-  'a2e92164-c33a-4821-8a95-c0938f9f2726',
-  '40d14f8d-d2d1-4a8f-bc03-d9668787b5b1'
+          'a2e92164-c33a-4821-8a95-c0938f9f2726',
+          '40d14f8d-d2d1-4a8f-bc03-d9668787b5b1'
 ];
           const WORKER = 'pet-together-api';
           const DATASET = 'cloudflare-workers';
