@@ -1499,13 +1499,13 @@ export default {
              (status = 'pending' AND expires_at <= ?
                AND (precheckout_approved_at IS NULL OR precheckout_approved_at <= ?))
              OR (status = 'revoked' AND precheckout_approved_at <= ?)
-             OR (status = 'active' AND precheckout_approved_at <= ? AND EXISTS (
+             OR (status = 'active' AND NOT EXISTS (
                SELECT 1 FROM pair_subscriptions s
                WHERE s.pair_id = plus_invoice_intents.pair_id
-                 AND s.tier_key = 'plus' AND s.expires_at <= ?
+                 AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?
              ))
            )`
-        ).bind(now, membership.pair_id, now, staleApprovalBefore, staleApprovalBefore, staleApprovalBefore, staleApprovalBefore).run();
+        ).bind(now, membership.pair_id, now, staleApprovalBefore, staleApprovalBefore, staleApprovalBefore).run();
         const active = await env.DB.prepare(
           "SELECT expires_at FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
         ).bind(membership.pair_id).first<{expires_at:number}>();
