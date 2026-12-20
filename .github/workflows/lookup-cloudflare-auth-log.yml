@@ -1,10 +1,6 @@
 name: Lookup Rinumi Cloudflare auth diagnostic log
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/lookup-cloudflare-auth-log.yml"
   workflow_dispatch:
 
 permissions: {}
