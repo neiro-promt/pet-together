@@ -956,7 +956,7 @@ export default {
           const id=String(parsed.value?.grant_id||""),reason=typeof parsed.value?.reason==="string"?parsed.value.reason.trim().slice(0,240):"Owner revoked gift Premium",now=Date.now();
           const grant=await env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason=? WHERE id=? AND source='gift' AND revoked_at IS NULL RETURNING telegram_user_id,category").bind(now,reason,id).first();
           if(!grant)return json({error:"active_gift_grant_not_found"},404);
-          await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,grant_id,note,created_at) VALUES (?,'revoke',?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,grant.telegram_user_id,grant.category,id,reason,now).run();
+          await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,grant_id,note,created_at) VALUES (?,'revoke',?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,grant.telegram_user_id,grant.category,id,reason,now).run();
           return json({ok:true});
         }
         if (url.pathname === "/premium/owner/users" && request.method === "GET") {
