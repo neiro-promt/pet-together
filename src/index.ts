@@ -276,7 +276,7 @@ async function handleSuccessfulPlusPayment(message: any, updateId: number, env: 
        FROM plus_invoice_intents i
        WHERE i.invoice_payload_hash = ? AND i.payer_telegram_user_id = ?
          AND i.amount_stars = ? AND i.currency = 'XTR'
-         AND (i.status IN ('pending','active') OR (i.status = 'revoked' AND i.precheckout_approved_at IS NOT NULL))`
+         AND (i.status IN ('pending','active') OR (i.status = 'revoked' AND (i.precheckout_approved_at IS NOT NULL OR EXISTS (SELECT 1 FROM payment_transactions p WHERE p.invoice_payload_hash = i.invoice_payload_hash AND p.payer_telegram_user_id = i.payer_telegram_user_id))))`
     ).bind(txId, chargeId, payloadHash, payerId, amount, payment.is_recurring ? 1 : 0,
       expiresAt, now, now, payloadHash, payerId, expectedPrice),
     env.DB.prepare(
@@ -352,8 +352,20 @@ async function handleSubscriptionStateUpdate(subscription: any, updateId: number
   const now = Date.now();
   await env.DB.batch([
     env.DB.prepare(
-      "UPDATE plus_invoice_intents SET status = ?, expires_at = NULL, revoked_at = ? WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?"
-    ).bind(state === "active" ? "active" : "revoked", state === "active" ? null : now, payloadHash, payerId),
+      `UPDATE plus_invoice_intents
+       SET status = ?, expires_at = NULL, revoked_at = ?,
+           precheckout_approved_at = CASE
+             WHEN ? = 'active' THEN precheckout_approved_at
+             WHEN ? = 'failed' THEN NULL
+             WHEN EXISTS (
+               SELECT 1 FROM payment_transactions t
+               WHERE t.invoice_payload_hash = plus_invoice_intents.invoice_payload_hash
+                 AND t.payer_telegram_user_id = plus_invoice_intents.payer_telegram_user_id
+             ) THEN NULL
+             ELSE precheckout_approved_at
+           END
+       WHERE invoice_payload_hash = ? AND payer_telegram_user_id = ?`
+    ).bind(state === "active" ? "active" : "revoked", state === "active" ? null : now, state, state, payloadHash, payerId),
     env.DB.prepare(
       "UPDATE pair_subscriptions SET auto_renew_enabled = ?, updated_at = ? WHERE pair_id = ? AND payer_telegram_user_id = ? AND tier_key = 'plus'"
     ).bind(autoRenew, now, intent.pair_id, payerId),
@@ -1430,7 +1442,7 @@ export default {
         }
         const now = Date.now();
         await env.DB.prepare(
-          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE pair_id = ? AND status = 'pending' AND expires_at <= ?"
+          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE pair_id = ? AND status = 'pending' AND expires_at <= ? AND precheckout_approved_at IS NULL"
         ).bind(now, membership.pair_id, now).run();
         const active = await env.DB.prepare(
           "SELECT expires_at FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active'"
@@ -1439,7 +1451,7 @@ export default {
           return json({ error: "plus_already_active", expires_at: active!.expires_at }, 409);
         }
         const openIntent = await env.DB.prepare(
-          "SELECT id, status FROM plus_invoice_intents WHERE pair_id = ? AND status IN ('pending','active') LIMIT 1"
+          "SELECT id, status FROM plus_invoice_intents WHERE pair_id = ? AND (status IN ('pending','active') OR precheckout_approved_at IS NOT NULL) LIMIT 1"
         ).bind(membership.pair_id).first<{id:string;status:string}>();
         if (openIntent) return json({ error: "plus_invoice_already_exists", status: openIntent.status }, 409);
         const configuredPrice = Number(env.PLUS_MONTHLY_STARS || "200");
@@ -1483,10 +1495,14 @@ export default {
         const body = parsedBody.value as { intent_id?: string } | null;
         if (!body?.intent_id || typeof body.intent_id !== "string") return json({ error: "intent_id_required" }, 400);
         const result = await env.DB.prepare(
-          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE id = ? AND pair_id = ? AND payer_telegram_user_id = ? AND status = 'pending'"
+          "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE id = ? AND pair_id = ? AND payer_telegram_user_id = ? AND status = 'pending' AND precheckout_approved_at IS NULL"
         ).bind(Date.now(), body.intent_id, membership.pair_id, user.id).run();
-        return result.meta.changes
-          ? json({ ok: true, status: "revoked" })
+        if (result.meta.changes) return json({ ok: true, status: "revoked" });
+        const inFlight = await env.DB.prepare(
+          "SELECT id FROM plus_invoice_intents WHERE id = ? AND pair_id = ? AND payer_telegram_user_id = ? AND status = 'pending' AND precheckout_approved_at IS NOT NULL"
+        ).bind(body.intent_id, membership.pair_id, user.id).first();
+        return inFlight
+          ? json({ error: "invoice_payment_in_progress" }, 409)
           : json({ error: "pending_invoice_not_found" }, 404);
       }
 
