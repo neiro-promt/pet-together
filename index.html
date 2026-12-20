@@ -694,7 +694,27 @@ async function loadSocial(){
   rooms.my_rooms.forEach(x=>addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",[["Открыть",()=>connectSocialRoom(x.id)],["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code||"";}]]));
   if(!rooms.public_rooms.length&&!rooms.my_rooms.length)addItem(roomList,"Пока нет комнат","Создайте свою или зайдите в открытую.");
   const clubList=$("socialClubs");clubList.replaceChildren();
-  clubs.clubs.forEach(x=>addItem(clubList,x.title,x.member_count+" питомцев · "+x.slug,[["Вступить",async()=>{await api("/social/clubs/join","POST",{club_id:x.id});loadSocial();}]]));
+  clubs.clubs.forEach(x=>{
+   const actions=[];
+   if(!x.my_role)actions.push(["Вступить",async()=>{try{await api("/social/clubs/join","POST",{club_id:x.id});loadSocial();}catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}}]);
+   if(x.my_role)actions.push(["Участники",async()=>{
+    try{
+     const result=await api("/social/clubs/members?club_id="+encodeURIComponent(x.id));
+     addItem(clubList,"Состав · "+x.title,"Ваша роль: "+result.my_role);
+     result.members.forEach(member=>{
+      const controls=[];
+      if(result.my_role==="owner"&&member.role!=="owner")controls.push([member.role==="moderator"?"Снять модератора":"Назначить модератором",async()=>{
+       await api("/social/clubs/moderate","POST",{club_id:x.id,target_pet_id:member.pet_id,action:"set_role",role:member.role==="moderator"?"member":"moderator"});loadSocial();
+      }]);
+      if(member.role==="member"&&(result.my_role==="owner"||result.my_role==="moderator")||member.role==="moderator"&&result.my_role==="owner")controls.push(["Удалить",async()=>{
+       if(confirm("Удалить участника "+(member.display_name||"без имени")+" из клуба?")){await api("/social/clubs/moderate","POST",{club_id:x.id,target_pet_id:member.pet_id,action:"remove"});loadSocial();}
+      }]);
+      addItem(clubList,(member.display_name||"Питомец")+" · "+member.role,member.public_handle||member.pet_id,controls);
+     });
+    }catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}
+   }]);
+   addItem(clubList,x.title,x.member_count+" питомцев · "+x.slug,actions);
+  });
   if(!clubs.clubs.length)addItem(clubList,"Пока нет клубов","Создайте первое сообщество вместе с Plus.");
   const partyList=$("socialParties");partyList.replaceChildren();
   partyInvites.incoming.forEach(x=>addItem(partyList,"Приглашение: "+x.title,x.inviter_name+" · "+x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU"),[
