@@ -287,6 +287,8 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 <script>
+// The static Mini App is hosted on Pages; its authenticated API lives on the Worker.
+window.PET_API_BASE = window.PET_API_BASE || "https://pet-together-api.yar-kry888.workers.dev";
 const tg=window.Telegram?.WebApp;
 if(tg){tg.ready();tg.expand();}
 const initData=tg?.initData||"";
