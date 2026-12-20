@@ -281,7 +281,7 @@ describe("Telegram token whitespace and encoding diagnostics", () => {
 
   it("detects Unicode normalization differences without changing the original token", async () => {
     const normalizedToken = "synthetic-café";
-    const decomposedToken = "synthetic-cafe\\u0301";
+    const decomposedToken = "synthetic-cafe\u0301";
     const hash = await hashForToken(normalizedToken);
     const diagnostics = await inspectTelegramTokenCandidates(decomposedToken, dataCheckString, hash, false);
     expect(diagnostics.token_has_non_ascii).toBe(true);
