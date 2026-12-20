@@ -414,8 +414,8 @@ $("cancelPlus").addEventListener("click",async()=>{
 
 async function loadSocial(){
  try{
-  const [profile,friends,rooms,parties]=await Promise.all([
-   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties")
+  const [profile,friends,rooms,parties,clubs]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/clubs")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
   $("socialDisplayName").value=profile.profile.display_name||"";
@@ -436,6 +436,9 @@ async function loadSocial(){
   rooms.public_rooms.forEach(x=>addItem(roomList,x.title,x.host_name+" · "+x.occupants+"/"+x.capacity+" питомцев",[["Войти",async()=>{await api("/social/rooms/join","POST",{room_id:x.id});const snap=await api("/social/rooms/"+x.id);$("toast").textContent="В комнате: "+snap.occupants.map(p=>p.display_name).join(", ");$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);loadSocial();}]]));
   rooms.my_rooms.forEach(x=>addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",[["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code||"";}]]));
   if(!rooms.public_rooms.length&&!rooms.my_rooms.length)addItem(roomList,"Пока нет комнат","Создайте свою или зайдите в открытую.");
+  const clubList=$("socialClubs");clubList.replaceChildren();
+  clubs.clubs.forEach(x=>addItem(clubList,x.title,x.member_count+" питомцев · "+x.slug,[["Вступить",async()=>{await api("/social/clubs/join","POST",{club_id:x.id});loadSocial();}]]));
+  if(!clubs.clubs.length)addItem(clubList,"Пока нет клубов","Создайте первое сообщество вместе с Plus.");
   const partyList=$("socialParties");partyList.replaceChildren();
   parties.parties.forEach(x=>addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU")));
   if(!parties.parties.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
@@ -454,6 +457,8 @@ $("createPublicRoom").addEventListener("click",async()=>{try{const r=await api("
 $("createPrivateRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:"Приватная комната",theme_key:"cozy",visibility:"private"});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("joinSocialRoom").addEventListener("click",async()=>{try{await api("/social/rooms/join","POST",{invite_code:$("socialInviteCode").value.trim()});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:"birthday",capacity:16});$("socialInviteCode").value=r.invite_code;loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createSocialClub").addEventListener("click",async()=>{try{const title=prompt("Название клуба");if(!title)return;const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||("club-"+Date.now());await api("/social/clubs","POST",{title,slug,description:"Клуб питомцев Pet Together"});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+
 
 $("refreshPet").addEventListener("click",loadPetDashboard);
 let dashboardRefreshBusy=false;
