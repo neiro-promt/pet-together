@@ -1,0 +1,197 @@
+name: Lookup Rinumi Cloudflare auth diagnostic log
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  lookup-auth-log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Query Cloudflare Workers Observability (read-only)
+        shell: bash
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +x
+          node --input-type=module <<'NODE'
+          const TOKEN = process.env.CF_API_TOKEN;
+          const ACCOUNT = process.env.CF_ACCOUNT_ID;
+          const BASE = 'https://api.cloudflare.com/client/v4/accounts/';
+          const TARGET_ID = '40d14f8d-d2d1-4a8f-bc03-d9668787b5b1';
+          const WORKER = 'pet-together-api';
+          const DATASET = 'cloudflare-workers';
+          const FROM = 1797724800000; // 2026-12-20 00:00:00 UTC
+          const TO = 1797811200000;   // 2026-12-21 00:00:00 UTC
+
+          function status(name, detail) {
+            console.log('STATUS=' + name);
+            if (detail) console.log('DETAIL=' + detail);
+          }
+
+          if (!TOKEN || !ACCOUNT) {
+            status('API_ERROR', 'Required GitHub Actions secrets are unavailable to this job.');
+            process.exit(1);
+          }
+
+          async function post(path, body) {
+            let response;
+            try {
+              response = await fetch(BASE + encodeURIComponent(ACCOUNT) + path, {
+                method: 'POST',
+                headers: {
+                  'Authorization': 'Bearer ' + TOKEN,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(30000)
+              });
+            } catch {
+              return { transportError: true };
+            }
+
+            let payload;
+            try {
+              payload = await response.json();
+            } catch {
+              return { httpStatus: response.status, invalidJson: true };
+            }
+            return { httpStatus: response.status, payload };
+          }
+
+          // Validate the documented dataset field before using it as a filter.
+          const keysResponse = await post('/workers/observability/telemetry/keys', {
+            datasets: [DATASET]
+          });
+
+          if (keysResponse.transportError) {
+            status('API_ERROR', 'Cloudflare telemetry keys request failed at the network layer.');
+            process.exit(1);
+          }
+          if (keysResponse.httpStatus === 401 || keysResponse.httpStatus === 403) {
+            status('ACCESS_DENIED', 'Cloudflare rejected the telemetry keys request; verify token scope and account access.');
+            process.exit(1);
+          }
+          if (keysResponse.httpStatus < 200 || keysResponse.httpStatus >= 300 ||
+              keysResponse.invalidJson || !keysResponse.payload?.success ||
+              !Array.isArray(keysResponse.payload?.result)) {
+            status('API_ERROR', 'Cloudflare telemetry keys endpoint returned an unexpected response.');
+            process.exit(1);
+          }
+
+          const hasServiceKey = keysResponse.payload.result.some(
+            item => item && item.key === '$metadata.service'
+          );
+          if (!hasServiceKey) {
+            status('API_ERROR', 'The selected dataset does not expose the documented Worker service filter key.');
+            process.exit(1);
+          }
+
+          // Full-text search is restricted to the requested dataset, Worker and UTC day.
+          const queryResponse = await post('/workers/observability/telemetry/query', {
+            queryId: 'rinumi-auth-log-' + TARGET_ID,
+            timeframe: { from: FROM, to: TO },
+            parameters: {
+              datasets: [DATASET],
+              filters: [{
+                key: '$metadata.service',
+                operation: 'eq',
+                type: 'string',
+                value: WORKER
+              }],
+              needle: {
+                value: TARGET_ID,
+                isRegex: false,
+                matchCase: true
+              }
+            },
+            view: 'events',
+            limit: 50,
+            dry: true
+          });
+
+          if (queryResponse.transportError) {
+            status('API_ERROR', 'Cloudflare telemetry query failed at the network layer.');
+            process.exit(1);
+          }
+          if (queryResponse.httpStatus === 401 || queryResponse.httpStatus === 403) {
+            status('ACCESS_DENIED', 'Cloudflare rejected the telemetry query; verify Workers Observability Read permission.');
+            process.exit(1);
+          }
+          if (queryResponse.httpStatus < 200 || queryResponse.httpStatus >= 300 ||
+              queryResponse.invalidJson || !queryResponse.payload?.success) {
+            status('API_ERROR', 'Cloudflare telemetry query returned an HTTP or API error; response details were intentionally suppressed.');
+            process.exit(1);
+          }
+
+          const events = queryResponse.payload?.result?.events?.events;
+          if (!Array.isArray(events)) {
+            status('API_ERROR', 'Cloudflare query succeeded but did not return the documented events response shape.');
+            process.exit(1);
+          }
+
+          function parseJsonCandidates(text) {
+            const values = [];
+            if (typeof text !== 'string') return values;
+            try { values.push(JSON.parse(text)); } catch {}
+            const first = text.indexOf('{');
+            const last = text.lastIndexOf('}');
+            if (first >= 0 && last > first) {
+              try { values.push(JSON.parse(text.slice(first, last + 1))); } catch {}
+            }
+            return values;
+          }
+
+          function findDiagnostic(value, seen = new Set()) {
+            if (value === null || value === undefined) return null;
+            if (typeof value === 'string') {
+              for (const candidate of parseJsonCandidates(value)) {
+                const found = findDiagnostic(candidate, seen);
+                if (found) return found;
+              }
+              return null;
+            }
+            if (typeof value !== 'object' || seen.has(value)) return null;
+            seen.add(value);
+
+            if (value.request_id === TARGET_ID) return value;
+            for (const child of Object.values(value)) {
+              const found = findDiagnostic(child, seen);
+              if (found) return found;
+            }
+            return null;
+          }
+
+          let diagnostic = null;
+          for (const event of events) {
+            if (event?.$metadata?.service !== WORKER) continue;
+            diagnostic = findDiagnostic(event);
+            if (diagnostic) break;
+          }
+
+          if (!diagnostic) {
+            status('NOT_FOUND', 'The query succeeded but no matching diagnostic record was returned. This does not establish whether logging was enabled.');
+            process.exit(0);
+          }
+
+          const allowed = [
+            'hmac_hash_match',
+            'hmac_hash_match_without_signature',
+            'failure_stage',
+            'worker_revision',
+            'request_id'
+          ];
+          if (!allowed.every(key => Object.prototype.hasOwnProperty.call(diagnostic, key))) {
+            status('API_ERROR', 'A matching request was returned, but its diagnostic object does not contain the complete expected field set.');
+            process.exit(1);
+          }
+
+          status('FOUND');
+          const result = {};
+          for (const key of allowed) result[key] = diagnostic[key];
+          console.log(JSON.stringify(result));
+          NODE
