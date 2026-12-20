@@ -24,8 +24,8 @@ jobs:
       - name: Deploy API Worker
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.CF_PRODUCTION_DEPLOY_TOKEN }}
+          accountId: ${{ vars.CF_ACCOUNT_ID }}
           command: deploy --config wrangler.toml
 
       - name: Verify the production Worker token belongs to @RinumiBot
