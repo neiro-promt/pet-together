@@ -1,4 +1,4 @@
-import { inspectTelegramTokenCandidates } from "./telegram-token-diagnostics";
+import { inspectTelegramTokenCandidates, type TelegramTokenDiagnostics } from "./telegram-token-diagnostics";
 export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
   acc_star_crown: "head",
@@ -103,32 +103,6 @@ type TelegramAuthDiagnostics = {
   ed25519_signature_valid: boolean | null; ed25519_check_stage: string;
   token_diagnostics: TelegramTokenDiagnostics | null; failure_stage: string;
 };
-type TelegramTokenDiagnostics = {
-  token_has_bom_prefix: boolean;
-  token_has_bom_anywhere: boolean;
-  token_has_leading_whitespace: boolean;
-  token_has_trailing_whitespace: boolean;
-  token_has_cr: boolean;
-  token_has_lf: boolean;
-  token_has_tab: boolean;
-  token_has_unicode_whitespace: boolean;
-  token_has_non_ascii: boolean;
-  original_utf8_bytes: number;
-  original_code_points: number;
-  normalized_utf8_bytes: number;
-  normalized_code_points: number;
-  original_hmac_match: boolean;
-  normalized_hmac_match: boolean | null;
-  trimmed_hmac_match: boolean | null;
-  bom_stripped_hmac_match: boolean | null;
-  unicode_whitespace_removed_hmac_match: boolean | null;
-  nfc_hmac_match: boolean | null;
-  percent_decoded_once_hmac_match: boolean | null;
-  percent_decoded_twice_hmac_match: boolean | null;
-  base64_decoded_once_hmac_match: boolean | null;
-  base64_decoded_twice_hmac_match: boolean | null;
-  candidate_stage: "original_token_matches" | "transformed_candidate_matches" | "no_candidate_matches";
-};
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
 
 const TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
@@ -222,11 +196,21 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
     .map(([key, value]) => key + "=" + value)
     .join("\n");
   diagnostics.data_check_string_bytes = new TextEncoder().encode(dataCheckString).byteLength;
-  const secretKey = await hmac("WebAppData", botToken);
-  const calculatedHash = hex(await hmac(secretKey, dataCheckString));
-  diagnostics.hmac_calculated = true;
+  let calculatedHash: string;
+  try {
+    const secretKey = await hmac("WebAppData", botToken);
+    calculatedHash = hex(await hmac(secretKey, dataCheckString));
+    diagnostics.hmac_calculated = true;
+  } catch {
+    diagnostics.failure_stage = "hmac_calculation_failed";
+    return { user: null, reason: "hmac_calculation_failed", diagnostics };
+  }
   if (calculatedHash.length !== receivedHash.length) {
-    diagnostics.failure_stage = "hash_length_mismatch"; diagnostics.hash_match = false;
+    diagnostics.failure_stage = "hash_length_mismatch";
+    diagnostics.hash_match = false;
+    diagnostics.token_diagnostics = await inspectTelegramTokenCandidates(
+      botToken, dataCheckString, receivedHash, false
+    );
     return { user: null, reason: "hash_length_mismatch", diagnostics };
   }
   const a = new TextEncoder().encode(calculatedHash);
