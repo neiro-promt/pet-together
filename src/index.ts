@@ -913,7 +913,7 @@ export default {
           const now=Date.now();
           const [giftActive,paidActive,owners,history,invites,stats]=await Promise.all([
             env.DB.prepare("SELECT id,telegram_user_id,category,source,granted_at,expires_at,revoked_at,revoked_reason,grant_note FROM premium_user_grants WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY granted_at DESC LIMIT 200").bind(now).all(),
-            env.DB.prepare("SELECT pm.telegram_user_id, s.pair_id, s.expires_at, s.payer_telegram_user_id FROM pair_subscriptions s JOIN pair_members pm ON pm.pair_id=s.pair_id WHERE s.tier_key='plus' AND s.status='active' AND s.expires_at>? ORDER BY s.expires_at DESC LIMIT 200").bind(now).all(),
+            env.DB.prepare("SELECT DISTINCT pm.telegram_user_id, s.pair_id, s.expires_at, s.payer_telegram_user_id FROM pair_subscriptions s JOIN pair_members pm ON pm.pair_id=s.pair_id WHERE s.tier_key='plus' AND s.status='active' AND s.expires_at>? ORDER BY s.expires_at DESC LIMIT 200").bind(now).all(),
             env.DB.prepare("SELECT telegram_user_id FROM project_owners").all(),
             env.DB.prepare("SELECT id,action,actor_telegram_user_id,target_telegram_user_id,category,duration_key,grant_id,invite_id,note,created_at FROM premium_audit_log ORDER BY created_at DESC LIMIT 100").all(),
             env.DB.prepare("SELECT i.id,i.code_label,i.category,i.duration_key,i.max_uses,i.used_count,i.expires_at,i.revoked_at,i.created_at,(SELECT COUNT(*) FROM premium_invite_claims c WHERE c.invite_id=i.id) AS claims FROM premium_invites i ORDER BY i.created_at DESC LIMIT 100").all(),
@@ -929,7 +929,6 @@ export default {
           if(!/^\d{5,20}$/.test(target)||!Object.hasOwn(PREMIUM_DURATIONS,duration)||!PREMIUM_CATEGORIES.includes(category)||target===env.OWNER_TELEGRAM_ID)return json({error:"invalid_premium_grant"},400);
           const now=Date.now(), grantId=crypto.randomUUID(), days=PREMIUM_DURATIONS[duration], expiresAt=days===null?null:now+days*86400000;
           await env.DB.batch([
-            env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason='superseded' WHERE telegram_user_id=? AND source='gift' AND revoked_at IS NULL").bind(now,target),
             env.DB.prepare("INSERT INTO premium_user_grants (id,telegram_user_id,source,category,granted_by,granted_at,expires_at,grant_note) VALUES (?,?,'gift',?,?,?,?,?)").bind(grantId,target,category,user.id,now,expiresAt,note),
             env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,duration_key,grant_id,note,created_at) VALUES (?,'grant',?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,target,category,duration,grantId,note,now)
           ]);
@@ -974,6 +973,15 @@ export default {
           return json({telegram_user_id:target,is_owner:target===env.OWNER_TELEGRAM_ID,active_gift:active||null,history:history.results});
         }
         return json({error:"owner_route_not_found"},404);
+      }
+
+      if (url.pathname === "/api/premium/invite/status" && request.method === "GET") {
+        const code=url.searchParams.get("code")||"";
+        if(code.length<20||code.length>100)return json({error:"invalid_premium_invite_code"},400);
+        const invite=await env.DB.prepare("SELECT category,duration_key,max_uses,used_count,expires_at,revoked_at FROM premium_invites WHERE code_hash=?").bind(await sha256Hex(code)).first();
+        if(!invite)return json({valid:false,status:"not_found"});
+        const state=invite.revoked_at?"revoked":Number(invite.expires_at)<=Date.now()?"expired":Number(invite.used_count)>=Number(invite.max_uses)?"exhausted":"available";
+        return json({valid:state==="available",status:state,category:invite.category,duration:invite.duration_key,uses_left:Math.max(0,Number(invite.max_uses)-Number(invite.used_count)),expires_at:invite.expires_at});
       }
 
       if (url.pathname === "/api/premium/invite/claim" && request.method === "POST") {
@@ -2037,7 +2045,7 @@ export default {
         ).bind(membership!.pair_id).first<Record<string, unknown>>();
         const plusActive = await isPairPremium(env,membership!.pair_id);
         const pairOwner = await env.DB.prepare("SELECT 1 FROM pair_members pm JOIN project_owners o ON o.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? LIMIT 1").bind(membership!.pair_id).first();
-        const giftEntitlement = await env.DB.prepare("SELECT MAX(expires_at) AS expires_at, COUNT(*) AS n FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?)").bind(membership!.pair_id,Date.now()).first<{expires_at:number|null;n:number}>();
+        const giftEntitlement = await env.DB.prepare("SELECT CASE WHEN SUM(CASE WHEN g.expires_at IS NULL THEN 1 ELSE 0 END)>0 THEN NULL ELSE MAX(g.expires_at) END AS expires_at, COUNT(*) AS n FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?)").bind(membership!.pair_id,Date.now()).first<{expires_at:number|null;n:number}>();
         const paidActive = subscription?.tier_key === "plus" && subscription?.status === "active" && Number(subscription.expires_at||0)>Date.now();
         const entitlementSource = pairOwner ? "owner" : (paidActive ? "paid" : (Number(giftEntitlement?.n||0)>0 ? "gift" : "free"));
         const entitlementExpiry = entitlementSource==="owner" ? null : (entitlementSource==="paid" ? subscription?.expires_at : (giftEntitlement?.expires_at||null));
