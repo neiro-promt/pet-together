@@ -860,6 +860,16 @@ describe("Pet Together Worker + local D1 integration", () => {
       title: "Тестовая гостиная", theme_key: "cozy", visibility: "public", capacity: 8
     });
     expect(created.response.status).toBe(201);
+    await createLinkedPair(710030303, 710030304, -100710030303);
+    await confirmSharedEgg(710030303, 710030304, "egg_03");
+    await api(710030303, "/api/social/profile");
+    const secondJoin = await api(710030303, "/api/social/rooms/join", "POST", { room_id: created.data.room_id });
+    expect(secondJoin.response.status).toBe(200);
+    await createLinkedPair(710030305, 710030306, -100710030305);
+    await confirmSharedEgg(710030305, 710030306, "egg_04");
+    await api(710030305, "/api/social/profile");
+    const fullJoin = await api(710030305, "/api/social/rooms/join", "POST", { room_id: created.data.room_id });
+    expect(fullJoin.response.status).toBe(409);
     const session = await api(710030301, "/api/social/rooms/session", "POST", { room_id: created.data.room_id });
     expect(session.response.status).toBe(200);
     expect(session.data.websocket_url).toMatch(/^wss:\/\//);
@@ -867,6 +877,8 @@ describe("Pet Together Worker + local D1 integration", () => {
       headers: { Upgrade: "websocket" }
     }));
     expect(socketResponse.status).toBe(101);
+    const heartbeat = await api(710030301, "/api/social/rooms/heartbeat", "POST", { room_id: created.data.room_id });
+    expect(heartbeat.response.status).toBe(200);
     const replay = await exports.default.fetch(new Request(session.data.websocket_url.replace(/^wss:/, "https:"), {
       headers: { Upgrade: "websocket" }
     }));
