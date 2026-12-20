@@ -107,3 +107,8 @@ Friend requests and party invitations are separately limited to 20 per pet per r
 ## Operator-only report triage
 
 Report review routes are separated from Telegram-authenticated player APIs and require a configured `MODERATION_API_TOKEN` Bearer secret of at least 32 characters. Missing configuration fails closed with 503; invalid credentials receive 401. Operators can filter the queue and transition reports among open/reviewing/resolved/dismissed with a mandatory note. Every transition is recorded in `social_moderation_audit`. The API does not expose a public moderation dashboard, and the secret must be stored as a Worker secret rather than committed to source.
+
+
+## Room and party host controls
+
+Room moderation is owner-only. Lock state is enforced by the join and WebSocket ticket routes; active guests are not disconnected merely because a room is locked. Kick removes the membership and asks the Durable Object to close matching live sockets using the internal room-session secret. Temporary mute state is stored in D1 with an expiry, and the Durable Object checks it before accepting state-changing movement/action/emote events. Party cancel/end is owner-only and revokes pending invitations, closes the party room and removes room memberships. The internal Durable Object moderation path is protected by the same 32+ character room-session secret and is not a public player API.
