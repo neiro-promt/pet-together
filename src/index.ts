@@ -1,3 +1,5 @@
+import { SocialRoomSession } from "./social-room-session";
+export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
   acc_star_crown: "head",
   acc_navy_cap: "head",
@@ -18,6 +20,8 @@ interface Env {
   APP_ENV?: string;
   PLUS_MONTHLY_STARS?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  ROOM_SESSION_SECRET?: string;
+  SOCIAL_ROOMS: DurableObjectNamespace;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -161,6 +165,29 @@ async function callTelegramApi(env: Env, method: string, payload: Record<string,
     throw new Error("telegram_api_call_failed");
   }
   return result.result;
+}
+
+function base64UrlEncodeText(value: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(value)))
+    .replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+}
+
+async function createSocialRoomTicket(claims: Record<string, unknown>, secret: string): Promise<string> {
+  const payload = base64UrlEncodeText(JSON.stringify(claims));
+  const signature = await hmac(secret,payload);
+  return payload + "." + btoa(String.fromCharCode(...new Uint8Array(signature)))
+    .replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+}
+
+function decodeRoomTicketPayload(ticket: string): { room_id?: string } | null {
+  const payload = ticket.split(".")[0] || "";
+  if (!payload || payload.length > 2800) return null;
+  try {
+    const normalized = payload.replaceAll("-","+").replaceAll("_","/");
+    const binary = atob(normalized + "=".repeat((4-normalized.length%4)%4));
+    const bytes = Uint8Array.from(binary,char=>char.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch { return null; }
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -558,6 +585,16 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/social/rooms/live" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      const ticket = url.searchParams.get("ticket") || "";
+      const claims = decodeRoomTicketPayload(ticket);
+      if (!claims?.room_id || typeof claims.room_id !== "string" || claims.room_id.length > 100) return json({ error: "invalid_room_ticket" }, 401);
+      if (!env.SOCIAL_ROOMS || !env.ROOM_SESSION_SECRET || env.ROOM_SESSION_SECRET.length < 32) return json({ error: "realtime_not_configured" }, 503);
+      const id = env.SOCIAL_ROOMS.idFromName("social-room:" + claims.room_id);
+      const stub = env.SOCIAL_ROOMS.get(id);
+      const forwarded = new Request("https://social-room.internal/ws?ticket=" + encodeURIComponent(ticket), request);
+      return stub.fetch(forwarded);
+    }
     if (url.pathname === "/telegram/webhook" && request.method === "POST") return handleTelegramWebhook(request, env);
     if (url.pathname === "/api/federation/token" && request.method === "POST") {
       const parsed = await readBoundedJson(request);
@@ -964,6 +1001,35 @@ export default {
           await env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) VALUES (?, ?, ?, 'idle', ?, ?) ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
             .bind(room.id,pet.id,pairId,now,now).run();
           return json({ ok: true, room_id: room.id });
+        }
+
+        if (url.pathname === "/api/social/rooms/session" && request.method === "POST") {
+          if (!env.ROOM_SESSION_SECRET || env.ROOM_SESSION_SECRET.length < 32 || !env.SOCIAL_ROOMS) {
+            return json({ error: "realtime_not_configured" }, 503);
+          }
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const roomId = parsed.value?.room_id;
+          if (typeof roomId !== "string" || roomId.length > 100) return json({ error: "room_id_required" }, 400);
+          const roomMember = await env.DB.prepare(
+            "SELECT r.id, r.status, sp.display_name FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id JOIN social_pet_profiles sp ON sp.pet_id = m.pet_id WHERE m.room_id = ? AND m.pet_id = ? AND r.status = 'open'"
+          ).bind(roomId,pet.id).first<{id:string;status:string;display_name:string}>();
+          if (!roomMember) return json({ error: "room_membership_required" }, 403);
+          const ticket = await createSocialRoomTicket({
+            room_id: roomId,
+            pet_id: pet.id,
+            pair_id: pairId,
+            display_name: roomMember.display_name.slice(0,40),
+            species_key: pet.hatched_at ? pet.species_key : null,
+            stage_key: pet.stage_key,
+            exp: Date.now() + 60000,
+            nonce: crypto.randomUUID()
+          },env.ROOM_SESSION_SECRET);
+          await env.DB.prepare("UPDATE social_room_members SET last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(now,roomId,pet.id).run();
+          const wsUrl = new URL("/api/social/rooms/live",request.url);
+          wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
+          wsUrl.searchParams.set("ticket",ticket);
+          return json({ room_id: roomId, websocket_url: wsUrl.toString(), ticket_expires_in: 60 });
         }
 
         if (url.pathname === "/api/social/rooms/leave" && request.method === "POST") {
