@@ -95,6 +95,7 @@ test("approved Plus invoices stay locked during payment and expire safely after 
   assert.match(invoiceRoute, /24 \* 60 \* 60 \* 1000/);
   assert.match(invoiceRoute, /precheckout_approved_at = NULL/);
   assert.match(invoiceRoute, /precheckout_approved_at IS NOT NULL/);
+  assert.match(invoiceRoute, /status = 'active' AND NOT EXISTS/);
 });
 
 test("refunds release only the currently entitled Plus invoice", () => {
