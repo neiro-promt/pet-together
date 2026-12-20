@@ -29,7 +29,7 @@ jobs:
           const TARGET_IDS = [
           'a2e92164-c33a-4821-8a95-c0938f9f2726',
           '40d14f8d-d2d1-4a8f-bc03-d9668787b5b1'
-];
+          ];
           const WORKER = 'pet-together-api';
           const DATASET = 'cloudflare-workers';
           const FROM = 1797724800000; // 2026-12-20 00:00:00 UTC
