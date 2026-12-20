@@ -204,6 +204,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
   <div class="social-controls"><input id="socialSearch" maxlength="40" placeholder="Публичный код питомца"><button class="mini-btn" id="socialSearchButton">Найти</button></div>
   <div class="pet-list" id="socialSearchResults"></div>
   <h3 class="pet-section-title">💗 Друзья</h3><div class="pet-list" id="socialFriends"></div>
+  <h3 class="pet-section-title">🛡️ Безопасность</h3><div class="pet-list" id="socialBlocks"></div><div class="pet-list" id="socialMutes"></div>
   <h3 class="pet-section-title">🏡 Общие комнаты</h3>
   <div class="social-controls"><input id="socialRoomTitle" maxlength="40" value="Уютная комната" placeholder="Название комнаты"><select id="socialRoomTheme"><option value="cozy">Уютная</option><option value="beach">Пляж</option><option value="disco">Дискотека</option><option value="space">Космос</option><option value="forest">Лес</option><option value="winter">Зима</option><option value="halloween">Хэллоуин</option><option value="birthday">День рождения</option><option value="picnic">Пикник</option></select></div><div class="social-controls"><button class="mini-btn" id="createPublicRoom">Создать открытую</button><button class="mini-btn" id="createPrivateRoom">Создать приватную · Plus</button></div>
   <div class="social-controls"><input id="socialInviteCode" maxlength="100" placeholder="Код приглашения"><button class="mini-btn" id="copySocialInvite">Скопировать</button><button class="mini-btn" id="joinSocialRoom">Войти по коду</button></div>
@@ -636,10 +637,24 @@ $("leaveSocialRoom").addEventListener("click",async()=>{
  if(roomId){try{await api("/social/rooms/leave","POST",{room_id:roomId});}catch{}}
  loadSocial();
 });
+async function socialSafety(action,petId){
+ const result=await api("/social/safety/"+action,"POST",{pet_id:petId});
+ $("toast").textContent=action==="block"?"Питомец заблокирован.":action==="unblock"?"Блокировка снята.":action==="mute"?"Питомец скрыт из списка.":"Питомец снова отображается.";
+ $("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200);return result;
+}
+async function reportSocialPet(petId){
+ const category=prompt("Причина жалобы: spam, harassment, inappropriate, impersonation или other","other");
+ if(!category)return;
+ const normalized=category.trim().toLowerCase();
+ if(!["spam","harassment","inappropriate","impersonation","other"].includes(normalized)){ $("toast").textContent="Укажите одну из причин: spam, harassment, inappropriate, impersonation, other.";$("toast").classList.add("show");return; }
+ const details=prompt("Краткое пояснение (необязательно, до 300 символов)","")||"";
+ await api("/social/safety/report","POST",{pet_id:petId,category:normalized,details});
+ $("toast").textContent="Жалоба отправлена модерации.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2500);
+}
 async function loadSocial(){
  try{
-  const [profile,friends,rooms,parties,clubs]=await Promise.all([
-   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/clubs")
+  const [profile,friends,rooms,parties,clubs,blocks,mutes]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
   $("socialDisplayName").value=profile.profile.display_name||"";
@@ -655,7 +670,11 @@ async function loadSocial(){
    if(buttons.length)el.append(row);root.append(el);
   };
   if(!friends.friends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду.");
-  friends.friends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key));
+  friends.friends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key,[
+   ["Скрыть",async()=>{await socialSafety("mute",x.pet_id);loadSocial();}],
+   ["Заблокировать",async()=>{if(confirm("Заблокировать этого питомца? Дружба и ожидающие заявки будут удалены.")){await socialSafety("block",x.pet_id);loadSocial();}}],
+   ["Пожаловаться",async()=>{await reportSocialPet(x.pet_id);}]
+  ]));
   friends.incoming.forEach(x=>addItem(list,"Заявка от "+x.display_name,x.public_handle,[["Принять",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:true});loadSocial();}],["Отклонить",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:false});loadSocial();}]]));
   friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle));
   const roomList=$("socialRooms");roomList.replaceChildren();
@@ -668,6 +687,12 @@ async function loadSocial(){
   const partyList=$("socialParties");partyList.replaceChildren();
   parties.parties.forEach(x=>addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU")));
   if(!parties.parties.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
+  const blockList=$("socialBlocks");blockList.replaceChildren();
+  if(!blocks.blocks.length)addItem(blockList,"Чёрный список пуст","Заблокированные питомцы не смогут отправлять вам заявки.");
+  blocks.blocks.forEach(x=>addItem(blockList,"🚫 "+x.display_name,x.public_handle,[["Разблокировать",async()=>{await socialSafety("unblock",x.pet_id);loadSocial();}]]));
+  const muteList=$("socialMutes");muteList.replaceChildren();
+  if(!mutes.mutes.length)addItem(muteList,"Нет скрытых питомцев","Скрытые питомцы не отображаются в списке друзей.");
+  mutes.mutes.forEach(x=>addItem(muteList,"🔕 "+x.display_name,x.public_handle,[["Показать снова",async()=>{await socialSafety("unmute",x.pet_id);loadSocial();}]]));
  }catch(e){if($("socialFriends"))$("socialFriends").textContent="Социальный раздел пока недоступен: "+e.message;}
 }
 $("saveSocialProfile").addEventListener("click",async()=>{try{await api("/social/profile","PATCH",{display_name:$("socialDisplayName").value,bio:$("socialBio").value,visibility:$("socialVisibility").value});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
@@ -675,7 +700,7 @@ $("socialSearchButton").addEventListener("click",async()=>{
  try{
   const q=encodeURIComponent($("socialSearch").value.trim());const r=await api("/social/discover?q="+q);
   const root=$("socialSearchResults");root.replaceChildren();
-  r.pets.forEach(p=>{const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=p.display_name+" · "+p.public_handle;el.append(b);const btn=document.createElement("button");btn.className="mini-btn";btn.textContent="Добавить в друзья";btn.addEventListener("click",async()=>{await api("/social/friends/request","POST",{pet_id:p.pet_id});loadSocial();});el.append(btn);root.append(el);});
+  r.pets.forEach(p=>{const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=p.display_name+" · "+p.public_handle;el.append(b);const row=document.createElement("div");row.className="btnrow";const btn=document.createElement("button");btn.className="mini-btn";btn.textContent="Добавить в друзья";btn.addEventListener("click",async()=>{await api("/social/friends/request","POST",{pet_id:p.pet_id});loadSocial();});row.append(btn);for(const [label,action] of [["Заблокировать",async()=>{if(confirm("Заблокировать этого питомца?")){await socialSafety("block",p.pet_id);loadSocial();}}],["Пожаловаться",async()=>reportSocialPet(p.pet_id)]]){const b=document.createElement("button");b.className="mini-btn";b.textContent=label;b.addEventListener("click",action);row.append(b);}el.append(row);root.append(el);});
   if(!r.pets.length)root.textContent="Никого не нашли.";
  }catch(e){$("socialSearchResults").textContent=e.message;}
 });
