@@ -1,4 +1,4 @@
-import { inspectTelegramTokenCandidates, type TelegramTokenDiagnostics } from "./telegram-token-diagnostics";
+import { inspectTelegramTokenWhitespaceHmac, type TelegramTokenWhitespaceHmac } from "./telegram-token-diagnostics";
 export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
   acc_star_crown: "head",
@@ -91,7 +91,7 @@ async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBu
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-const WORKER_REVISION = "auth-token-candidate-diagnostics-2026-12-20-04";
+const WORKER_REVISION = "auth-token-whitespace-hmac-2026-12-20-05";
 
 type TelegramAuthDiagnostics = {
   worker_revision: string; request_id: string; init_data_present: boolean; init_data_bytes: number;
@@ -103,7 +103,7 @@ type TelegramAuthDiagnostics = {
   data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
   auth_date_age_seconds: number | null; bot_token_configured: boolean; telegram_bot_id_configured: boolean;
   ed25519_signature_valid: boolean | null; ed25519_check_stage: string;
-  token_diagnostics: TelegramTokenDiagnostics | null; failure_stage: string;
+  token_whitespace_hmac: TelegramTokenWhitespaceHmac | null; failure_stage: string;
 };
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
 
@@ -147,7 +147,7 @@ async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Pr
   }
 }
 
-async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
+export async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
   const requestId = crypto.randomUUID();
   const params = new URLSearchParams(initData);
   const entries = [...params.entries()];
@@ -174,7 +174,7 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
     auth_date_age_seconds: authDate === null ? null : now - authDate,
     bot_token_configured: Boolean(botToken), telegram_bot_id_configured: Boolean(botId),
     ed25519_signature_valid: null, ed25519_check_stage: "not_checked",
-    token_diagnostics: null, failure_stage: "input"
+    token_whitespace_hmac: null, failure_stage: "input"
   };
   const fail = (reason: string): TelegramAuthResult => {
     diagnostics.failure_stage = reason;
@@ -210,7 +210,7 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   if (calculatedHash.length !== receivedHash.length) {
     diagnostics.failure_stage = "hash_length_mismatch";
     diagnostics.hash_match = false;
-    diagnostics.token_diagnostics = await inspectTelegramTokenCandidates(
+    diagnostics.token_whitespace_hmac = await inspectTelegramTokenWhitespaceHmac(
       botToken, dataCheckString, receivedHash, false
     );
     return { user: null, reason: "hash_length_mismatch", diagnostics };
@@ -223,7 +223,7 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   if (mismatch !== 0) {
     // All candidate checks below use the exact same Telegram data_check_string,
     // including signature. They are diagnostic-only and never authorize requests.
-    diagnostics.token_diagnostics = await inspectTelegramTokenCandidates(
+    diagnostics.token_whitespace_hmac = await inspectTelegramTokenWhitespaceHmac(
       botToken, dataCheckString, receivedHash, diagnostics.hash_match
     );
     diagnostics.failure_stage = "hash_mismatch";
@@ -1061,10 +1061,13 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const auth = await authenticate(request, env);
       if (!auth.user) {
+        // Logs contain only safe metadata and boolean HMAC comparisons. Keep
+        // token-specific diagnostics out of the client-facing HTTP response.
         console.warn("telegram_webapp_auth_failed", JSON.stringify(auth.diagnostics));
+        const { token_whitespace_hmac: _tokenWhitespaceHmac, ...clientDiagnostics } = auth.diagnostics;
         return json({
           error: "unauthorized", auth_reason: auth.reason,
-          auth_diagnostics: auth.diagnostics,
+          auth_diagnostics: clientDiagnostics,
           message: "Telegram session is missing, invalid, or expired."
         }, 401);
       }
