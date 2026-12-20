@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17152b">
+<script src="https://telegram.org/js/telegram-web-app.js">
+</script>
+<title>Pet Together — Выберите тайну</title>
+<style>
+:root{color-scheme:dark;--bg:#17152b;--panel:#292541;--ink:#fff8ee;--muted:#c0bad2;--pink:#ff9bc6;--mint:#a9efd0;--gold:#ffdf9c}
+*{box-sizing:border-box}html{overflow-x:hidden}body{margin:0;min-height:100vh;min-height:100dvh;overflow-x:hidden;background:radial-gradient(ellipse at 50% -10%,#59416f 0,#29233f 38%,#17152b 78%);font-family:ui-rounded,system-ui,-apple-system,sans-serif;color:var(--ink);padding:max(18px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom))}
+main{width:min(100%,560px);margin:auto}header{text-align:center;padding:12px 8px 18px}.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--mint);font-weight:900}h1{font-size:clamp(34px,9vw,46px);letter-spacing:-.05em;margin:7px 0 2px}header p{margin:0;color:var(--muted);font-size:14px}
+.intro{border:1px solid #625477;background:#292541dd;border-radius:20px;padding:15px 16px;margin-bottom:16px;box-shadow:0 12px 35px #08071444}.intro strong{display:block;font-size:16px;margin-bottom:5px}.intro p{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.egg-card{position:relative;min-width:0;border:1px solid #5b506e;border-radius:19px;background:linear-gradient(155deg,#39324f,#242139);padding:9px 9px 12px;color:var(--ink);text-align:left;overflow:hidden;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
+.egg-card:active{transform:scale(.975)}.egg-card.selected{border:2px solid var(--gold);padding:8px 8px 11px;box-shadow:0 0 0 3px #ffdf9c25,0 8px 25px #09071466}
+.art{height:142px;border-radius:13px;position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate}
+.art:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#fff9 1px,transparent 1.5px);background-size:27px 25px;opacity:.5}
+.art:after{content:"";position:absolute;width:130%;height:34px;border-radius:50%;bottom:-22px;background:#ffffff20;filter:blur(2px)}
+.egg{position:relative;z-index:1;width:70px;height:94px;display:block;filter:drop-shadow(0 11px 8px #08071488);animation:float 3s ease-in-out infinite}
+.egg:before{content:"";position:absolute;inset:0;border-radius:49% 51% 47% 53% / 59% 59% 41% 41%;background:var(--shell);border:3px solid var(--edge);box-shadow:inset -9px -5px 0 #00000018,inset 7px 5px 0 #ffffff35}
+.egg:after{content:var(--mark);position:absolute;inset:0;display:grid;place-items:center;font-size:29px;color:var(--ornament);text-shadow:0 2px 6px #0005}
+.egg i{position:absolute;z-index:2;left:8px;right:8px;top:45%;height:5px;border-radius:50%;background:var(--ornament);opacity:.85;transform:rotate(-22deg);box-shadow:0 0 8px var(--ornament)}
+.egg.a{--shell:repeating-linear-gradient(135deg,#293d75 0 8px,#536ba1 8px 11px,#202c58 11px 19px);--edge:#b4c9ff;--ornament:#e8e5ff;--mark:"✦"}
+.egg.b{width:78px;height:86px;--shell:radial-gradient(ellipse at 35% 25%,#fff4d9,#e9a5a9 48%,#986d9b);--edge:#ffe0dc;--ornament:#fff0bd;--mark:"❋"}
+.egg.c{width:86px;height:75px;border-radius:45% 45% 40% 40%;--shell:repeating-linear-gradient(0deg,#547b60 0 8px,#75936c 8px 12px,#3c654f 12px 20px);--edge:#c2d39a;--ornament:#d9df9c;--mark:"❧"}
+.egg.d{height:100px;width:72px;--shell:linear-gradient(120deg,#292a35,#633c3d 55%,#e77b43);--edge:#ffc078;--ornament:#ffcb6d;--mark:"✧"}
+.egg.e{width:78px;height:96px;--shell:linear-gradient(145deg,#f8c6b7,#e98eb0 52%,#829e7b);--edge:#ffe0ce;--ornament:#fff1b5;--mark:"✿"}
+.egg.f{height:94px;width:67px;--shell:repeating-linear-gradient(145deg,#252c50 0 9px,#536a9d 9px 12px,#303858 12px 20px);--edge:#a9d9f7;--ornament:#c5f8ff;--mark:"ϟ"}
+.egg.g{height:92px;width:73px;--shell:linear-gradient(100deg,#a66b3c,#edc17a 45%,#986044);--edge:#ffdfa0;--ornament:#4d7775;--mark:"◇"}
+.egg.h{height:99px;width:69px;--shell:linear-gradient(135deg,#eaffff,#a6d9e9 50%,#6e9fb7);--edge:#f0ffff;--ornament:#fff;--mark:"❄"}
+.egg.i{height:86px;width:78px;border-radius:22px;--shell:linear-gradient(135deg,#b77d48,#e2bb79 45%,#4c7475);--edge:#ffe1a0;--ornament:#ffe8a6;--mark:"⚙"}
+.egg.j{height:96px;width:67px;--shell:radial-gradient(ellipse at 35% 25%,#65518d,#29243f 70%);--edge:#bba2ed;--ornament:#f0b5ff;--mark:"☄"}
+@keyframes float{0%,100%{transform:translateY(2px) rotate(-3deg)}50%{transform:translateY(-5px) rotate(3deg)}}
+.label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 2px 0}.label b{font-size:13px}.number{font-size:10px;color:#d9c9f2;letter-spacing:.1em}.mystery{font-size:11px;color:var(--muted);margin:3px 2px 0}
+.bottom{position:sticky;bottom:0;padding:14px 0 max(8px,env(safe-area-inset-bottom));margin-top:14px;background:linear-gradient(transparent,#17152b 22%);z-index:3}
+.selection{font-size:13px;text-align:center;color:var(--muted);margin:0 0 9px;min-height:19px}
+button.action{width:100%;border:0;border-radius:16px;padding:15px 14px;font:inherit;font-weight:900;font-size:15px;background:linear-gradient(100deg,#ffabd0,#ffd49d);color:#39243d;box-shadow:0 8px 22px #09071466;cursor:pointer}
+button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
+.note{text-align:center;color:#aaa2bf;font-size:11px;line-height:1.45;margin:12px 14px 0}
+.app-dialog{width:min(92vw,440px);max-width:440px;border:1px solid #806caa;border-radius:20px;padding:0;background:#292541;color:var(--ink);box-shadow:0 24px 80px #080714aa}
+.app-dialog::backdrop{background:#090714bb;backdrop-filter:blur(4px)}
+.app-dialog-card{padding:18px}
+.app-dialog h2{font-size:19px;margin:0 0 7px}
+.app-dialog p{font-size:13px;line-height:1.5;color:var(--muted);margin:0 0 12px}
+.app-dialog label{display:block;font-size:12px;color:#e8dff1;margin:10px 0 5px}
+.app-dialog input,.app-dialog select,.app-dialog textarea{width:100%;border:1px solid #76658b;border-radius:12px;background:#17152b;color:var(--ink);padding:12px;font:inherit;font-size:14px}
+.app-dialog textarea{min-height:92px;resize:vertical}
+.app-dialog-actions{display:flex;gap:8px;margin-top:16px}
+.app-dialog-actions button{flex:1;min-height:44px;border-radius:12px;border:1px solid #78658d;background:#403652;color:#fff4e8;font:inherit;font-size:13px;font-weight:800}
+.app-dialog-actions button.primary{border:0;background:linear-gradient(100deg,#ffabd0,#ffd49d);color:#39243d}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;background:#f8e9d8;color:#35243c;padding:12px 18px;border-radius:14px;font-size:13px;font-weight:800;transition:.25s;z-index:10;max-width:90%;text-align:center;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:360px){body{padding-left:10px;padding-right:10px}.grid{gap:8px}.egg-card{padding:7px}.art{height:124px}.label b{font-size:12px}.mystery{font-size:10px}}@media(min-width:480px){.art{height:160px}.egg{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+.onboarding{border:1px solid #6a5b7d;background:#211e37;border-radius:20px;padding:16px;margin:0 0 16px}
+.onboarding h2{font-size:19px;margin:0 0 7px}.onboarding p{font-size:13px;line-height:1.5;color:var(--muted);margin:5px 0 12px}
+.step{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-top:1px solid #ffffff15}.step:first-of-type{border-top:0}
+.stepnum{flex:0 0 27px;height:27px;border-radius:50%;display:grid;place-items:center;background:#514466;color:#ffe0a6;font-weight:900;font-size:12px}
+.stepbody{flex:1;min-width:0}.stepbody b{font-size:13px}.stepbody small{display:block;color:var(--muted);font-size:11px;line-height:1.45;margin-top:3px}
+.field{width:100%;border:1px solid #655878;border-radius:12px;background:#17152b;color:var(--ink);padding:12px;font:inherit;font-size:14px;margin:8px 0}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.mini-btn{border:1px solid #78658d;background:#403652;color:#fff4e8;border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}.mini-btn.primary{background:#ffb6d2;color:#38243e;border:0}
+.mini-btn:disabled{opacity:.45}.statusline{border-radius:12px;padding:10px;background:#ffffff0b;color:#d9d1e8;font-size:12px;line-height:1.5;margin:10px 0}
+.consentbox{display:flex;gap:9px;align-items:flex-start;color:#ddd5e8;font-size:12px;line-height:1.45;margin:10px 0}.consentbox input{margin-top:3px;accent-color:#ffabd0}
+.hidden{display:none!important}.api-warning{color:#ffd49d}
+.social-panel{border-color:#6b668e;background:linear-gradient(145deg,#292644,#211e37)}.social-block{border-top:1px solid #ffffff18;padding-top:12px;margin-top:12px}.social-block>b{font-size:13px}.social-block .field{margin-bottom:4px}.social-actions{display:flex;gap:6px;flex-wrap:wrap}.social-pill{display:inline-block;border:1px solid #76658b;border-radius:20px;padding:3px 8px;font-size:10px;color:#e5d6f5;margin-left:5px}
+ 
+.pet-dashboard{display:none;margin:18px 0 24px;animation:fadeIn .45s ease both}.plus-panel{border:1px solid #806caa;background:linear-gradient(145deg,#29213e,#211d35)}.plus-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.plus-actions .primary-btn{min-height:44px}
+.pet-dashboard.visible{display:block}
+.pet-panel{border:1px solid #66577d;background:linear-gradient(145deg,#302747,#211e37);border-radius:20px;padding:15px;margin:12px 0;box-shadow:0 12px 28px #08071444}
+.pet-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.pet-top h2{margin:0;font-size:19px}.pet-sub{color:var(--muted);font-size:11px;margin-top:4px}
+.pet-room{height:210px;border-radius:16px;position:relative;overflow:hidden;margin-top:12px;border:3px solid #59476d;background-color:#292b4b;background-image:linear-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(90deg,#ffffff0c 1px,transparent 1px),linear-gradient(180deg,#46446e,#393052 72%,#5a3f55 72%,#4a344d);background-size:12px 12px,12px 12px,100% 100%}
+.room-window{position:absolute;top:17px;left:18px;width:62px;height:62px;border:5px solid #a68bb9;border-radius:8px;background:linear-gradient(#6f83a9,#f2b9cb);box-shadow:inset 0 0 0 4px #393052}
+.room-window:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;background:#a68bb9}.room-window:before{content:"";position:absolute;top:50%;left:0;right:0;height:4px;background:#a68bb9}
+.room-shelf{position:absolute;right:15px;top:32px;width:58px;height:9px;background:#a77b72;box-shadow:0 9px 0 #5c405c}
+.room-plant{position:absolute;right:30px;top:8px;font-size:24px;filter:drop-shadow(2px 2px #30243c)}
+.pet-avatar{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:76px;line-height:1;filter:drop-shadow(4px 5px 0 #21182d);image-rendering:pixelated;animation:petBob 2.8s steps(4,end) infinite}
+.pet-avatar.egg{font-size:82px;animation:eggBob 2s steps(4,end) infinite}
+.pet-wear-layer{position:absolute;z-index:3;width:32px;height:32px;display:block;background-image:url("assets/wardrobe/wardrobe-sprites.svg");background-repeat:no-repeat;background-size:1200% 100%;image-rendering:pixelated;pointer-events:none}
+.pet-wear-head{left:20px;top:-8px}.pet-wear-neck{left:20px;bottom:0}.pet-wear-body{left:21px;top:22px}.pet-wear-legs{left:21px;bottom:0}.pet-wear-feet{left:14px;bottom:-6px}.pet-wear-back{right:-7px;top:23px}.pet-wear-face{right:6px;top:14px}.pet-wear-ears{left:20px;top:-6px}.pet-wear-effect{right:-8px;top:-11px}.pet-wear-hand{right:5px;bottom:5px}
+.social-panel{margin-top:12px}
+.social-controls{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.social-controls input,.social-panel input,.social-panel select{min-width:0;flex:1;background:#211e37;color:var(--ink);border:1px solid #6c5a85;border-radius:10px;padding:10px;font:inherit;font-size:12px}
+.social-live{margin-top:12px;padding:10px;border:1px solid #8e7ab0;border-radius:14px;background:#17152b88}
+.social-live-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.social-room-stage{height:180px;position:relative;overflow:hidden;border:2px solid #79658f;border-radius:10px;background:linear-gradient(#8b92bd,#b6a7ca 70%,#8c728d 70%,#765d78);background-size:100% 100%;image-rendering:pixelated}
+.social-room-stage:before{content:"";position:absolute;left:8%;top:10%;width:23%;height:34%;border:5px solid #e8c9da;background:linear-gradient(#9dd7ed,#ffe1bc);box-shadow:inset 0 0 0 3px #7d6a94}
+.social-pet-token{position:absolute;width:44px;height:54px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;z-index:2;transition:left .22s steps(3,end),top .22s steps(3,end)}
+.social-pet-sprite{width:40px;height:40px;display:block;background-image:url("assets/creatures/evolution-sprites.svg");background-repeat:no-repeat;background-size:1000% 600%;image-rendering:pixelated;filter:drop-shadow(2px 3px 0 #30243c)}
+.social-pet-name{max-width:76px;padding:2px 4px;border-radius:5px;background:#30243cdd;color:white;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.social-pet-emote{position:absolute;top:-7px;right:-7px;padding:2px 4px;border-radius:8px;background:#fff2c9;color:#46345a;font-size:12px}
+.social-room-stage.theme-beach{background:linear-gradient(#65b8e9,#ffe0a6 66%,#eac17d 66%,#d49c62)}
+.social-room-stage.theme-disco{background:linear-gradient(#33245f,#8c4a9e 65%,#3b285d 65%,#261c43)}
+.social-room-stage.theme-space{background:radial-gradient(circle at 75% 22%,#fff0a5 0 2px,transparent 3px),radial-gradient(circle at 22% 30%,#fff 0 1px,transparent 2px),linear-gradient(#202b5d,#61548c 70%,#32284e 70%)}
+.social-room-stage.theme-forest{background:linear-gradient(#8ac69a,#d5d9a1 68%,#9c795d 68%,#70563f)}
+.social-room-stage.theme-winter{background:linear-gradient(#9ad4ed,#e4f2f6 68%,#b5d7e4 68%,#82aebe)}
+.social-room-stage.theme-halloween{background:linear-gradient(#4b365d,#9a5e5c 68%,#4c354b 68%,#30223c)}
+.social-room-stage.theme-birthday{background:linear-gradient(#f6b9d1,#c8b7e9 68%,#c88db3 68%,#9a668f)}
+.social-room-stage.theme-picnic{background:linear-gradient(#a7d8a1,#f3e5a5 68%,#a7c77d 68%,#78965e)}
+.social-room-stage.theme-cozy{background:linear-gradient(#8b92bd,#b6a7ca 70%,#8c728d 70%,#765d78)}
+.social-room-stage.theme-pajama{background:linear-gradient(#454a7d,#a69bc8 70%,#68618c 70%,#403a61)}
+.social-room-stage.theme-new_year{background:linear-gradient(#283b65,#7c9dc2 70%,#c8dce8 70%,#9bbbd0)}
+.social-room-stage.theme-animal_club{background:linear-gradient(#91b7a3,#d5c8a4 70%,#8d7a5e 70%,#62513f)}
+.social-pet-token .social-pet-sprite{transform-origin:50% 85%}
+.social-pet-token.social-action-dance .social-pet-sprite{animation:socialDance .55s steps(3,end) infinite alternate}
+.social-pet-token.social-action-wave .social-pet-sprite{animation:socialWave .7s steps(3,end) infinite alternate}
+.social-pet-token.social-action-cheer .social-pet-sprite{animation:socialCheer .5s steps(3,end) infinite alternate}
+.social-pet-token.social-action-sleep .social-pet-sprite{filter:brightness(.72) drop-shadow(2px 3px 0 #30243c)}
+.social-pet-token.social-action-sit .social-pet-sprite{transform:scaleY(.88) translateY(3px)}
+@keyframes socialDance{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-5px) rotate(6deg)}}
+@keyframes socialWave{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
+@keyframes socialCheer{from{transform:translateY(0) scale(1)}to{transform:translateY(-6px) scale(1.08)}}
+.social-room-stage .social-room-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;color:#413450;background:#ffffffa8;padding:5px 8px;border-radius:8px}
+.wardrobe-icon{width:32px;height:32px;flex:0 0 32px;display:inline-block;background-image:url("assets/wardrobe/wardrobe-sprites.svg");background-size:1200% 100%;background-repeat:no-repeat;image-rendering:pixelated}
+.wardrobe-item-info{display:flex;align-items:center;gap:6px;min-width:0}
+.wardrobe-item-info>div{min-width:0;overflow-wrap:anywhere}
+.wardrobe-item button:disabled{opacity:.55}
+.wardrobe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.wardrobe-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #ffffff20;border-radius:12px;background:#ffffff09;font-size:11px}
+.wardrobe-item small{display:block;color:var(--muted);font-size:9px;margin-top:3px}
+.wardrobe-item button{border:1px solid #a68bb9;background:#51466e;color:#fff;border-radius:9px;padding:6px 8px;font-size:10px}
+.pet-room.theme-cloud_nook{background-image:linear-gradient(#ffffff16 1px,transparent 1px),linear-gradient(90deg,#ffffff16 1px,transparent 1px),linear-gradient(180deg,#708bb5,#4f6b94 72%,#a7c7d4 72%,#779eaa)}
+.pet-room.theme-cloud_nook .room-window{background:linear-gradient(#9bd4ef,#fff1ce);border-color:#d5e7f2}
+.pet-room.theme-cloud_nook .room-shelf{background:#d9c9ad}
+.pet-room.theme-cloud_nook .room-plant{filter:drop-shadow(0 0 5px #fff)}
+.pet-avatar.creature-sprite{transform-origin:50% 85%;animation:petBreath 3.6s steps(4,end) infinite;cursor:pointer}
+.pet-avatar.creature-sprite.pet-happy{animation:petHappy .72s steps(5,end) 2}
+.pet-avatar.creature-sprite.pet-sleepy{animation:petSleep 5s steps(4,end) infinite;filter:drop-shadow(3px 4px 0 #21182d) brightness(.82)}
+.pet-avatar.creature-sprite.pet-evolving{animation:petEvolve 1.35s steps(6,end) 1;filter:drop-shadow(0 0 12px #ffe58a) drop-shadow(4px 5px 0 #21182d)}
+@keyframes petEvolve{0%{transform:translate(-50%,-50%) scale(1)}18%{transform:translate(-50%,-56%) scale(1.12) rotate(-5deg)}38%{transform:translate(-50%,-50%) scale(.92) rotate(5deg)}62%{transform:translate(-50%,-58%) scale(1.2) rotate(-3deg)}82%{transform:translate(-50%,-50%) scale(1.08)}100%{transform:translate(-50%,-50%) scale(1)}}
+.pet-avatar.creature-sprite::before{content:"";position:absolute;left:26px;top:38px;width:5px;height:2px;background:#40345f;box-shadow:21px 0 0 #40345f;opacity:0;animation:petBlink 6.4s steps(1,end) infinite}
+.pet-avatar.creature-sprite.pet-happy::after{content:"✦";position:absolute;right:-8px;top:-8px;color:#ffe58a;font-size:22px;text-shadow:2px 2px #6b4c85;animation:petSparkle .72s steps(3,end) 2}
+@keyframes petBreath{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-51%) scale(1.035)}}
+@keyframes petHappy{0%,100%{transform:translate(-50%,-50%) scale(1) rotate(0)}25%{transform:translate(-50%,-58%) scale(1.08) rotate(-5deg)}50%{transform:translate(-50%,-50%) scale(1.04) rotate(5deg)}75%{transform:translate(-50%,-56%) scale(1.08) rotate(-3deg)}}
+@keyframes petSleep{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-49%) scale(1.025)}}
+@keyframes petBlink{0%,94%,100%{opacity:0}95%,96%{opacity:1}}
+@keyframes petSparkle{0%,100%{opacity:0;transform:scale(.6)}40%,70%{opacity:1;transform:scale(1.15)}}
+@media(prefers-reduced-motion:reduce){.pet-avatar.creature-sprite,.pet-avatar.creature-sprite.pet-happy,.pet-avatar.creature-sprite.pet-sleepy,.pet-avatar.creature-sprite.pet-evolving,.pet-avatar.creature-sprite::before,.pet-avatar.creature-sprite.pet-happy::after{animation:none!important}}
+.creature-sprite{width:76px;height:76px;display:block;font-size:0;background-image:url("assets/creatures/evolution-sprites.svg");background-repeat:no-repeat;background-size:1000% 600%;image-rendering:pixelated;background-position:0 0}.hatch-creature.creature-sprite{width:104px;height:104px;margin:10px auto}
+.pet-platform{position:absolute;left:50%;bottom:23px;transform:translateX(-50%);width:130px;height:17px;border-radius:50%;background:#1b172b88;box-shadow:0 6px 0 #261d36}
+.pet-room-label{position:absolute;left:10px;bottom:8px;font-size:10px;font-weight:900;color:#fff0d6;text-shadow:1px 2px #21182d}
+@keyframes petBob{0%,100%{transform:translate(-50%,-50%) translateY(0)}50%{transform:translate(-50%,-54%) translateY(-4px)}}
+@keyframes eggBob{0%,100%{transform:translate(-50%,-50%) rotate(-3deg)}50%{transform:translate(-50%,-54%) rotate(3deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.pet-progress-head{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:12px 0 7px}.pet-progress-track{height:13px;border-radius:99px;background:#17152b;overflow:hidden;border:1px solid #66577d}.pet-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#a9efd0,#ffabd0,#ffdf9c);border-radius:99px;transition:width .8s ease}
+.pet-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}.pet-stat{background:#ffffff0b;border-radius:12px;padding:10px}.pet-stat b{display:block;font-size:17px}.pet-stat small{font-size:10px;color:var(--muted)}
+.pet-stage{display:inline-block;border:1px solid #8e789f;border-radius:99px;padding:5px 9px;font-size:10px;color:#ffe0ad;margin-top:8px}
+.pet-section-title{font-size:14px;margin:14px 0 8px}.pet-list{display:grid;gap:7px}.pet-list-item{border-radius:12px;background:#ffffff0b;padding:10px;font-size:12px;line-height:1.45}.pet-list-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}.quest-claim{margin-top:8px;border:1px solid #c9a5df;border-radius:9px;padding:7px 11px;background:#604a78;color:#fff;font:inherit;font-size:11px;font-weight:700}.quest-claim:disabled{opacity:.55}
+.hatch-overlay{position:fixed;inset:0;z-index:20;background:#100e20ed;display:none;place-items:center;padding:22px;text-align:center}.hatch-overlay.show{display:grid}.hatch-card{width:min(100%,360px);padding:24px 18px;border:2px solid #d5a9e7;border-radius:24px;background:radial-gradient(circle at 50% 20%,#65517c,#29233f 65%,#17152b);box-shadow:0 0 55px #dca9ff55}.hatch-egg{font-size:86px;display:block;animation:crack .65s steps(3,end) infinite alternate}.hatch-title{font-size:24px;margin:12px 0 5px}.hatch-copy{font-size:13px;color:#e4d9ee;line-height:1.5}.hatch-creature{font-size:78px;display:block;margin:10px 0;animation:petBob 1.5s steps(4,end) infinite}.hatch-close{margin-top:16px;border:0;border-radius:13px;padding:12px 18px;background:#ffb6d2;color:#38243e;font:inherit;font-weight:900}
+@keyframes crack{from{transform:rotate(-5deg) scale(1)}to{transform:rotate(5deg) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.pet-avatar,.pet-avatar.egg,.hatch-egg,.hatch-creature{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="eyebrow">A tiny world for two</div><h1>Pet Together</h1><p>Одна находка. Два сердца. Общая история.</p></header>
+<div class="pet-panel" id="premiumRedeemPanel"><h3 class="pet-section-title">🎁 Есть Premium-код?</h3><p class="pet-sub">Введи пригласительный код, чтобы активировать бесплатный Premium.</p><div class="btnrow"><input id="premiumRedeemCode" autocomplete="off" placeholder="Код приглашения" style="flex:1;min-width:0;padding:12px;border-radius:12px"><button class="mini-btn primary" id="premiumRedeemButton">Активировать</button></div></div>
+<section class="onboarding" id="onboarding">
+<h2>Сначала создадим вашу пару 💗</h2>
+<p>Один питомец будет общим. Подключитесь вдвоём, подтвердите согласие и выберите яйцо вместе.</p>
+<div id="connectionWarning" class="statusline api-warning">Откройте игру внутри Telegram, чтобы подключить аккаунт.</div>
+<div id="pairStatus" class="statusline">Проверяем состояние пары…</div>
+<div id="createStep" class="step"><span class="stepnum">1</span><div class="stepbody"><b>Создать вашу пару</b><small>Первый участник создаёт общее пространство.</small><div class="btnrow"><button class="mini-btn primary" id="createPair">Создать пару</button></div></div></div>
+<div id="inviteStep" class="step hidden"><span class="stepnum">2</span><div class="stepbody"><b>Пригласить второго участника</b><small>Создайте одноразовый код и отправьте его близкому человеку. Он действует 24 часа.</small><div class="btnrow"><button class="mini-btn primary" id="makeInvite">Создать приглашение</button></div><div id="inviteResult"></div></div></div>
+<div id="joinStep" class="step"><span class="stepnum">2</span><div class="stepbody"><b>Принять приглашение</b><small>Если вас пригласили, вставьте полученный код.</small><input class="field" id="inviteToken" placeholder="Код приглашения" autocomplete="off"><div class="btnrow"><button class="mini-btn primary" id="joinPair">Присоединиться</button></div></div></div>
+<div id="consentStep" class="step hidden"><span class="stepnum">3</span><div class="stepbody"><b>Согласие на учёт активности</b><small>Бот учитывает количество обычных сообщений в выбранной общей группе. Тексты и содержимое сообщений не сохраняются. Оба участника должны согласиться; согласие можно отозвать.</small><label class="consentbox"><input type="checkbox" id="consentCheck"> Я согласен(на) на учёт активности сообщений в нашей подключённой Telegram-группе.</label><div class="btnrow"><button class="mini-btn primary" id="saveConsent">Подтвердить согласие</button><button class="mini-btn" id="revokeConsent">Отозвать</button></div></div></div>
+<div id="groupStep" class="step hidden"><span class="stepnum">4</span><div class="stepbody"><b>Подключить общую группу</b><small>Добавьте бота в приватную группу, где общаетесь вдвоём. Когда оба участника дали согласие, каждый отправляет команду /link в этой группе.</small><div class="btnrow"><button class="mini-btn" id="refreshPair">Обновить статус</button></div></div></div>
+<div id="refreshArea" class="btnrow"><button class="mini-btn" id="refreshAll">Обновить состояние</button></div>
+</section>
+<section class="intro"><strong>Какое яйцо позовёт вас? ✨</strong><p>В каждом спрятана своя тайна. Выбирайте сердцем — кто появится внутри, узнаете только в день вылупления. Ни подсказок, ни силуэтов. Только сюрприз.</p></section>
+<section class="grid hidden" id="eggs" aria-label="Десять загадочных яиц">
+<button class="egg-card" data-id="egg_01" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#52618c,#292c52 70%,#1e2543)"><span class="egg a"><i></i></span></div><div class="label"><b>Лунный осколок</b><span class="number">01</span></div><div class="mystery">Там, где начинается ночь…</div></button>
+<button class="egg-card" data-id="egg_02" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a66c91,#55466f 70%,#302b4d)"><span class="egg b"><i></i></span></div><div class="label"><b>Мшистый секрет</b><span class="number">02</span></div><div class="mystery">Тихая тайна старого мира…</div></button>
+<button class="egg-card" data-id="egg_03" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#4a9caa,#305c7a 70%,#253c60)"><span class="egg c"><i></i></span></div><div class="label"><b>Жемчужина прилива</b><span class="number">03</span></div><div class="mystery">Шёпот далёких глубин…</div></button>
+<button class="egg-card" data-id="egg_04" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#b66a52,#633d50 70%,#322943)"><span class="egg d"><i></i></span></div><div class="label"><b>Искра глубин</b><span class="number">04</span></div><div class="mystery">Внутри что-то светится…</div></button>
+<button class="egg-card" data-id="egg_05" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#c68a9c,#746080 70%,#3b385d)"><span class="egg e"><i></i></span></div><div class="label"><b>Садовый фонарь</b><span class="number">05</span></div><div class="mystery">Кажется, оно умеет цвести…</div></button>
+<button class="egg-card" data-id="egg_06" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#526b99,#333b65 70%,#252541)"><span class="egg f"><i></i></span></div><div class="label"><b>Грозовой минерал</b><span class="number">06</span></div><div class="mystery">В воздухе тихо потрескивает…</div></button>
+<button class="egg-card" data-id="egg_07" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#bd9567,#78604e 70%,#44394a)"><span class="egg g"><i></i></span></div><div class="label"><b>Песочная реликвия</b><span class="number">07</span></div><div class="mystery">Послание из забытых времён…</div></button>
+<button class="egg-card" data-id="egg_08" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#91c8d6,#557f9d 70%,#344568)"><span class="egg h"><i></i></span></div><div class="label"><b>Полярный кристалл</b><span class="number">08</span></div><div class="mystery">Хранит холодное сияние…</div></button>
+<button class="egg-card" data-id="egg_09" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a78360,#5e6b70 70%,#363d50)"><span class="egg i"><i></i></span></div><div class="label"><b>Механическое сердце</b><span class="number">09</span></div><div class="mystery">Внутри слышен тихий ритм…</div></button>
+<button class="egg-card" data-id="egg_10" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#725c9e,#40365f 70%,#24233f)"><span class="egg j"><i></i></span></div><div class="label"><b>Чернильная комета</b><span class="number">10</span></div><div class="mystery">Что-то мерцает в темноте…</div></button>
+</section>
+<div class="bottom hidden" id="eggControls"><p class="selection" id="selection" aria-live="polite">Выберите яйцо, которое вам приглянулось</p><button class="action" id="confirm" disabled>Предложить это яйцо 💗</button><p class="note">Выбор сохраняется для вашей пары. Второй участник должен подтвердить яйцо. Вид питомца останется секретом до вылупления.</p></div>
+<section class="pet-dashboard" id="petDashboard" aria-live="polite">
+ <div class="pet-panel">
+  <div class="pet-top"><div><h2 id="petName">Ваш общий питомец</h2><div class="pet-sub" id="petDescription">Ваш маленький общий мир начинается здесь.</div></div><button class="mini-btn" id="refreshPet">↻ Обновить</button></div>
+  <div class="pet-room" aria-label="Комната вашего питомца">
+   <div class="room-window"></div><div class="room-shelf"></div><div class="room-plant">🪴</div>
+   <div class="pet-platform"></div><div class="pet-avatar egg" id="petAvatar">🥚</div>
+   <div class="pet-room-label" id="roomLabel">НАША КОМНАТА · СТАРТОВАЯ</div>
+  </div>
+  <div class="pet-stage" id="petStage">Яйцо · начало истории</div>
+  <div class="pet-progress-head"><b>Путь развития</b><span id="petPoints">0 / 54 000</span></div>
+  <div class="pet-progress-track"><div class="pet-progress-fill" id="petProgressFill"></div></div>
+  <div class="pet-stats">
+   <div class="pet-stat"><b id="todayPoints">0</b><small>очков сегодня</small></div>
+   <div class="pet-stat"><b id="todayMessages">0</b><small>засчитанных сообщений</small></div>
+   <div class="pet-stat"><b id="dailyCap">100 / 100</b><small>дневной лимит очков</small></div>
+   <div class="pet-stat"><b id="petTier">FREE</b><small>план пары</small></div>
+  </div>
+  <p class="pet-sub" id="petHint">Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс.</p>
+ </div>
+ 
+ <div class="pet-panel plus-panel" id="plusPanel">
+  <h3 class="pet-section-title">⭐ Pet Together Plus</h3>
+  <p class="pet-sub" id="plusStatus">Общие преимущества для вашей пары.</p>
+  <div class="plus-actions"><button class="primary-btn" id="buyPlus">Подключить Plus · 200 ⭐ / 30 дней</button><button class="mini-btn hidden" id="cancelPlus">Отменить автопродление</button></div>
+  <p class="pet-sub">Одну подписку оплачивает один участник — Plus получают оба. Продление каждые 30 дней можно отменить.</p>
+ </div>
+ <div class="pet-panel"><h3 class="pet-section-title">🎒 Наш инвентарь</h3><div class="pet-list" id="petInventory"><div class="pet-list-item">Пока здесь пусто.<small>Украшения и предметы появятся по мере игры.</small></div></div><h3 class="pet-section-title" style="margin-top:14px">🧢 Гардероб питомца</h3><p class="pet-sub">Одежда и аксессуары — отдельные слои поверх любого этапа эволюции. Предметы общие для вашей пары.</p><div id="petWardrobe" class="wardrobe-grid"><div class="pet-list-item">Загружаем гардероб…</div></div></div>
+ <div class="pet-panel"><h3 class="pet-section-title">📜 Совместные задания</h3><div class="pet-list" id="petQuests"><div class="pet-list-item">Загружаем задания…</div></div></div>
+ <div class="pet-panel social-panel" id="socialPanel">
+  <h3 class="pet-section-title">🌐 Мир питомцев</h3>
+  <p class="pet-sub">Знакомьтесь, находите друзей и заходите в общие комнаты. Ваш питомец остаётся тем же персонажем со своей эволюцией и гардеробом.</p>
+  <div class="pet-list-item"><b id="socialHandle">Ваш социальный профиль</b><label class="pet-sub" for="socialDisplayName">Имя питомца</label><input id="socialDisplayName" maxlength="24" placeholder="Имя питомца"><label class="pet-sub" for="socialBio">Коротко о питомце</label><input id="socialBio" maxlength="120" placeholder="Любит приключения и звёзды"><label class="pet-sub" for="socialVisibility">Кто видит профиль</label><select id="socialVisibility"><option value="public">Все игроки</option><option value="friends">Только друзья</option><option value="private">Никто</option></select><button class="mini-btn" id="saveSocialProfile">Сохранить профиль</button></div>
+  <h3 class="pet-section-title">🔎 Найти друзей</h3>
+  <div class="social-controls"><input id="socialSearch" maxlength="40" placeholder="Публичный код питомца"><button class="mini-btn" id="socialSearchButton">Найти</button></div>
+  <div class="pet-list" id="socialSearchResults"></div>
+  <h3 class="pet-section-title">💗 Друзья</h3><div class="pet-list" id="socialFriends"></div>
+  <h3 class="pet-section-title">🛡️ Безопасность</h3><div class="pet-list" id="socialBlocks"></div><div class="pet-list" id="socialMutes"></div>
+  <h3 class="pet-section-title">🏡 Общие комнаты</h3>
+  <div class="social-controls"><input id="socialRoomTitle" maxlength="40" value="Уютная комната" placeholder="Название комнаты"><select id="socialRoomTheme"><option value="cozy">Уютная</option><option value="beach">Пляж</option><option value="disco">Дискотека</option><option value="space">Космос</option><option value="forest">Лес</option><option value="winter">Зима</option><option value="halloween">Хэллоуин</option><option value="birthday">День рождения</option><option value="picnic">Пикник</option></select></div><div class="social-controls"><button class="mini-btn" id="createPublicRoom">Создать открытую</button><button class="mini-btn" id="createPrivateRoom">Создать приватную · Plus</button></div>
+  <div class="social-controls"><input id="socialInviteCode" maxlength="100" placeholder="Код приглашения"><button class="mini-btn" id="copySocialInvite">Скопировать</button><button class="mini-btn" id="joinSocialRoom">Войти по коду</button></div>
+  <div class="pet-list" id="socialRooms"></div>
+  <div class="social-live hidden" id="socialLive">
+   <div class="social-live-head"><b id="socialLiveTitle">Комната</b><button class="mini-btn" id="leaveSocialRoom">Выйти</button></div>
+   <div class="social-room-stage" id="socialRoomStage" aria-label="Общая комната с питомцами"></div>
+   <div class="social-controls"><button class="mini-btn" data-room-emote="hello">👋 Привет</button><button class="mini-btn" data-room-emote="heart">💗 Сердце</button><button class="mini-btn" data-room-emote="sparkle">✨ Искры</button><button class="mini-btn" data-room-action="dance">💃 Танцевать</button><button class="mini-btn" data-room-action="sit">🪑 Сесть</button></div>
+   <p class="pet-sub" id="socialLiveStatus">Подключение к комнате…</p>
+  </div>
+  <h3 class="pet-section-title">🎉 Вечеринки</h3><div class="social-controls"><select id="socialPartyTheme"><option value="birthday">День рождения</option><option value="beach">Пляж</option><option value="disco">Дискотека</option><option value="pajama">Пижамная</option><option value="new_year">Новый год</option><option value="halloween">Хэллоуин</option><option value="space">Космос</option><option value="picnic">Пикник</option><option value="animal_club">Клуб животных</option></select><button class="mini-btn" id="createSocialParty">Создать · Plus</button></div><div class="pet-list" id="socialParties"></div>
+  <h3 class="pet-section-title">🐾 Клубы</h3><button class="mini-btn" id="createSocialClub">Создать клуб · Plus</button><div class="pet-list" id="socialClubs"></div>
+ </div>
+</section>
+<div class="hatch-overlay" id="hatchOverlay" role="dialog" aria-modal="true" aria-labelledby="hatchTitle">
+ <div class="hatch-card"><span class="hatch-egg" id="hatchEgg">🥚</span><h2 class="hatch-title" id="hatchTitle">Что-то просыпается…</h2><p class="hatch-copy" id="hatchCopy">Ваша общая история открывает первую тайну.</p><span class="hatch-creature hidden" id="hatchCreature"></span><button class="hatch-close hidden" id="hatchClose">Познакомиться 💗</button></div>
+</div>
+
+<section class="pet-panel hidden" id="ownerPremiumPanel" style="margin-top:18px">
+ <h2 class="pet-section-title">👑 Управление Premium</h2>
+ <h3 class="pet-section-title">Подключение Telegram-бота</h3>
+ <p class="pet-sub">Регистрация webhook использует секреты Cloudflare. Они не показываются в интерфейсе.</p>
+ <div class="btnrow"><button class="mini-btn" id="ownerWebhookStatus">Проверить webhook</button><button class="primary-btn" id="ownerWebhookRegister">Зарегистрировать webhook</button></div>
+ <div class="pet-list-item" id="ownerWebhookResult" role="status" style="overflow-wrap:anywhere;margin-top:8px">Webhook пока не проверен.</div>
+
+ <p class="pet-sub">Панель владельца проекта. Все операции проверяются сервером.</p>
+ <div class="pet-stat-grid" id="ownerPremiumStats"></div>
+ <h3 class="pet-section-title">Выдать бесплатный Premium</h3>
+ <label class="pet-sub" for="ownerTargetId">Telegram ID пользователя</label>
+ <input id="ownerTargetId" inputmode="numeric" placeholder="Например, 123456789" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+ <select id="ownerDuration" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="7d">7 дней</option><option value="14d">14 дней</option><option value="30d" selected>30 дней</option><option value="90d">90 дней</option><option value="180d">180 дней</option><option value="365d">365 дней</option><option value="forever">Бессрочно</option>
+ </select>
+ <select id="ownerCategory" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="friends">Друзья автора</option><option value="testers">Тестировщики</option><option value="moderators">Модераторы</option><option value="partners">Партнёры</option><option value="bloggers">Блогеры</option><option value="developers">Разработчики</option><option value="custom">Другое</option>
+ </select>
+ <input id="ownerGrantNote" placeholder="Комментарий (необязательно)" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+ <button class="primary-btn" id="ownerGrantButton">Выдать Premium</button>
+ <h3 class="pet-section-title">Создать приглашение</h3>
+ <div class="pet-sub">Срок Premium после активации</div>
+ <select id="ownerInviteDuration" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="7d">7 дней</option><option value="14d">14 дней</option><option value="30d" selected>30 дней</option><option value="90d">90 дней</option><option value="180d">180 дней</option><option value="365d">365 дней</option><option value="forever">Бессрочно</option>
+ </select>
+ <div class="pet-sub">Категория и лимит использований</div>
+ <select id="ownerInviteCategory" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="friends">Друзья автора</option><option value="testers">Тестировщики</option><option value="moderators">Модераторы</option><option value="partners">Партнёры</option><option value="bloggers">Блогеры</option><option value="developers">Разработчики</option><option value="custom">Другое</option>
+ </select>
+ <div class="btnrow"><input id="ownerInviteUses" type="number" min="1" max="500" value="1" style="width:90px;padding:12px;border-radius:12px"><input id="ownerInviteLife" type="number" min="1" max="365" value="30" style="width:90px;padding:12px;border-radius:12px"><span class="pet-sub">Использований / дней до истечения кода</span></div>
+ <input id="ownerInviteNote" placeholder="Комментарий / кампания" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+ <button class="primary-btn" id="ownerCreateInvite">Создать ссылку-приглашение</button>
+ <div id="ownerCreatedInvite" class="pet-list-item hidden" style="overflow-wrap:anywhere;margin-top:8px"></div>
+ <h3 class="pet-section-title">Поиск пользователя</h3>
+ <div class="btnrow"><input id="ownerSearchId" inputmode="numeric" placeholder="Telegram ID" style="flex:1;min-width:0;padding:12px;border-radius:12px"><button class="mini-btn" id="ownerSearchButton">Найти</button></div>
+ <div class="pet-list" id="ownerUserResult"></div>
+ <h3 class="pet-section-title">Активные бесплатные Premium</h3><div class="pet-list" id="ownerActiveGrants"></div>
+ <h3 class="pet-section-title">Приглашения и статистика</h3><div class="pet-list" id="ownerInvites"></div>
+ <h3 class="pet-section-title">История действий</h3><div class="pet-list" id="ownerPremiumHistory"></div>
+</section>
+</main>
+<dialog class="app-dialog" id="appDialog" aria-labelledby="appDialogTitle" aria-describedby="appDialogDescription">
+ <div class="app-dialog-card">
+  <h2 id="appDialogTitle">Действие</h2><p id="appDialogDescription"></p>
+  <div id="appDialogFields"></div>
+  <div class="app-dialog-actions"><button type="button" id="appDialogCancel">Отмена</button><button type="button" class="primary" id="appDialogConfirm">Продолжить</button></div>
+ </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+// The static Mini App is hosted on Pages; its authenticated API lives on the Worker.
+window.PET_API_BASE = window.PET_API_BASE || "https://pet-together-api.yar-kry888.workers.dev";
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();}
+const initData=tg?.initData||"";
+const apiBase=(window.PET_API_BASE||"").replace(/\/$/,"");
+const $=id=>document.getElementById(id);
+let pairState=null,chosen=null;
+async function api(path,method="GET",body){
+ if(!initData) throw new Error("Откройте Mini App через Telegram.");
+ const res=await fetch(apiBase+"/api"+path,{method,headers:{"content-type":"application/json","X-Telegram-Init-Data":initData},body:body?JSON.stringify(body):undefined});
+ const data=await res.json().catch(()=>({error:"bad_response"}));
+ if(!res.ok){
+  const apiErrors={
+   plus_invoice_already_exists:"Предыдущий счёт ещё обрабатывается. Повторный счёт пока недоступен.",
+   invoice_payment_in_progress:"Платёж уже подтверждён Telegram и обрабатывается. Не создавайте новый счёт; обновите экран чуть позже."
+  };
+  throw new Error(apiErrors[data.error]||data.message||data.error||"Ошибка сервера");
+ }
+ return data;
+}
+async function showAppDialog({title,description="",fields=[],confirmText="Продолжить"}){
+ const dialog=$("appDialog"),root=$("appDialogFields");
+ $("appDialogTitle").textContent=title;
+ $("appDialogDescription").textContent=description;
+ $("appDialogConfirm").textContent=confirmText;
+ root.replaceChildren();
+ const controls=[];
+ fields.forEach(spec=>{
+  const label=document.createElement("label");label.textContent=spec.label;root.append(label);
+  let control;
+  if(spec.type==="select"){
+   control=document.createElement("select");
+   (spec.options||[]).forEach(option=>{const node=document.createElement("option");node.value=option.value;node.textContent=option.label;control.append(node);});
+   if(spec.value!==undefined)control.value=spec.value;
+  }else if(spec.type==="textarea"){
+   control=document.createElement("textarea");control.value=spec.value||"";control.maxLength=spec.maxLength||300;control.placeholder=spec.placeholder||"";
+  }else{
+   control=document.createElement("input");control.type="text";control.value=spec.value||"";control.maxLength=spec.maxLength||80;control.placeholder=spec.placeholder||"";
+  }
+  control.setAttribute("aria-label",spec.label);
+  if(spec.required)control.required=true;
+  root.append(control);controls.push(control);
+ });
+ return new Promise(resolve=>{
+  const cleanup=()=>{$("appDialogCancel").onclick=null;$("appDialogConfirm").onclick=null;dialog.removeEventListener("close",onClose);};
+  const onClose=()=>{
+   const accepted=dialog.returnValue==="confirm";
+   const values=accepted?Object.fromEntries(fields.map((field,index)=>[field.name,controls[index].value])):null;
+   cleanup();resolve(values);
+  };
+  $("appDialogCancel").onclick=()=>dialog.close("cancel");
+  $("appDialogConfirm").onclick=()=>{
+   const invalid=controls.find(control=>!control.reportValidity());
+   if(invalid){invalid.focus();return;}
+   dialog.close("confirm");
+  };
+  dialog.returnValue="";
+  dialog.addEventListener("close",onClose,{once:true});
+  dialog.showModal();controls[0]?.focus();
+ });
+}
+function message(text,error=false){$("pairStatus").textContent=text;$("pairStatus").style.color=error?"#ffb4b4":"#d9d1e8";}
+function show(id,on){$(id).classList.toggle("hidden",!on);}
+function connected(){return pairState?.has_pair&&pairState.member_count===2&&pairState.consented_members===2&&pairState.pair?.group_linked;}
+async function refresh(){
+ if(!initData){message("Нет Telegram-сессии. Откройте игру из Telegram-бота.",true);$("connectionWarning").textContent="Для работы нужен запуск внутри Telegram.";return;}
+ $("connectionWarning").classList.add("hidden");
+ try{
+  pairState=await api("/pair/me");
+  if(!pairState.has_pair){
+   message("Пары пока нет. Создайте её или примите приглашение.");
+   show("createStep",true);show("joinStep",true);show("inviteStep",false);show("consentStep",false);show("groupStep",false);show("eggs",false);show("eggControls",false);return;
+  }
+  const p=pairState.pair;
+  message("Статус: "+(p.status==="active"?"группа подключена": "настройка пары")+
+   " · Участников: "+pairState.member_count+"/2 · Согласие: "+pairState.consented_members+"/2"+
+   (p.group_linked?" · Telegram-группа подключена":" · Telegram-группа ещё не подключена"));
+  show("createStep",false);show("joinStep",false);show("inviteStep",pairState.member_count<2);
+  show("consentStep",pairState.member_count===2);show("groupStep",pairState.member_count===2&&pairState.consented_members===2);
+  $("consentCheck").checked=!!pairState.my_consent;
+  show("eggs",!!connected());show("eggControls",!!connected());
+  if(connected()){await loadEggs();await loadPetDashboard();await loadSocial();}else{$("petDashboard").classList.remove("visible");}
+ }catch(e){message(e.message,true);}
+}
+async function loadEggs(){
+ try{const data=await api("/eggs");if(!data.eggs?.length)return;
+  const allowed=new Set(data.eggs.map(x=>String(x.egg_id)));
+  data.eggs.forEach(egg=>{const card=document.querySelector('.egg-card[data-id="'+egg.egg_id+'"]');if(card){const label=card.querySelector('.label b');if(label)label.textContent=egg.display_name;}});
+  document.querySelectorAll(".egg-card").forEach(card=>{card.disabled=!allowed.has(card.dataset.id);card.style.opacity=card.disabled?".35":"1";});
+  await refreshEggSelection();
+ }catch(e){message(e.message,true);}
+}
+async function refreshEggSelection(){
+ try{
+  const data=await api("/pair/egg-selection");
+  if(!data.selection){confirm.textContent="Предложить это яйцо 💗";confirm.disabled=!chosen;selection.textContent="Выберите яйцо, которое вам приглянулось";return;}
+  const s=data.selection;
+  const card=document.querySelector('.egg-card[data-id="'+s.egg_id+'"]');
+  if(card){chosen=s.egg_id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});}
+  if(data.status==="pending"){
+   if(s.proposed_by_me){confirm.textContent="Ожидаем подтверждения 💗";confirm.disabled=true;selection.textContent="Вы предложили яйцо «"+s.display_name+"». Второй участник должен подтвердить выбор.";}
+   else{confirm.textContent="Подтвердить выбор 💗";confirm.disabled=false;selection.textContent="Второй участник предложил «"+s.display_name+"». Подтвердите общий выбор.";}
+  }else if(data.status==="confirmed"){
+   confirm.disabled=true;confirm.textContent="Яйцо выбрано ✓";selection.textContent="Ваше общее яйцо: «"+s.display_name+"». Скоро начнётся приключение!";
+  }
+ }catch(e){message(e.message,true);}
+}
+$("createPair").addEventListener("click",async()=>{try{await api("/pair/create","POST",{});await refresh();}catch(e){message(e.message,true);}});
+$("makeInvite").addEventListener("click",async()=>{try{const d=await api("/pair/invite","POST",{});$("inviteResult").innerHTML="";const box=document.createElement("div");box.className="statusline";box.textContent="Код создан. Отправьте его второму участнику в личном чате.";const code=document.createElement("input");code.className="field";code.readOnly=true;code.value=d.invite_token;const copy=document.createElement("button");copy.className="mini-btn";copy.textContent="Скопировать код";copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.value);copy.textContent="Скопировано ✓";}catch{code.select();document.execCommand("copy");copy.textContent="Скопировано ✓";}};$("inviteResult").append(box,code,copy);}catch(e){message(e.message,true);}});
+$("joinPair").addEventListener("click",async()=>{try{await api("/pair/join","POST",{token:$("inviteToken").value.trim()});$("inviteToken").value="";await refresh();}catch(e){message(e.message,true);}});
+$("saveConsent").addEventListener("click",async()=>{try{await api("/pair/consent","POST",{consent:true});await refresh();}catch(e){message(e.message,true);}});
+$("revokeConsent").addEventListener("click",async()=>{try{await api("/pair/consent","POST",{consent:false});await refresh();}catch(e){message(e.message,true);}});
+$("refreshPair").addEventListener("click",refresh);$("refreshAll").addEventListener("click",refresh);
+const cards=[...document.querySelectorAll(".egg-card")],confirm=$("confirm"),selection=$("selection"),toast=$("toast");
+cards.forEach(card=>card.addEventListener("click",()=>{if(card.disabled)return;chosen=card.dataset.id;cards.forEach(x=>{const active=x===card;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active));});selection.textContent="Вы выбрали яйцо «"+card.querySelector(".label b").textContent+"»";confirm.disabled=false;}));
+confirm.addEventListener("click",async()=>{if(!chosen)return;try{const current=await api("/pair/egg-selection");if(current.status==="pending"&&!current.selection.proposed_by_me){await api("/pair/egg-selection/confirm","POST",{selection_id:current.selection.id});toast.textContent="Вы вместе выбрали яйцо! ✨";}else if(current.status==="pending"&&current.selection.proposed_by_me){toast.textContent="Ждём подтверждения второго участника."; }else{await api("/pair/egg-selection","POST",{egg_id:chosen});toast.textContent="Предложение отправлено! Ждём подтверждения второго участника ✨";}await refreshEggSelection();await loadPetDashboard();}catch(e){toast.textContent=e.message;}toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3000);});
+refresh();
+
+const creatureData={
+ foxling:{name:"Лисёнок",title:"Огненный девятихвостый дух",emoji:"🦊",intro:"Огненный лисёнок начинает с вами общую историю.",spriteIndex:0},
+ owlcat:{name:"Котёнок",title:"Небесный хранитель",emoji:"🐈",intro:"Маленький магический кот открыл глаза.",spriteIndex:1},
+ mossbun:{name:"Кролик",title:"Магический хранитель леса",emoji:"🐇",intro:"Лесной кролик принёс в ваш дом немного волшебства.",spriteIndex:2},
+ shadowwolf:{name:"Волчонок",title:"Дух теневой бури",emoji:"🐺",intro:"Верный волчонок выбрал вас своей парой.",spriteIndex:3},
+ deerling:{name:"Оленёнок",title:"Хранитель волшебного леса",emoji:"🦌",intro:"Оленёнок леса начинает расти рядом с вами.",spriteIndex:4},
+ drakepup:{name:"Дракончик",title:"Древний дракон",emoji:"🐉",intro:"Маленький дракончик хранит большую искру.",spriteIndex:5},
+ raccoonix:{name:"Енот",title:"Искатель приключений",emoji:"🦝",intro:"Любознательный путешественник готов к приключениям.",spriteIndex:6},
+ axolup:{name:"Аксолотль",title:"Магический дух воды",emoji:"🦎",intro:"Маленький водный дух рад новому дому.",spriteIndex:7},
+ penguinny:{name:"Пингвин",title:"Повелитель льда",emoji:"🐧",intro:"Пингвинёнок принёс с собой прохладу и уют.",spriteIndex:8},
+ turtlizard:{name:"Черепашка",title:"Древний хранитель природы",emoji:"🐢",intro:"Маленькая черепашка несёт мудрость древнего леса.",spriteIndex:9}
+};
+const stageNames={egg:"Яйцо",baby:"Малыш",grown_baby:"Подросший малыш",young:"Юный",teen:"Подросток",adult:"Взрослый",ancient:"Легендарная форма"};
+function visualEvolutionRow(totalPoints){
+ const points=Number(totalPoints||0);
+ if(points<8100)return 0; if(points<13200)return 1; if(points<23400)return 2; if(points<33600)return 3; if(points<43800)return 4; return 5;
+}
+function setCreatureSprite(element,creature,stageKey,totalPoints){
+ const col=Number(creature.spriteIndex)||0;
+ const row=visualEvolutionRow(totalPoints);
+ element.textContent="";
+ element.classList.remove("egg");
+ element.classList.add("creature-sprite");
+ element.style.backgroundPosition=(col/9*100)+"% "+(row/5*100)+"%";
+ element.setAttribute("aria-label",creature.name+" — "+(stageNames[stageKey]||"питомец"));
+}
+let revealShown=false;
+let previousPetStage=null;
+let lastCountedMessages=null;
+let lastGroupActivityAt=Date.now();
+let petSleepTimer=null;
+function triggerPetHappy(){
+ const avatar=$("petAvatar");
+ if(!avatar.classList.contains("creature-sprite"))return;
+ avatar.classList.remove("pet-sleepy","pet-happy");
+ void avatar.offsetWidth;
+ avatar.classList.add("pet-happy");
+ clearTimeout(petSleepTimer);
+ petSleepTimer=setTimeout(()=>avatar.classList.remove("pet-happy"),1700);
+ lastGroupActivityAt=Date.now();
+}
+function triggerPetEvolution(){
+ const avatar=$("petAvatar");
+ if(!avatar.classList.contains("creature-sprite"))return;
+ avatar.classList.remove("pet-happy","pet-sleepy","pet-evolving");
+ void avatar.offsetWidth;
+ avatar.classList.add("pet-evolving");
+ setTimeout(()=>avatar.classList.remove("pet-evolving"),1450);
+}
+function updatePetActivityAnimation(countedMessages){
+ const count=Number(countedMessages||0);
+ if(lastCountedMessages!==null && count>lastCountedMessages)triggerPetHappy();
+ lastCountedMessages=count;
+ const avatar=$("petAvatar");
+ if(avatar.classList.contains("creature-sprite") && !avatar.classList.contains("pet-happy")){
+  if(Date.now()-lastGroupActivityAt>180000)avatar.classList.add("pet-sleepy");
+  else avatar.classList.remove("pet-sleepy");
+ }
+}
+function renderList(id,items,empty){
+ const node=$(id);node.replaceChildren();
+ if(!items?.length){const d=document.createElement("div");d.className="pet-list-item";d.textContent=empty;node.append(d);return;}
+ items.forEach(item=>{const d=document.createElement("div");d.className="pet-list-item";const title=document.createElement("b");title.textContent=item.title||item.item_id||item.quest_id||"Предмет";d.append(title);const small=document.createElement("small");small.textContent=item.description||item.category||"Общий предмет пары";d.append(small);node.append(d);});
+}
+function renderQuests(quests,subscription){
+ const node=$("petQuests");node.replaceChildren();
+ if(!quests?.length){const empty=document.createElement("div");empty.className="pet-list-item";empty.textContent="Новых заданий пока нет.";node.append(empty);return;}
+ quests.forEach(quest=>{
+  const card=document.createElement("div");card.className="pet-list-item";
+  const title=document.createElement("b");title.textContent=quest.title+(quest.completed_at?" ✓":"");card.append(title);
+  const description=document.createElement("small");description.textContent=quest.description||"Совместное задание";card.append(description);
+  const progress=document.createElement("small");progress.textContent=quest.quest_id==="daily_hello"?(Math.min(100,Number(quest.progress||0))+" / 100 сообщений"):(quest.completed_at?"Выполнено":"Совместный старт");card.append(progress);
+  const reward=document.createElement("small");reward.textContent="Награда: "+(Number(quest.reward_points||0)>0?(quest.reward_points+" очков"):"косметический предмет");card.append(reward);
+  if(quest.claimed_at){const claimed=document.createElement("small");claimed.textContent="Награда получена";card.append(claimed);}
+  else if(quest.completed_at && (!quest.plus_only || subscription?.tier==="plus")){
+   const button=document.createElement("button");button.className="quest-claim";button.type="button";button.textContent="Получить награду";
+   button.addEventListener("click",async()=>{
+    button.disabled=true;button.textContent="Получаем…";
+    try{await api("/pair/quests/claim","POST",{quest_id:quest.quest_id});message("Награда за задание добавлена в общую коллекцию.");await loadPetDashboard();}
+    catch(error){button.disabled=false;button.textContent="Получить награду";message(error.message,true);}
+   });
+   card.append(button);
+  }else if(quest.plus_only && subscription?.tier!=="plus"){
+   const locked=document.createElement("small");locked.textContent="Доступно с Plus";card.append(locked);
+  }
+  node.append(card);
+ });
+}
+const wardrobeSlots={acc_star_crown:"head",acc_navy_cap:"head",acc_scarf_sky:"neck",acc_red_tee:"body",acc_blue_jeans:"legs",acc_white_sneakers:"feet",acc_travel_pack:"back",acc_sky_wings:"back",acc_round_glasses:"face",acc_headphones:"ears",fx_fireflies:"effect"};
+const wardrobeAtlasIndex={acc_star_crown:0,acc_scarf_sky:1,fx_fireflies:2,acc_red_tee:3,acc_blue_jeans:4,acc_white_sneakers:5,acc_navy_cap:6,acc_round_glasses:7,acc_travel_pack:8,acc_headphones:9,acc_sky_wings:10};
+function setWardrobeIcon(node,itemId){
+ const index=wardrobeAtlasIndex[itemId]??0;
+ node.style.backgroundPosition=(index*100/11)+"% 0";
+}
+function paintWardrobe(equipped){
+ const avatar=$("petAvatar");
+ avatar.querySelectorAll(".pet-wear-layer").forEach(n=>n.remove());
+ (equipped||[]).forEach(item=>{
+  const layer=document.createElement("span");
+  layer.className="pet-wear-layer pet-wear-"+item.slot_key;
+  setWardrobeIcon(layer,item.item_id);
+  layer.setAttribute("role","img");
+  layer.setAttribute("aria-label",item.title||"Аксессуар");
+  avatar.append(layer);
+ });
+}
+async function renderWardrobe(items,equipped){
+ const root=$("petWardrobe");root.replaceChildren();
+ const wearable=(items||[]).filter(item=>wardrobeSlots[item.item_id]);
+ const current=new Map((equipped||[]).map(item=>[item.slot_key,item.item_id]));
+ if(!wearable.length){
+  const empty=document.createElement("div");empty.className="pet-list-item";empty.textContent="Пока нет надетых вещей.";
+  const hint=document.createElement("small");hint.textContent="Предметы гардероба появятся здесь, когда вы получите их.";empty.append(hint);root.append(empty);
+ }else{
+  wearable.forEach(item=>{
+   const slot=wardrobeSlots[item.item_id],card=document.createElement("div");card.className="wardrobe-item";
+   const info=document.createElement("div");info.className="wardrobe-item-info";
+   const icon=document.createElement("span");icon.className="wardrobe-icon";setWardrobeIcon(icon,item.item_id);
+   const title=document.createElement("div");title.textContent=item.title;
+   const meta=document.createElement("small");meta.textContent=({head:"Голова",neck:"Шея",body:"Верх",legs:"Низ",feet:"Обувь",back:"Спина",face:"Лицо",ears:"Уши",effect:"Эффект",hand:"Рука"})[slot]||slot;
+   title.append(meta);info.append(icon,title);
+   const button=document.createElement("button");
+   const isEquipped=current.get(slot)===item.item_id;
+   button.textContent=isEquipped?"Снять":"Надеть";
+   button.addEventListener("click",async()=>{
+    try{
+     if(isEquipped)await api("/pair/wardrobe/unequip","POST",{slot_key:slot});
+     else await api("/pair/wardrobe/equip","POST",{slot_key:slot,item_id:item.item_id});
+     await loadPetDashboard();
+    }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+   });
+   card.append(info,button);root.append(card);
+  });
+ }
+ paintWardrobe(equipped);
+}
+async function loadPetDashboard(){
+ try{
+  const [progress,inventory,quests,room]=await Promise.all([
+   api("/pair/progress"),api("/pair/inventory"),api("/pair/quests"),api("/pair/room")
+  ]);
+  const pet=progress.pet;
+  $("petDashboard").classList.add("visible");
+  if(!pet){
+   $("petName").textContent="Ваш питомец ещё не появился";
+   $("petDescription").textContent="Сначала выберите яйцо вместе — оно появится здесь.";
+   $("petAvatar").textContent="💗";$("petAvatar").classList.remove("egg","creature-sprite");
+   $("petAvatar").style.backgroundPosition="0 center";$("petAvatar").removeAttribute("aria-label");
+   $("petHint").textContent="Создайте пару, подключите общую группу и выберите яйцо вместе.";
+   $("petStage").textContent="Ожидаем общее яйцо";
+   previousPetStage=null;
+   $("petPoints").textContent="0 / 54 000";$("petProgressFill").style.width="0%";
+  }else{
+   const total=Number(pet.total_points||0),pct=Math.min(100,total/54000*100);
+   $("petPoints").textContent=total.toLocaleString("ru-RU")+" / 54 000";
+   $("petProgressFill").style.width=pct+"%";
+   $("petStage").textContent=stageNames[pet.stage_key]||"Ваш питомец";
+   if(previousPetStage && previousPetStage!==pet.stage_key)triggerPetEvolution();
+   previousPetStage=pet.stage_key;
+   if(total<3000){
+    $("petName").textContent="Кто-то внутри просыпается…";
+    $("petDescription").textContent="Вылупление станет сюрпризом на отметке 3 000 очков.";
+    $("petAvatar").textContent="🥚";$("petAvatar").classList.remove("creature-sprite");$("petAvatar").classList.add("egg");$("petAvatar").style.backgroundPosition="0 center";$("petAvatar").removeAttribute("aria-label");
+    $("petHint").textContent="До вылупления осталось "+(3000-total).toLocaleString("ru-RU")+" очков. Вид питомца пока секрет.";
+   }else{
+    const reveal=await api("/pair/pet/reveal");
+    const creature=creatureData[reveal.species_key]||{name:"Новый питомец",title:"Неизведанная форма",emoji:"✨",intro:"Ваш питомец наконец показался!"};
+    $("petName").textContent=creature.name;
+    $("petDescription").textContent=creature.title;
+    setCreatureSprite($("petAvatar"),creature,pet.stage_key,total);
+    $("petHint").textContent=total>=54000?"Вы достигли древней формы! Спасибо, что прошли этот путь вместе.":"До следующей стадии — "+(Math.min(54000,({baby:8100,grown_baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000))-total).toLocaleString("ru-RU")+" очков.";
+    if(!revealShown){const key="pet-together-hatched-"+pet.id;const already=localStorage.getItem(key)==="1";revealShown=true;if(!already){localStorage.setItem(key,"1");showHatch(creature,pet.stage_key);}}
+   }
+  }
+  $("todayPoints").textContent=Number(progress.daily?.points_awarded||0).toLocaleString("ru-RU");
+  $("todayMessages").textContent=Number(progress.daily?.counted_messages||0).toLocaleString("ru-RU");
+  updatePetActivityAnimation(progress.daily?.counted_messages);
+  $("dailyCap").textContent=Number(progress.daily?.points_awarded||0)+" / "+(progress.daily?.point_cap||100);
+
+  const sub=progress.subscription||{};
+  $("petTier").textContent=(sub.tier||"free").toUpperCase();
+  const buyPlus=$("buyPlus"),cancelPlus=$("cancelPlus");
+  if(sub.tier==="plus"){
+   const until=sub.expires_at?new Date(sub.expires_at).toLocaleDateString("ru-RU"):"бессрочно";
+   const sourceLabel=sub.source==="owner"?"OWNER · бесплатный доступ автора":sub.source==="gift"?"GIFT PREMIUM · бесплатная подписка по приглашению":"PAID PREMIUM · Telegram Stars";
+   $("plusStatus").textContent=sourceLabel+" активен для пары "+(until==="бессрочно"?"бессрочно":"до "+until)+(sub.auto_renew_enabled?" · автопродление включено":".");
+   buyPlus.classList.add("hidden");
+   cancelPlus.classList.toggle("hidden",!sub.is_payer||!sub.auto_renew_enabled);
+  }else{
+   $("plusStatus").textContent="Сейчас у пары бесплатный план. Plus даст до 150 очков в день и дополнительные косметические возможности.";
+   buyPlus.classList.remove("hidden");cancelPlus.classList.add("hidden");
+  }
+  const economyHint="Каждые 10 засчитанных сообщений дают 1 очко. Неактивность не отнимает прогресс. Дневной лимит: "+(progress.daily?.message_cap||1000)+" сообщений.";
+  if(pet && Number(pet.total_points)>=3000 && Number(pet.total_points)<54000){
+   const next={baby:8100,grown_baby:13200,young:23400,teen:33600,adult:43800,ancient:54000}[pet.stage_key]||54000;
+   $("petHint").textContent="До следующей стадии — "+Math.max(0,next-Number(pet.total_points)).toLocaleString("ru-RU")+" очков. "+economyHint;
+  }else if(pet && Number(pet.total_points)>=54000){
+   $("petHint").textContent="Вы достигли древней формы! Спасибо, что прошли этот путь вместе. "+economyHint;
+  }else if(pet){
+   $("petHint").textContent="До вылупления осталось "+Math.max(0,3000-Number(pet.total_points)).toLocaleString("ru-RU")+" очков. Вид питомца пока секрет. "+economyHint;
+  }
+  $("roomLabel").textContent="НАША КОМНАТА · "+(room.room?.room_theme||"STARTER ROOM").replaceAll("_"," ").toUpperCase();
+  renderList("petInventory",inventory.items,"Пока здесь пусто. Украшения и предметы появятся по мере игры.");
+  renderQuests(quests.quests,progress.subscription);
+  loadSocial();
+ }catch(e){$("petDescription").textContent="Не удалось загрузить питомца: "+e.message;}
+}
+function showHatch(creature,stageKey){
+ $("hatchOverlay").classList.add("show");
+ $("hatchTitle").textContent="Яйцо раскрывает тайну!";
+ $("hatchCopy").textContent="Три тысячи очков общей заботы — и вот кто всё это время ждал вас…";
+ $("hatchEgg").classList.remove("hidden");$("hatchCreature").classList.add("hidden");$("hatchClose").classList.add("hidden");
+ setTimeout(()=>{$("hatchEgg").classList.add("hidden");setCreatureSprite($("hatchCreature"),creature,stageKey);$("hatchCreature").classList.remove("hidden");$("hatchTitle").textContent=creature.name+"!";$("hatchCopy").textContent=creature.intro+" "+creature.title+"."; $("hatchClose").classList.remove("hidden");},1900);
+}
+$("hatchClose").addEventListener("click",()=>$("hatchOverlay").classList.remove("show"));
+$("petAvatar").addEventListener("click",triggerPetHappy);
+
+$("buyPlus").addEventListener("click",async()=>{
+ try{
+  const invoice=await api("/pair/plus/invoice","POST",{});
+  if(!tg?.openInvoice)throw new Error("Оплата доступна только внутри Telegram.");
+  tg.openInvoice(invoice.invoice_url,async status=>{
+   if(status==="paid"){ $("toast").textContent="Plus активирован для вашей пары! ⭐";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);loadPetDashboard();}
+   else{
+    try{await api("/pair/plus/invoice/revoke","POST",{intent_id:invoice.intent_id});}
+    catch(e){
+     if(e.message==="Платёж уже подтверждён Telegram и обрабатывается. Не создавайте новый счёт; обновите экран чуть позже."){
+      $("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),4500);
+      await loadPetDashboard().catch(()=>{});
+      return;
+     }
+    }
+    if(status==="failed"){ $("toast").textContent="Не удалось завершить оплату. Попробуйте ещё раз.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
+   }
+  });
+ }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
+});
+$("cancelPlus").addEventListener("click",async()=>{
+ try{await api("/pair/plus/cancel","POST",{});await loadPetDashboard();$("toast").textContent="Автопродление отменено. Plus останется до конца оплаченного срока.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3500);}
+ catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000);}
+});
+
+let socialRoomSocket=null;
+let activeSocialRoomId=null;
+let socialRoomReconnectTimer=null;
+let socialRoomHeartbeatTimer=null;
+let socialRoomReconnectAttempts=0;
+let socialRoomParticipants=new Map();
+let socialRoomManualClose=false;
+const socialSpeciesColumns={foxling:0,owlcat:1,mossbun:2,shadowwolf:3,deerling:4,drakepup:5,raccoonix:6,axolup:7,penguinny:8,turtlizard:9};
+function socialEvolutionRow(points){const n=Number(points||0);if(n<8100)return 0;if(n<13200)return 1;if(n<23400)return 2;if(n<33600)return 3;if(n<43800)return 4;return 5;}
+function drawSocialRoom(){
+ const root=$("socialRoomStage");if(!root)return;
+ root.replaceChildren();
+ if(!socialRoomParticipants.size){const empty=document.createElement("span");empty.className="social-room-empty";empty.textContent="Комната пока ждёт гостей";root.append(empty);return;}
+ socialRoomParticipants.forEach(p=>{
+  const token=document.createElement("div");token.className="social-pet-token"+(p.action&&p.action!=="idle"?" social-action-"+p.action:"");
+  token.style.left=(p.x??50)+"%";token.style.top=(p.y??78)+"%";
+  const sprite=document.createElement("span");
+  if(p.species_key&&socialSpeciesColumns[p.species_key]!==undefined){
+   sprite.className="social-pet-sprite";
+   const col=socialSpeciesColumns[p.species_key],row=socialEvolutionRow(p.total_points);
+   sprite.style.backgroundPosition=(col*100/9)+"% "+(row*100/5)+"%";
+  }else{sprite.className="social-pet-sprite";sprite.textContent="🥚";sprite.style.backgroundImage="none";sprite.style.fontSize="27px";}
+  token.append(sprite);
+  const label=document.createElement("span");label.className="social-pet-name";label.textContent=p.display_name||"Питомец";token.append(label);
+  if(p.emote){const emote=document.createElement("span");emote.className="social-pet-emote";emote.textContent=({hello:"👋",heart:"💗",laugh:"😂",sparkle:"✨",clap:"👏",wow:"😮",sad:"💧"})[p.emote]||"✦";token.append(emote);}
+  root.append(token);
+ });
+}
+function applySocialRoomMessage(message){
+ if(message.type==="snapshot"){
+  socialRoomParticipants=new Map((message.participants||[]).map(p=>[p.pet_id,p]));
+  drawSocialRoom();$("socialLiveStatus").textContent="На связи · питомцы видят друг друга в реальном времени.";return;
+ }
+ if(message.type==="presence"&&message.event==="joined"&&message.participant){
+  socialRoomParticipants.set(message.participant.pet_id,message.participant);drawSocialRoom();return;
+ }
+ if(message.type==="presence"&&message.event==="left"){
+  socialRoomParticipants.delete(message.pet_id);drawSocialRoom();return;
+ }
+ if(message.type==="move"||message.type==="action"){
+  const p=socialRoomParticipants.get(message.pet_id);if(p){Object.assign(p,message);drawSocialRoom();}return;
+ }
+ if(message.type==="emote"){
+  const p=socialRoomParticipants.get(message.pet_id);if(p){p.emote=message.emote;drawSocialRoom();setTimeout(()=>{if(p.emote===message.emote){delete p.emote;drawSocialRoom();}},1800);}return;
+ }
+ if(message.type==="error")$("socialLiveStatus").textContent="Событие не принято: "+message.error;
+}
+async function connectSocialRoom(roomId,reconnect=false){
+ const previousRoomId=activeSocialRoomId;
+ if(previousRoomId&&previousRoomId!==roomId&&!reconnect){try{await api("/social/rooms/leave","POST",{room_id:previousRoomId});}catch{}}
+ activeSocialRoomId=roomId;
+ socialRoomManualClose=false;
+ if(socialRoomReconnectTimer){clearTimeout(socialRoomReconnectTimer);socialRoomReconnectTimer=null;}
+ if(socialRoomSocket){const previousSocket=socialRoomSocket;socialRoomSocket=null;previousSocket.onclose=null;try{previousSocket.close(1000,"switch room");}catch{}}
+ $("socialLive").classList.remove("hidden");
+ $("socialLiveTitle").textContent="Общая комната";
+ $("socialLiveStatus").textContent=reconnect?"Восстанавливаем соединение…":"Подключаем питомца…";
+ try{
+  const roomSnapshot=await api("/social/rooms/"+roomId);
+  $("socialLiveTitle").textContent=roomSnapshot.room?.title||"Общая комната";
+  const stage=$("socialRoomStage");stage.className="social-room-stage theme-"+(roomSnapshot.room?.theme_key||"cozy");
+  const session=await api("/social/rooms/session","POST",{room_id:roomId});
+  if(activeSocialRoomId!==roomId)return;
+  const socket=new WebSocket(session.websocket_url);socialRoomSocket=socket;
+  socket.onopen=()=>{if(socialRoomReconnectTimer){clearTimeout(socialRoomReconnectTimer);socialRoomReconnectTimer=null;}socialRoomReconnectAttempts=0;$("socialLiveStatus").textContent="На связи · нажмите на комнату, чтобы переместить питомца.";
+   if(socialRoomHeartbeatTimer)clearInterval(socialRoomHeartbeatTimer);
+   socialRoomHeartbeatTimer=setInterval(async()=>{if(activeSocialRoomId===roomId){try{await api("/social/rooms/heartbeat","POST",{room_id:roomId});}catch(e){$("socialLiveStatus").textContent=e.message;}}},30000);
+  };
+  socket.onmessage=event=>{try{applySocialRoomMessage(JSON.parse(event.data));}catch{}};
+  socket.onerror=()=>{$("socialLiveStatus").textContent="Пробуем восстановить соединение…";};
+  socket.onclose=()=>{
+   if(socialRoomHeartbeatTimer){clearInterval(socialRoomHeartbeatTimer);socialRoomHeartbeatTimer=null;}
+   if(socialRoomSocket===socket)socialRoomSocket=null;
+   if(!socialRoomManualClose&&activeSocialRoomId===roomId&&socialRoomReconnectAttempts<8){
+    const delay=Math.min(15000,500*Math.pow(2,socialRoomReconnectAttempts++));
+    $("socialLiveStatus").textContent="Связь прервалась · повторное подключение…";
+    socialRoomReconnectTimer=setTimeout(()=>connectSocialRoom(roomId,true),delay);
+   }else if(activeSocialRoomId===roomId){$("socialLiveStatus").textContent="Соединение закрыто. Нажмите «Войти» в списке комнат.";}
+  };
+ }catch(e){
+  $("socialLiveStatus").textContent=e.message;
+  if(!socialRoomManualClose&&activeSocialRoomId===roomId&&socialRoomReconnectAttempts<8){
+   const delay=Math.min(15000,500*Math.pow(2,socialRoomReconnectAttempts++));
+   socialRoomReconnectTimer=setTimeout(()=>connectSocialRoom(roomId,true),delay);
+  }
+ }
+}
+function sendSocialRoomMessage(payload){
+ if(!socialRoomSocket||socialRoomSocket.readyState!==WebSocket.OPEN){$("socialLiveStatus").textContent="Нет соединения с комнатой.";return;}
+ socialRoomSocket.send(JSON.stringify(payload));
+}
+$("socialRoomStage").addEventListener("click",event=>{
+ const rect=event.currentTarget.getBoundingClientRect();
+ const x=Math.max(5,Math.min(95,Math.round((event.clientX-rect.left)/rect.width*100)));
+ const y=Math.max(45,Math.min(88,Math.round(52+(event.clientY-rect.top)/rect.height*36)));
+ sendSocialRoomMessage({type:"move",x,y});
+});
+document.querySelectorAll("[data-room-emote]").forEach(button=>button.addEventListener("click",()=>sendSocialRoomMessage({type:"emote",emote:button.dataset.roomEmote})));
+document.querySelectorAll("[data-room-action]").forEach(button=>button.addEventListener("click",()=>sendSocialRoomMessage({type:"action",action:button.dataset.roomAction})));
+$("leaveSocialRoom").addEventListener("click",async()=>{
+ const roomId=activeSocialRoomId;socialRoomManualClose=true;activeSocialRoomId=null;
+ if(socialRoomHeartbeatTimer){clearInterval(socialRoomHeartbeatTimer);socialRoomHeartbeatTimer=null;}
+ if(socialRoomReconnectTimer)clearTimeout(socialRoomReconnectTimer);
+ if(socialRoomSocket){try{socialRoomSocket.close(1000,"leave room");}catch{}socialRoomSocket=null;}
+ $("socialLive").classList.add("hidden");socialRoomParticipants.clear();
+ if(roomId){try{await api("/social/rooms/leave","POST",{room_id:roomId});}catch{}}
+ loadSocial();
+});
+async function socialSafety(action,petId){
+ const result=await api("/social/safety/"+action,"POST",{pet_id:petId});
+ $("toast").textContent=action==="block"?"Питомец заблокирован.":action==="unblock"?"Блокировка снята.":action==="mute"?"Питомец скрыт из списка.":"Питомец снова отображается.";
+ $("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200);return result;
+}
+async function reportSocialPet(petId){
+ const form=await showAppDialog({title:"Пожаловаться на питомца",description:"Выберите причину. Пояснение необязательно.",confirmText:"Отправить жалобу",fields:[
+  {name:"category",label:"Причина",type:"select",value:"other",options:[{value:"spam",label:"Спам"},{value:"harassment",label:"Оскорбления или травля"},{value:"inappropriate",label:"Неподходящий контент"},{value:"impersonation",label:"Выдаёт себя за другого"},{value:"other",label:"Другое"}]},
+  {name:"details",label:"Пояснение (до 300 символов)",type:"textarea",maxLength:300}
+ ]});
+ if(!form)return;
+ await api("/social/safety/report","POST",{pet_id:petId,category:form.category,details:form.details});
+ $("toast").textContent="Жалоба отправлена модерации.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2500);
+}
+async function loadSocial(){
+ try{
+  const [profile,friends,rooms,parties,partyInvites,clubs,blocks,mutes,inventory,giftHistory]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/party-invitations"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes"),api("/pair/inventory"),api("/social/gifts")
+  ]);
+  $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
+  $("socialDisplayName").value=profile.profile.display_name||"";
+  $("socialBio").value=profile.profile.bio||"";
+  $("socialVisibility").value=profile.profile.visibility||"public";
+  const list=$("socialFriends");list.replaceChildren();
+  const addItem=(root,title,detail,buttons=[])=>{
+   const el=document.createElement("div");el.className="pet-list-item";
+   const b=document.createElement("b");b.textContent=title;el.append(b);
+   const small=document.createElement("small");small.textContent=detail;el.append(small);
+   const row=document.createElement("div");row.className="btnrow";
+   for(const [label,fn] of buttons){const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);row.append(btn);}
+   if(buttons.length)el.append(row);root.append(el);
+  };
+  const mutedPetIds=new Set(mutes.mutes.map(x=>x.pet_id));
+  const visibleFriends=friends.friends.filter(x=>!mutedPetIds.has(x.pet_id));
+  if(!visibleFriends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду или верните скрытых питомцев ниже.");
+  visibleFriends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key,[
+   ["Подарить",async()=>{
+    const giftableItems=inventory.items.filter(item=>item.giftable===1);
+    if(!giftableItems.length){$("toast").textContent="Пока нет предметов, которые можно подарить.";$("toast").classList.add("show");return;}
+    const form=await showAppDialog({title:"Подарок для "+x.display_name,description:"Выберите один свободный косметический предмет из общего инвентаря пары.",confirmText:"Далее",fields:[{name:"item_id",label:"Предмет",type:"select",options:giftableItems.map(item=>({value:item.item_id,label:item.title+" · "+item.rarity}))}]});
+    if(!form)return;
+    const selected=giftableItems.find(item=>item.item_id===form.item_id);
+    if(!selected)return;
+    const approval=await showAppDialog({title:"Отправить подарок?",description:"Предмет «"+selected.title+"» сразу перейдёт в общий инвентарь пары вашего друга. Отменить перевод будет нельзя.",confirmText:"Отправить подарок"});
+    if(!approval)return;
+    try{await api("/social/gifts","POST",{recipient_pet_id:x.pet_id,item_id:selected.item_id,idempotency_key:crypto.randomUUID()});$("toast").textContent="Подарок отправлен!";$("toast").classList.add("show");loadSocial();}
+    catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}
+   }],
+   ["Скрыть",async()=>{await socialSafety("mute",x.pet_id);loadSocial();}],
+   ["Заблокировать",async()=>{if(confirm("Заблокировать этого питомца? Дружба и ожидающие заявки будут удалены.")){await socialSafety("block",x.pet_id);loadSocial();}}],
+   ["Пожаловаться",async()=>{await reportSocialPet(x.pet_id);}]
+  ]));
+  friends.incoming.forEach(x=>addItem(list,"Заявка от "+x.display_name,x.public_handle,[["Принять",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:true});loadSocial();}],["Отклонить",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:false});loadSocial();}]]));
+  friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle+" · до "+new Date(x.expires_at).toLocaleDateString("ru-RU"),[["Отменить",async()=>{try{await api("/social/friends/cancel","POST",{request_id:x.id});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
+  if(giftHistory.gifts.length){
+   addItem(list,"История подарков","Последние отправленные и полученные предметы");
+   giftHistory.gifts.slice(0,8).forEach(gift=>addItem(list,(gift.sender_pet_id===profile.profile.pet_id?"Отправлен":"Получен")+" · "+gift.item_title,(gift.sender_pet_id===profile.profile.pet_id?"Для "+gift.recipient_name:"От "+gift.sender_name)+" · "+new Date(gift.created_at).toLocaleDateString("ru-RU")));
+  }
+  const roomList=$("socialRooms");roomList.replaceChildren();
+  rooms.public_rooms.forEach(x=>addItem(roomList,x.title,x.host_name+" · "+x.occupants+"/"+x.capacity+" питомцев",[["Войти",async()=>{try{await api("/social/rooms/join","POST",{room_id:x.id});await connectSocialRoom(x.id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
+  rooms.my_rooms.forEach(x=>{const actions=[["Открыть",()=>connectSocialRoom(x.id)]];if(x.invite_code)actions.push(["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code;}]);if(x.visibility==="private"&&x.owner_pet_id===profile.profile.pet_id)actions.push(["Сменить код",async()=>{try{const rotated=await api("/social/rooms/invite/rotate","POST",{room_id:x.id});$("socialInviteCode").value=rotated.invite_code;$("toast").textContent="Старый код больше не действует. Новый код готов к отправке.";$("toast").classList.add("show");loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]);addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",actions);});
+  if(!rooms.public_rooms.length&&!rooms.my_rooms.length)addItem(roomList,"Пока нет комнат","Создайте свою или зайдите в открытую.");
+  const clubList=$("socialClubs");clubList.replaceChildren();
+  clubs.clubs.forEach(x=>{
+   const actions=[];
+   if(!x.my_role)actions.push(["Вступить",async()=>{try{await api("/social/clubs/join","POST",{club_id:x.id});loadSocial();}catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}}]);
+   if(x.my_role)actions.push(["Участники",async()=>{
+    try{
+     const result=await api("/social/clubs/members?club_id="+encodeURIComponent(x.id));
+     addItem(clubList,"Состав · "+x.title,"Ваша роль: "+result.my_role);
+     result.members.forEach(member=>{
+      const controls=[];
+      if(result.my_role==="owner"&&member.role!=="owner")controls.push([member.role==="moderator"?"Снять модератора":"Назначить модератором",async()=>{
+       await api("/social/clubs/moderate","POST",{club_id:x.id,target_pet_id:member.pet_id,action:"set_role",role:member.role==="moderator"?"member":"moderator"});loadSocial();
+      }]);
+      if(member.role==="member"&&(result.my_role==="owner"||result.my_role==="moderator")||member.role==="moderator"&&result.my_role==="owner")controls.push(["Удалить",async()=>{
+       if(confirm("Удалить участника "+(member.display_name||"без имени")+" из клуба?")){await api("/social/clubs/moderate","POST",{club_id:x.id,target_pet_id:member.pet_id,action:"remove"});loadSocial();}
+      }]);
+      addItem(clubList,(member.display_name||"Питомец")+" · "+member.role,member.public_handle||member.pet_id,controls);
+     });
+    }catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}
+   }]);
+   addItem(clubList,x.title,x.member_count+" питомцев · "+x.slug,actions);
+  });
+  if(!clubs.clubs.length)addItem(clubList,"Пока нет клубов","Создайте первое сообщество вместе с Plus.");
+  const partyList=$("socialParties");partyList.replaceChildren();
+  partyInvites.incoming.forEach(x=>addItem(partyList,"Приглашение: "+x.title,x.inviter_name+" · "+x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU"),[
+   ["Принять",async()=>{try{const result=await api("/social/parties/respond","POST",{invitation_id:x.id,accept:true});await connectSocialRoom(result.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}],
+   ["Отклонить",async()=>{await api("/social/parties/respond","POST",{invitation_id:x.id,accept:false});loadSocial();}]
+  ]));
+  parties.parties.forEach(x=>{
+   const actions=[];
+   if(x.owner_pet_id===profile.profile.pet_id)visibleFriends.forEach(friend=>actions.push(["Позвать · "+friend.display_name,async()=>{try{await api("/social/parties/invite","POST",{party_id:x.id,pet_id:friend.pet_id});$("toast").textContent="Приглашение отправлено.";$("toast").classList.add("show");loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]));
+   actions.push(["Открыть комнату",async()=>{try{await api("/social/rooms/join","POST",{room_id:x.room_id});await connectSocialRoom(x.room_id);}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]);
+   addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU"),actions);
+  });
+  partyInvites.outgoing.forEach(x=>addItem(partyList,"Ожидает ответа: "+x.invitee_name,x.title+" · "+x.theme_key+" · до "+new Date(x.expires_at).toLocaleDateString("ru-RU"),[["Отозвать",async()=>{try{await api("/social/parties/revoke","POST",{invitation_id:x.id});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
+  if(!parties.parties.length&&!partyInvites.incoming.length&&!partyInvites.outgoing.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
+  const blockList=$("socialBlocks");blockList.replaceChildren();
+  if(!blocks.blocks.length)addItem(blockList,"Чёрный список пуст","Заблокированные питомцы не смогут отправлять вам заявки.");
+  blocks.blocks.forEach(x=>addItem(blockList,"🚫 "+x.display_name,x.public_handle,[["Разблокировать",async()=>{await socialSafety("unblock",x.pet_id);loadSocial();}]]));
+  const muteList=$("socialMutes");muteList.replaceChildren();
+  if(!mutes.mutes.length)addItem(muteList,"Нет скрытых питомцев","Скрытые питомцы не отображаются в списке друзей.");
+  mutes.mutes.forEach(x=>addItem(muteList,"🔕 "+x.display_name,x.public_handle,[["Показать снова",async()=>{await socialSafety("unmute",x.pet_id);loadSocial();}]]));
+ }catch(e){if($("socialFriends"))$("socialFriends").textContent="Социальный раздел пока недоступен: "+e.message;}
+}
+$("saveSocialProfile").addEventListener("click",async()=>{try{await api("/social/profile","PATCH",{display_name:$("socialDisplayName").value,bio:$("socialBio").value,visibility:$("socialVisibility").value});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("socialSearchButton").addEventListener("click",async()=>{
+ try{
+  const q=encodeURIComponent($("socialSearch").value.trim());const r=await api("/social/discover?q="+q);
+  const root=$("socialSearchResults");root.replaceChildren();
+  r.pets.forEach(p=>{const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=p.display_name+" · "+p.public_handle;el.append(b);const row=document.createElement("div");row.className="btnrow";const btn=document.createElement("button");btn.className="mini-btn";btn.textContent="Добавить в друзья";btn.addEventListener("click",async()=>{await api("/social/friends/request","POST",{pet_id:p.pet_id});loadSocial();});row.append(btn);for(const [label,action] of [["Заблокировать",async()=>{if(confirm("Заблокировать этого питомца?")){await socialSafety("block",p.pet_id);loadSocial();}}],["Пожаловаться",async()=>reportSocialPet(p.pet_id)]]){const b=document.createElement("button");b.className="mini-btn";b.textContent=label;b.addEventListener("click",action);row.append(b);}el.append(row);root.append(el);});
+  if(!r.pets.length)root.textContent="Никого не нашли.";
+ }catch(e){$("socialSearchResults").textContent=e.message;}
+});
+$("createPublicRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:$("socialRoomTitle").value.trim()||"Уютная комната",theme_key:$("socialRoomTheme").value,visibility:"public"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createPrivateRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:$("socialRoomTitle").value.trim()||"Приватная комната",theme_key:$("socialRoomTheme").value,visibility:"private"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("copySocialInvite").addEventListener("click",async()=>{
+ const code=$("socialInviteCode").value.trim();
+ if(!code){$("toast").textContent="Сначала создайте комнату или вечеринку."; $("toast").classList.add("show");return;}
+ try{await navigator.clipboard.writeText(code);$("toast").textContent="Код приглашения скопирован."; }
+ catch{$("socialInviteCode").focus();$("socialInviteCode").select();$("toast").textContent="Выделил код — скопируйте его вручную.";}
+ $("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2500);
+});
+$("joinSocialRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms/join","POST",{invite_code:$("socialInviteCode").value.trim()});await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:$("socialPartyTheme").value,capacity:16});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createSocialClub").addEventListener("click",async()=>{try{const form=await showAppDialog({title:"Новый клуб",description:"Название должно содержать от 3 до 36 символов.",confirmText:"Создать клуб",fields:[{name:"title",label:"Название клуба",type:"text",maxLength:36,required:true,placeholder:"Например, Лесные друзья"}]});if(!form)return;const title=form.title.trim();if(title.length<3){$("toast").textContent="Название должно содержать не менее 3 символов.";$("toast").classList.add("show");return;}const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||("club-"+Date.now());await api("/social/clubs","POST",{title,slug,description:"Клуб питомцев Pet Together"});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+
+
+$("refreshPet").addEventListener("click",loadPetDashboard);
+let dashboardRefreshBusy=false;
+async function refreshSharedDashboard(){
+ if(dashboardRefreshBusy||document.visibilityState!=="visible"||!connected())return;
+ dashboardRefreshBusy=true;
+ try{await loadPetDashboard();}finally{dashboardRefreshBusy=false;}
+}
+setInterval(refreshSharedDashboard,30000);
+let socialRefreshBusy=false;
+setInterval(async()=>{
+ if(socialRefreshBusy||document.visibilityState!=="visible"||!connected())return;
+ socialRefreshBusy=true;
+ try{await loadSocial();}finally{socialRefreshBusy=false;}
+},60000);
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="visible")refreshSharedDashboard();
+});
+
+$("premiumRedeemButton")?.addEventListener("click",async()=>{try{const code=$("premiumRedeemCode").value.trim();const result=await api("/premium/invite/claim","POST",{code});$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");$("premiumRedeemCode").value="";await loadPetDashboard();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+async function checkOwnerWebhook(){
+ const box=$("ownerWebhookResult"); if(!box)return;
+ box.textContent="Проверяю состояние webhook…";
+ try{
+  const result=await api("/premium/owner/telegram-webhook");
+  box.textContent=result.registered?"Webhook зарегистрирован. Ожидающих обновлений: "+result.pending_update_count+(result.last_error_message?" Последняя ошибка Telegram: "+result.last_error_message:""):"Webhook ещё не зарегистрирован. Ожидаемый адрес: "+result.expected_url;
+ }catch(e){box.textContent="Ошибка проверки: "+e.message;}
+}
+$("ownerWebhookStatus")?.addEventListener("click",checkOwnerWebhook);
+$("ownerWebhookRegister")?.addEventListener("click",async()=>{
+ const box=$("ownerWebhookResult"); if(!confirm("Зарегистрировать webhook для этого Telegram-бота? Telegram начнёт отправлять обновления на сервер Pet Together."))return;
+ box.textContent="Регистрирую webhook…";
+ try{const result=await api("/premium/owner/telegram-webhook/register","POST",{});box.textContent=result.registered?"Webhook успешно зарегистрирован: "+result.url:"Telegram не подтвердил регистрацию.";}
+ catch(e){box.textContent="Ошибка регистрации: "+e.message;}
+});
+async function loadOwnerPremiumPanel(){
+ if(!initData)return;
+ try{
+  const status=await api("/premium/status");
+  if(!status.owner)return;
+  $("ownerPremiumPanel").classList.remove("hidden");
+  const data=await api("/premium/owner/overview");
+  const p=data.premium;
+  $("ownerPremiumStats").innerHTML="";
+  [["Активных подарков",p.stats.active_gifts],["Активных кодов",p.stats.live_invites],["Активаций",p.stats.total_claims],["Записей журнала",p.stats.audit_events]].forEach(([label,value])=>{
+   const el=document.createElement("div");el.className="pet-stat";const b=document.createElement("b");b.textContent=String(value);const small=document.createElement("small");small.textContent=label;el.append(b,small);$("ownerPremiumStats").append(el);
+  });
+  const active=$("ownerActiveGrants");active.replaceChildren();
+  p.active.forEach(g=>addOwnerPremiumItem(active,"ID "+g.telegram_user_id,g.source+" · "+g.category+" · "+(g.expires_at?new Date(g.expires_at).toLocaleDateString("ru-RU"):"бессрочно"),g.source==="gift"?[["Отозвать",async()=>{if(confirm("Отозвать бесплатный Premium у пользователя "+g.telegram_user_id+"?")){await api("/premium/owner/grants/revoke","POST",{grant_id:g.id});loadOwnerPremiumPanel();}}]]:[]));
+  if(!p.active.length)addOwnerPremiumItem(active,"Нет активных подарочных подписок","Пока никто не получил бесплатный Premium.");
+  const invites=$("ownerInvites");invites.replaceChildren();
+  p.invites.forEach(i=>addOwnerPremiumItem(invites,i.code_label+" · "+i.category,i.used_count+"/"+i.max_uses+" использований · "+i.duration_key+" · до "+new Date(i.expires_at).toLocaleDateString("ru-RU"),i.revoked_at?[]:[["Отозвать",async()=>{await api("/premium/owner/invites/revoke","POST",{invite_id:i.id});loadOwnerPremiumPanel();}]]));
+  if(!p.invites.length)addOwnerPremiumItem(invites,"Приглашений пока нет","");
+  const history=$("ownerPremiumHistory");history.replaceChildren();
+  p.history.forEach(a=>addOwnerPremiumItem(history,a.action,(a.target_telegram_user_id?"ID "+a.target_telegram_user_id+" · ":"")+(a.category||"")+" · "+new Date(a.created_at).toLocaleString("ru-RU")));
+ }catch(e){if($("ownerPremiumPanel")){$("ownerPremiumPanel").classList.remove("hidden");$("ownerPremiumStats").textContent="Ошибка загрузки панели: "+e.message;}}
+}
+function addOwnerPremiumItem(root,title,subtitle,actions=[]){
+ const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=title;const small=document.createElement("small");small.textContent=subtitle;el.append(b,small);
+ actions.forEach(([label,fn])=>{const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);el.append(btn);});root.append(el);
+}
+$("ownerGrantButton")?.addEventListener("click",async()=>{
+ try{const id=$("ownerTargetId").value.trim();const result=await api("/premium/owner/grant","POST",{telegram_user_id:id,duration:$("ownerDuration").value,category:$("ownerCategory").value,note:$("ownerGrantNote").value});$("toast").textContent="Premium выдан пользователю "+id+(result.expires_at?" до "+new Date(result.expires_at).toLocaleDateString("ru-RU"):" бессрочно");$("toast").classList.add("show");loadOwnerPremiumPanel();}
+ catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+});
+$("ownerCreateInvite")?.addEventListener("click",async()=>{
+ try{const result=await api("/premium/owner/invites","POST",{duration:$("ownerInviteDuration").value,category:$("ownerInviteCategory").value,max_uses:Number($("ownerInviteUses").value),invite_expires_days:Number($("ownerInviteLife").value),note:$("ownerInviteNote").value});
+  const box=$("ownerCreatedInvite");box.classList.remove("hidden");box.replaceChildren();const title=document.createElement("b");title.textContent="Код: "+result.code;const info=document.createElement("small");info.textContent="Копируйте код или ссылку. Код показывается только один раз.";box.append(title,info);
+  if(result.invite_url){const link=document.createElement("div");link.textContent=result.invite_url;box.append(link);}
+  const copy=document.createElement("button");copy.className="mini-btn";copy.textContent="Скопировать";copy.addEventListener("click",async()=>{await navigator.clipboard.writeText(result.invite_url||result.code);$("toast").textContent="Скопировано";$("toast").classList.add("show");});box.append(copy);loadOwnerPremiumPanel();
+ }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+});
+$("ownerSearchButton")?.addEventListener("click",async()=>{
+ try{const id=$("ownerSearchId").value.trim();const result=await api("/premium/owner/users?telegram_id="+encodeURIComponent(id));const root=$("ownerUserResult");root.replaceChildren();addOwnerPremiumItem(root,"Telegram ID "+id,result.is_owner?"OWNER — бессрочный доступ":result.active_gift?"Есть активный GIFT PREMIUM":"Активного GIFT PREMIUM нет");
+ result.history.forEach(g=>addOwnerPremiumItem(root,g.id,g.category+" · "+(g.revoked_at?"отозван":g.expires_at?new Date(g.expires_at).toLocaleString("ru-RU"):"бессрочно")));
+ }catch(e){$("ownerUserResult").textContent=e.message;}
+});
+const premiumStartParam=tg?.initDataUnsafe?.start_param||"";
+if(premiumStartParam.startsWith("premium_")){
+ const inviteCode=premiumStartParam.slice("premium_".length);
+ api("/premium/invite/claim","POST",{code:inviteCode}).then(()=>{$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");loadOwnerPremiumPanel();}).catch(e=>{$("toast").textContent=e.message;$("toast").classList.add("show");});
+}
+loadOwnerPremiumPanel();
+
+</script>
+</body></html>
