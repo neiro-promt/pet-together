@@ -9,13 +9,26 @@ export type TelegramTokenWhitespaceHmac = {
   token_has_unicode_whitespace: boolean;
   token_has_non_ascii: boolean;
   original_utf8_bytes: number;
-  trimmed_utf8_bytes: number;
   original_code_units: number;
+  original_code_points: number;
+  normalized_utf8_bytes: number;
+  normalized_code_units: number;
+  normalized_code_points: number;
+  trimmed_utf8_bytes: number;
   trimmed_code_units: number;
+  trimmed_code_points: number;
   trim_changes_token: boolean;
   original_hmac_match: boolean;
+  normalized_hmac_match: boolean | null;
   trimmed_hmac_match: boolean | null;
   bom_stripped_hmac_match: boolean | null;
+  unicode_whitespace_removed_hmac_match: boolean | null;
+  nfc_hmac_match: boolean | null;
+  percent_decoded_once_hmac_match: boolean | null;
+  percent_decoded_twice_hmac_match: boolean | null;
+  base64_decoded_once_hmac_match: boolean | null;
+  base64_decoded_twice_hmac_match: boolean | null;
+  candidate_stage: "original_token_matches" | "transformed_candidate_matches" | "no_candidate_matches";
 };
 
 const encoder = new TextEncoder();
@@ -42,10 +55,31 @@ async function hmacForToken(token: string, dataCheckString: string): Promise<str
   return [...new Uint8Array(result)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function decodePercent(value: string): string | null {
+  try {
+    const decoded = decodeURIComponent(value);
+    return decoded === value ? null : decoded;
+  } catch {
+    return null;
+  }
+}
+
+function decodeBase64Utf8(value: string): string | null {
+  if (!value || !/^(?:[A-Za-z0-9+/_-]{4})*(?:[A-Za-z0-9+/_-]{2}==|[A-Za-z0-9+/_-]{3}=)?$/.test(value)) return null;
+  try {
+    const standard = value.replaceAll("-", "+").replaceAll("_", "/");
+    const binary = atob(standard + "=".repeat((4 - standard.length % 4) % 4));
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Checks only trim() and, when present, removal of an initial BOM.
- * originalHmacMatch is passed from the primary authorization comparison;
- * this function never recomputes or overrides that result.
+ * Diagnostic-only token candidates. Every candidate uses the exact same
+ * Telegram data_check_string, including signature. The caller supplies the
+ * actual primary comparison result; no transformed candidate can authorize.
  */
 export async function inspectTelegramTokenWhitespaceHmac(
   originalToken: string,
@@ -54,34 +88,50 @@ export async function inspectTelegramTokenWhitespaceHmac(
   originalHmacMatch: boolean
 ): Promise<TelegramTokenWhitespaceHmac> {
   const trimmedToken = originalToken.trim();
-  const trimChangesToken = trimmedToken !== originalToken;
-  const hasBomPrefix = originalToken.startsWith("\uFEFF");
-  const bomStrippedToken = hasBomPrefix ? originalToken.slice(1) : null;
+  const normalizedToken = originalToken
+    .replace(/^\uFEFF/u, "")
+    .replace(/\p{White_Space}/gu, "")
+    .normalize("NFC");
+  const bomStrippedToken = originalToken.startsWith("\uFEFF") ? originalToken.slice(1) : null;
+  const unicodeWhitespaceRemovedToken = originalToken.replace(/\p{White_Space}/gu, "");
+  const nfcToken = originalToken.normalize("NFC");
+  const percentOnce = decodePercent(originalToken);
+  const percentTwice = percentOnce === null ? null : decodePercent(percentOnce);
+  const base64Once = decodeBase64Utf8(originalToken);
+  const base64Twice = base64Once === null ? null : decodeBase64Utf8(base64Once);
 
-  let trimmedHmacMatch: boolean | null = null;
-  if (trimChangesToken) {
-    try {
-      trimmedHmacMatch = safeHexEqual(await hmacForToken(trimmedToken, dataCheckString), receivedHash);
-    } catch {
-      trimmedHmacMatch = null;
+  const candidates: Array<[string, string | null]> = [
+    ["normalized_hmac_match", normalizedToken],
+    ["trimmed_hmac_match", trimmedToken],
+    ["bom_stripped_hmac_match", bomStrippedToken],
+    ["unicode_whitespace_removed_hmac_match", unicodeWhitespaceRemovedToken],
+    ["nfc_hmac_match", nfcToken],
+    ["percent_decoded_once_hmac_match", percentOnce],
+    ["percent_decoded_twice_hmac_match", percentTwice],
+    ["base64_decoded_once_hmac_match", base64Once],
+    ["base64_decoded_twice_hmac_match", base64Twice]
+  ];
+
+  const matches: Record<string, boolean | null> = {};
+  for (const [field, candidate] of candidates) {
+    if (candidate === null || candidate === originalToken) {
+      matches[field] = null;
+      continue;
     }
-  }
-
-  let bomStrippedHmacMatch: boolean | null = null;
-  if (bomStrippedToken !== null) {
     try {
-      bomStrippedHmacMatch = safeHexEqual(await hmacForToken(bomStrippedToken, dataCheckString), receivedHash);
+      matches[field] = safeHexEqual(await hmacForToken(candidate, dataCheckString), receivedHash);
     } catch {
-      bomStrippedHmacMatch = null;
+      matches[field] = null;
     }
   }
 
   const unicodeWhitespace = [...originalToken].some(character =>
     /\p{White_Space}/u.test(character) && !/[ \t\r\n\f\v]/u.test(character)
   );
+  const transformedMatch = Object.values(matches).some(value => value === true);
 
   return {
-    token_has_bom_prefix: hasBomPrefix,
+    token_has_bom_prefix: originalToken.startsWith("\uFEFF"),
     token_has_bom_anywhere: originalToken.includes("\uFEFF"),
     token_has_cr: originalToken.includes("\r"),
     token_has_lf: originalToken.includes("\n"),
@@ -91,12 +141,29 @@ export async function inspectTelegramTokenWhitespaceHmac(
     token_has_unicode_whitespace: unicodeWhitespace,
     token_has_non_ascii: /[^\x00-\x7F]/u.test(originalToken),
     original_utf8_bytes: encoder.encode(originalToken).byteLength,
-    trimmed_utf8_bytes: encoder.encode(trimmedToken).byteLength,
     original_code_units: originalToken.length,
+    original_code_points: [...originalToken].length,
+    normalized_utf8_bytes: encoder.encode(normalizedToken).byteLength,
+    normalized_code_units: normalizedToken.length,
+    normalized_code_points: [...normalizedToken].length,
+    trimmed_utf8_bytes: encoder.encode(trimmedToken).byteLength,
     trimmed_code_units: trimmedToken.length,
-    trim_changes_token: trimChangesToken,
+    trimmed_code_points: [...trimmedToken].length,
+    trim_changes_token: trimmedToken !== originalToken,
     original_hmac_match: originalHmacMatch,
-    trimmed_hmac_match: trimmedHmacMatch,
-    bom_stripped_hmac_match: bomStrippedHmacMatch
+    normalized_hmac_match: matches.normalized_hmac_match,
+    trimmed_hmac_match: matches.trimmed_hmac_match,
+    bom_stripped_hmac_match: matches.bom_stripped_hmac_match,
+    unicode_whitespace_removed_hmac_match: matches.unicode_whitespace_removed_hmac_match,
+    nfc_hmac_match: matches.nfc_hmac_match,
+    percent_decoded_once_hmac_match: matches.percent_decoded_once_hmac_match,
+    percent_decoded_twice_hmac_match: matches.percent_decoded_twice_hmac_match,
+    base64_decoded_once_hmac_match: matches.base64_decoded_once_hmac_match,
+    base64_decoded_twice_hmac_match: matches.base64_decoded_twice_hmac_match,
+    candidate_stage: originalHmacMatch
+      ? "original_token_matches"
+      : transformedMatch
+        ? "transformed_candidate_matches"
+        : "no_candidate_matches"
   };
 }
