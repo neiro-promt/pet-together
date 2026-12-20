@@ -20,6 +20,7 @@ interface Env {
   PLUS_MONTHLY_STARS?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   ROOM_SESSION_SECRET?: string;
+  MODERATION_API_TOKEN?: string;
   SOCIAL_ROOMS: DurableObjectNamespace;
 }
 
@@ -778,6 +779,42 @@ export default {
       const forwarded = new Request("https://social-room.internal/ws?ticket=" + encodeURIComponent(ticket), request);
       return stub.fetch(forwarded);
     }
+    if (url.pathname.startsWith("/api/moderation/reports")) {
+      const configuredToken = env.MODERATION_API_TOKEN || "";
+      const suppliedToken = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+      const expectedBytes = new TextEncoder().encode(configuredToken);
+      const suppliedBytes = new TextEncoder().encode(suppliedToken);
+      let mismatch = expectedBytes.length ^ suppliedBytes.length;
+      for (let i = 0; i < Math.max(expectedBytes.length, suppliedBytes.length); i++) {
+        mismatch |= (expectedBytes[i] || 0) ^ (suppliedBytes[i] || 0);
+      }
+      if (!configuredToken || configuredToken.length < 32) return json({ error: "moderation_not_configured" }, 503);
+      if (mismatch !== 0) return json({ error: "moderation_unauthorized" }, 401);
+      if (url.pathname === "/api/moderation/reports" && request.method === "GET") {
+        const status = url.searchParams.get("status") || "open";
+        if (!["open","reviewing","resolved","dismissed","all"].includes(status)) return json({ error: "invalid_report_status" }, 400);
+        const rows = await env.DB.prepare(
+          "SELECT r.id, r.category, r.details, r.status, r.created_at, r.target_pet_id, r.room_id, rp.display_name AS reporter_name, tp.display_name AS target_name FROM social_content_reports r LEFT JOIN social_pet_profiles rp ON rp.pet_id = r.reporter_pet_id LEFT JOIN social_pet_profiles tp ON tp.pet_id = r.target_pet_id WHERE (? = 'all' OR r.status = ?) ORDER BY r.created_at ASC LIMIT 100"
+        ).bind(status,status).all();
+        return json({ reports: rows.results });
+      }
+      if (url.pathname === "/api/moderation/reports/update" && request.method === "POST") {
+        const parsed = await readBoundedJson(request);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const reportId = parsed.value?.report_id;
+        const status = parsed.value?.status;
+        const note = typeof parsed.value?.note === "string" ? parsed.value.note.trim().slice(0,500) : "";
+        if (typeof reportId !== "string" || reportId.length > 64 || !["reviewing","resolved","dismissed","open"].includes(status) || !note) return json({ error: "invalid_moderation_update" }, 400);
+        const now = Date.now();
+        const update = await env.DB.prepare("UPDATE social_content_reports SET status = ? WHERE id = ? RETURNING id, status")
+          .bind(status,reportId).first<{id:string;status:string}>();
+        if (!update) return json({ error: "report_not_found" }, 404);
+        await env.DB.prepare("INSERT INTO social_moderation_audit (id, report_id, actor, action, note, created_at) VALUES (?, ?, 'operator', ?, ?, ?)")
+          .bind(crypto.randomUUID(),reportId,status,note,now).run();
+        return json({ ok: true, report_id: update.id, status: update.status });
+      }
+      return json({ error: "moderation_route_not_found" }, 404);
+    }
     if (url.pathname === "/telegram/webhook" && request.method === "POST") return handleTelegramWebhook(request, env);
     if (url.pathname === "/api/federation/token" && request.method === "POST") {
       const parsed = await readBoundedJson(request);
@@ -1124,10 +1161,12 @@ export default {
           if (existing?.status === "pending") return json({ error: "friend_request_exists" }, 409);
           const requestId = crypto.randomUUID();
           try {
-            await env.DB.prepare("INSERT INTO social_friend_requests (id, from_pet_id, to_pet_id, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, 'pending', ?, ?, ?)")
-              .bind(requestId, pet.id, targetId, now, now, now + 7 * 86400000).run();
+            const inserted = await env.DB.prepare(
+              "INSERT INTO social_friend_requests (id, from_pet_id, to_pet_id, status, created_at, updated_at, expires_at) SELECT ?, ?, ?, 'pending', ?, ?, ? WHERE (SELECT COUNT(*) FROM social_friend_requests WHERE from_pet_id = ? AND created_at > ?) < 20"
+            ).bind(requestId,pet.id,targetId,now,now,now+7*86400000,pet.id,now-86400000).run();
+            if (!inserted.meta.changes) return json({ error: "friend_request_daily_limit" }, 429);
           } catch { return json({ error: "friend_request_conflict" }, 409); }
-          return json({ ok: true, request_id: requestId }, 201);
+          return json({ ok: true, request_id: requestId, remaining_daily: Math.max(0,19-Number(await env.DB.prepare("SELECT COUNT(*) AS n FROM social_friend_requests WHERE from_pet_id = ? AND created_at > ?").bind(pet.id,now-86400000).first<{n:number}>().then(x=>x?.n||0))) }, 201);
         }
 
         if (url.pathname === "/api/social/friends/cancel" && request.method === "POST") {
@@ -1352,8 +1391,10 @@ export default {
           const inviteId = crypto.randomUUID();
           const expiresAt = Math.max(now + 86400000, Number(party.starts_at || now) + 7 * 86400000);
           try {
-            await env.DB.prepare("INSERT INTO social_party_invitations (id, party_id, inviter_pet_id, invitee_pet_id, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)")
-              .bind(inviteId,partyId,pet.id,inviteeId,now,now,expiresAt).run();
+            const inserted = await env.DB.prepare(
+              "INSERT INTO social_party_invitations (id, party_id, inviter_pet_id, invitee_pet_id, status, created_at, updated_at, expires_at) SELECT ?, ?, ?, ?, 'pending', ?, ?, ? WHERE (SELECT COUNT(*) FROM social_party_invitations WHERE inviter_pet_id = ? AND created_at > ?) < 20"
+            ).bind(inviteId,partyId,pet.id,inviteeId,now,now,expiresAt,pet.id,now-86400000).run();
+            if (!inserted.meta.changes) return json({ error: "party_invitation_daily_limit" }, 429);
           } catch { return json({ error: "party_invitation_already_pending" }, 409); }
           return json({ ok: true, invitation_id: inviteId }, 201);
         }
