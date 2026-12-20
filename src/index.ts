@@ -105,7 +105,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  const secretKey = await hmac("WebAppData", botToken);
+  const secretKey = await hmac(botToken, "WebAppData");
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
   if (calculatedHash.length !== receivedHash.length) return null;
   const a = new TextEncoder().encode(calculatedHash);
