@@ -813,6 +813,12 @@ describe("Pet Together Worker + local D1 integration", () => {
       body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri })
     }));
     expect(replay.status).toBe(400);
+    const revoked = await api(710030101, "/api/federation/revoke", "POST", { client_id: clientId });
+    expect(revoked.response.status).toBe(200);
+    const afterRevoke = await exports.default.fetch(new Request("https://pet-together.test/api/federation/pet", {
+      headers: { authorization: "Bearer " + tokenData.access_token }
+    }));
+    expect(afterRevoke.status).toBe(401);
     expect(pairId).toBeTruthy();
   });
 
