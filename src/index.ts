@@ -830,9 +830,11 @@ export default {
           const query = (url.searchParams.get("q") || "").trim().replace(/^@/,"").slice(0,40);
           if (query.length < 3) return json({ error: "search_query_too_short" }, 400);
           const found = await env.DB.prepare(
-            "SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, p.stage_key, p.total_points, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key FROM social_pet_profiles s JOIN pets p ON p.id = s.pet_id WHERE s.visibility = 'public' AND s.public_handle LIKE ? AND p.id <> ?
-              AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = p.id) OR (b.blocker_pet_id = p.id AND b.blocked_pet_id = ?))
-              ORDER BY s.updated_at DESC LIMIT 20"
+            `SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, p.stage_key, p.total_points, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key
+             FROM social_pet_profiles s JOIN pets p ON p.id = s.pet_id
+             WHERE s.visibility = 'public' AND s.public_handle LIKE ? AND p.id <> ?
+               AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = p.id) OR (b.blocker_pet_id = p.id AND b.blocked_pet_id = ?))
+             ORDER BY s.updated_at DESC LIMIT 20`
           ).bind("%"+query+"%",pet.id,pet.id,pet.id).all();
           return json({ pets: found.results });
         }
