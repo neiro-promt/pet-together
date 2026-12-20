@@ -687,10 +687,10 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(beforeHatch.response.status).toBe(403);
     const publicEggs = await api(userA, "/api/eggs");
     expect(publicEggs.response.status).toBe(200);
-    expect(JSON.stringify(publicEggs.data)).not.toMatch(/moon_cat|dawn_axolotl|forest_bear|fire_dragon|garden_fairy|storm_wolf|desert_fennec|polar_owl|mechanical_golem|shadow_kitsune/);
+    expect(JSON.stringify(publicEggs.data)).not.toMatch(/foxling|owlcat|mossbun|shadowwolf|deerling|drakepup|raccoonix|axolup|penguinny|turtlizard/);
     const progressBeforeHatch = await api(userA, "/api/pair/progress");
     expect(JSON.stringify(progressBeforeHatch.data)).not.toContain("species_key");
-    expect(JSON.stringify(progressBeforeHatch.data)).not.toContain("fire_dragon");
+    expect(JSON.stringify(progressBeforeHatch.data)).not.toContain("shadowwolf");
 
     for (let index = 0; index < 10; index++) {
       const result = await webhook(710001000 + index, 710001000 + index, userA, chatId, `activity ${index}`);
@@ -728,7 +728,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     ).bind(Date.now(), pairId).run();
     const revealed = await api(userA, "/api/pair/pet/reveal");
     expect(revealed.response.status).toBe(200);
-    expect(revealed.data.species_key).toBe("fire_dragon");
+    expect(revealed.data.species_key).toBe("shadowwolf");
   });
   it("supports social profiles, friend requests, public rooms and Premium gates", async () => {
     const pairA = await createLinkedPair(710020101, 710020102, -100710020101);
