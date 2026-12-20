@@ -29,7 +29,7 @@ node --test tests/guardrails.test.mjs
 python tests/migrations.test.py
 ```
 
-The Worker suite uses the Cloudflare Workers Vitest integration, local D1 migration helpers and a local Durable Object binding. Plus billing tests cover pre-checkout approval, delayed successful-payment reconciliation after local invoice revocation, rejection of revoked invoices without approval, recurring renewals, payer-only cancellation and refunds. The social-room tests verify the WebSocket handshake through the Worker proxy; they do not simulate large concurrent player populations or production network conditions. See the official [Workers Vitest integration documentation](https://developers.cloudflare.com/workers/testing/vitest-integration/) and [D1 database documentation](https://developers.cloudflare.com/d1/worker-api/d1-database/).
+The Worker suite uses the Cloudflare Workers Vitest integration, local D1 migration helpers and a local Durable Object binding. Plus billing tests cover pre-checkout approval, invoice locking while payment is in flight, 24-hour stale-invoice recovery, delayed successful-payment reconciliation after local invoice revocation, rejection of revoked invoices without approval, recurring renewals, payer-only cancellation, older-charge refund safety and current-charge refunds. The social-room tests verify the WebSocket handshake through the Worker proxy; they do not simulate large concurrent player populations or production network conditions. See the official [Workers Vitest integration documentation](https://developers.cloudflare.com/workers/testing/vitest-integration/) and [D1 database documentation](https://developers.cloudflare.com/d1/worker-api/d1-database/).
 
 
 ## Six-stage server progression
