@@ -125,10 +125,20 @@ async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Pr
       .filter(([key]) => key !== "hash" && key !== "signature")
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => key + "=" + value)
-      .join("\\n");
-    const dataCheckString = botId + ":WebAppData\\n" + fields;
-    const valid = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, signature, new TextEncoder().encode(dataCheckString));
-    return { valid, stage: valid ? "verified" : "signature_invalid_for_configured_bot" };
+      .join("\n");
+    const dataCheckString = botId + ":WebAppData\n" + fields;
+    let publicKey: CryptoKey;
+    try {
+      publicKey = await crypto.subtle.importKey("raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]);
+    } catch {
+      return { valid: null, stage: "verification_unavailable" };
+    }
+    try {
+      const valid = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, signature, new TextEncoder().encode(dataCheckString));
+      return { valid, stage: valid ? "verified" : "signature_invalid_for_configured_bot" };
+    } catch {
+      return { valid: false, stage: "signature_invalid_for_configured_bot" };
+    }
   } catch {
     return { valid: null, stage: "verification_unavailable" };
   }
