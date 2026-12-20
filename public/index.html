@@ -602,7 +602,7 @@ function message(text,error=false){$("pairStatus").textContent=text;$("pairStatu
 function show(id,on){$(id).classList.toggle("hidden",!on);}
 function connected(){return pairState?.has_pair&&pairState.member_count===2&&pairState.consented_members===2&&pairState.pair?.group_linked;}
 async function refresh(){
- if(!initData){message("Нет Telegram-сессии. Откройте игру из Telegram-бота.",true);$("connectionWarning").textContent="Для работы нужен запуск внутри Telegram.";return;}
+ if(!getInitData()){message("Нет Telegram-сессии. Откройте игру из Telegram-бота.",true);$("connectionWarning").textContent="Для работы нужен запуск внутри Telegram.";return;}
  $("connectionWarning").classList.add("hidden");
  try{
   pairState=await api("/pair/me");
@@ -1183,7 +1183,7 @@ $("ownerWebhookRegister")?.addEventListener("click",async()=>{
  catch(e){box.textContent="Ошибка регистрации: "+e.message;}
 });
 async function loadOwnerPremiumPanel(){
- if(!initData)return;
+ if(!getInitData())return;
  try{
   const status=await api("/premium/status");
   if(!status.owner)return;
