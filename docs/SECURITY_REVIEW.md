@@ -64,3 +64,8 @@ The second participant's egg confirmation now inserts the pet first from a guard
 ## Atomic abuse-report quota
 
 The five-reports-per-rolling-24-hour limit is enforced by a single conditional `INSERT ... SELECT` statement. It does not rely on a separate count-then-insert sequence, which could be exceeded by concurrent requests. Worker integration coverage submits six reports concurrently after four existing reports and asserts that exactly one succeeds.
+
+
+## Room emote cooldown
+
+Room emotes are limited to one per pet per room per second. The cooldown is enforced by a conditional event insert inside a D1 batch, rather than a separate read-before-write check, so concurrent taps cannot bypass it. Presence state is updated only when that event insert succeeds. Worker integration coverage verifies the immediate second action receives HTTP 429.
