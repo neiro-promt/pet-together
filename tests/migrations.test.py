@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 14:
-            raise AssertionError(f"Expected 14 ordered migrations, found {len(files)}")
+        if len(files) != 15:
+            raise AssertionError(f"Expected 15 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -54,6 +54,19 @@ class MigrationChainTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(public_count, 10)
         self.assertEqual(secret_count, 10)
+
+
+    def test_new_roster_is_seeded_in_the_approved_egg_order(self):
+        rows = self.db.execute(
+            "SELECT egg_id, species_key FROM egg_species_secret ORDER BY egg_id"
+        ).fetchall()
+        self.assertEqual(rows, [
+            ("egg_01", "foxling"), ("egg_02", "owlcat"),
+            ("egg_03", "mossbun"), ("egg_04", "shadowwolf"),
+            ("egg_05", "deerling"), ("egg_06", "drakepup"),
+            ("egg_07", "raccoonix"), ("egg_08", "axolup"),
+            ("egg_09", "penguinny"), ("egg_10", "turtlizard"),
+        ])
 
     def test_activity_schema_never_stores_message_bodies(self):
         columns = {
