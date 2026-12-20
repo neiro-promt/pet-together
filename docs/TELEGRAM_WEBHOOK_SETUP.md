@@ -23,7 +23,7 @@ It validates the `X-Telegram-Bot-Api-Secret-Token` header against the Worker sec
 
 ## Required database setup
 
-Apply all D1 migrations `0001` through `0028` in order. Migration `0019` adds the one-use nonce ledger for social-room WebSocket tickets; `0026` switches hidden egg mappings to the approved ten-creature roster while preserving existing pet progress; `0027` records Telegram pre-checkout approval so delayed paid webhooks can be reconciled safely; `0028` prevents replacement invoices while an approved payment is unresolved.
+Apply all D1 migrations `0001` through `0028` in order. Migration `0019` adds the one-use nonce ledger for social-room WebSocket tickets; `0026` switches hidden egg mappings to the approved ten-creature roster while preserving existing pet progress; `0027` records Telegram pre-checkout approval so delayed paid webhooks can be reconciled safely; `0028` prevents replacement invoices while an approved payment is unresolved and releases stale approvals after a 24-hour recovery window.
 
 The Worker now includes pair creation, one-time invite acceptance, versioned consent, and a two-person group-link handshake. After both members join and each has accepted `activity-v1` consent, both must send `/link` in the same group. The Worker then links the group and marks the pair active. Do not manually expose a public endpoint to set `telegram_chat_id`.
 
