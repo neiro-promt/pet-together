@@ -1258,6 +1258,28 @@ export default {
             "SELECT p.id AS pet_id, sp.display_name, sp.public_handle, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, m.presence_state, m.last_seen_at FROM social_room_members m JOIN pets p ON p.id = m.pet_id JOIN social_pet_profiles sp ON sp.pet_id = p.id WHERE m.room_id = ? AND m.last_seen_at > ? ORDER BY m.joined_at LIMIT 24"
           ).bind(roomId,now-90000).all();
           const events = await env.DB.prepare("SELECT id, pet_id, event_type, payload_json, created_at FROM social_room_events WHERE room_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 30").bind(roomId,now-300000).all();
+          // Friendship grows only while both accepted friends are verifiably present
+          // in the same room. The five-minute gate prevents polling from inflating time.
+          const occupantIds = (occupants.results as Array<{pet_id:string}>).map(x=>x.pet_id);
+          if (occupantIds.length > 1) {
+            const placeholders = occupantIds.map(()=>"?").join(",");
+            const pairs = await env.DB.prepare(
+              `SELECT f.pet_id, f.friend_pet_id FROM social_friendships f
+               WHERE f.pet_id IN (${placeholders}) AND f.friend_pet_id IN (${placeholders})
+               AND f.pet_id < f.friend_pet_id
+               AND f.last_interaction_at <= ?
+               AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id=f.pet_id AND b.blocked_pet_id=f.friend_pet_id) OR (b.blocker_pet_id=f.friend_pet_id AND b.blocked_pet_id=f.pet_id))`
+            ).bind(...occupantIds,...occupantIds,now-300000).all<{pet_id:string;friend_pet_id:string}>();
+            if (pairs.results.length) {
+              const statements = pairs.results.flatMap(pair => [
+                env.DB.prepare("UPDATE social_friendships SET shared_minutes = shared_minutes + 5, friendship_level = MIN(10, 1 + CAST((shared_minutes + 5) / 60 AS INTEGER)), last_interaction_at = ? WHERE pet_id = ? AND friend_pet_id = ? AND last_interaction_at <= ?")
+                  .bind(now,pair.pet_id,pair.friend_pet_id,now-300000),
+                env.DB.prepare("UPDATE social_friendships SET shared_minutes = shared_minutes + 5, friendship_level = MIN(10, 1 + CAST((shared_minutes + 5) / 60 AS INTEGER)), last_interaction_at = ? WHERE pet_id = ? AND friend_pet_id = ? AND last_interaction_at <= ?")
+                  .bind(now,pair.friend_pet_id,pair.pet_id,now-300000)
+              ]);
+              await env.DB.batch(statements);
+            }
+          }
           return json({ room, occupants: occupants.results, events: events.results });
         }
       }
