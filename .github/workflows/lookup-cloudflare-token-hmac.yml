@@ -1,0 +1,232 @@
+name: Lookup Rinumi token HMAC diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Request ID shown by the safe Telegram auth diagnostics
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  lookup-token-hmac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Query Cloudflare Workers Observability (read-only)
+        shell: bash
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_ID: ${{ inputs.request_id }}
+        run: |
+          set +x
+          node --input-type=module <<'NODE'
+          const TOKEN = process.env.CF_API_TOKEN;
+          const ACCOUNT = process.env.CF_ACCOUNT_ID;
+          const TARGET_ID = process.env.TARGET_ID || '';
+          const BASE = 'https://api.cloudflare.com/client/v4/accounts/';
+          const WORKER = 'pet-together-api';
+          const DATASET = 'cloudflare-workers';
+          const TO = Date.now() + 60000;
+          const FROM = TO - 7 * 24 * 60 * 60 * 1000;
+
+          function status(name, detail) {
+            console.log('STATUS=' + name);
+            if (detail) console.log('DETAIL=' + detail);
+          }
+
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(TARGET_ID)) {
+            status('INVALID_REQUEST_ID', 'Supply the UUID request_id from a Telegram auth diagnostic.');
+            process.exit(1);
+          }
+          if (!TOKEN || !ACCOUNT) {
+            status('API_ERROR', 'Required GitHub Actions secrets are unavailable to this job.');
+            process.exit(1);
+          }
+
+          async function post(path, body) {
+            let response;
+            try {
+              response = await fetch(BASE + encodeURIComponent(ACCOUNT) + path, {
+                method: 'POST',
+                headers: {
+                  'Authorization': 'Bearer ' + TOKEN,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(30000)
+              });
+            } catch {
+              return { transportError: true };
+            }
+            let payload;
+            try {
+              payload = await response.json();
+            } catch {
+              return { httpStatus: response.status, invalidJson: true };
+            }
+            return { httpStatus: response.status, payload };
+          }
+
+          const keysResponse = await post('/workers/observability/telemetry/keys', {
+            datasets: [DATASET]
+          });
+          if (keysResponse.transportError || keysResponse.httpStatus < 200 || keysResponse.httpStatus >= 300 ||
+              keysResponse.invalidJson || !keysResponse.payload?.success ||
+              !Array.isArray(keysResponse.payload?.result)) {
+            status('API_ERROR', 'Cloudflare telemetry keys request failed or returned an unexpected response.');
+            process.exit(1);
+          }
+          if (!keysResponse.payload.result.some(item => item && item.key === '$metadata.service')) {
+            status('API_ERROR', 'The Worker service filter key is unavailable in this telemetry dataset.');
+            process.exit(1);
+          }
+
+          const queryResponse = await post('/workers/observability/telemetry/query', {
+            queryId: 'rinumi-token-hmac-' + TARGET_ID,
+            timeframe: { from: FROM, to: TO },
+            parameters: {
+              datasets: [DATASET],
+              filters: [{
+                key: '$metadata.service',
+                operation: 'eq',
+                type: 'string',
+                value: WORKER
+              }],
+              needle: { value: TARGET_ID, isRegex: false, matchCase: true }
+            },
+            view: 'events',
+            limit: 50,
+            dry: true
+          });
+          if (queryResponse.transportError || queryResponse.httpStatus < 200 || queryResponse.httpStatus >= 300 ||
+              queryResponse.invalidJson || !queryResponse.payload?.success) {
+            status('API_ERROR', 'Cloudflare telemetry query failed; response details were intentionally suppressed.');
+            process.exit(1);
+          }
+
+          const events = queryResponse.payload?.result?.events?.events;
+          if (!Array.isArray(events)) {
+            status('API_ERROR', 'Cloudflare query returned an unexpected events response shape.');
+            process.exit(1);
+          }
+
+          function parseJsonCandidates(text) {
+            const values = [];
+            if (typeof text !== 'string') return values;
+            try { values.push(JSON.parse(text)); } catch {}
+            const first = text.indexOf('{');
+            const last = text.lastIndexOf('}');
+            if (first >= 0 && last > first) {
+              try { values.push(JSON.parse(text.slice(first, last + 1))); } catch {}
+            }
+            return values;
+          }
+
+          function findDiagnostic(value, seen = new Set()) {
+            if (value === null || value === undefined) return null;
+            if (typeof value === 'string') {
+              for (const candidate of parseJsonCandidates(value)) {
+                const found = findDiagnostic(candidate, seen);
+                if (found) return found;
+              }
+              return null;
+            }
+            if (typeof value !== 'object' || seen.has(value)) return null;
+            seen.add(value);
+            if (value.request_id === TARGET_ID) return value;
+            for (const child of Object.values(value)) {
+              const found = findDiagnostic(child, seen);
+              if (found) return found;
+            }
+            return null;
+          }
+
+          let diagnostic = null;
+          for (const event of events) {
+            if (event?.$metadata?.service !== WORKER) continue;
+            diagnostic = findDiagnostic(event);
+            if (diagnostic) break;
+          }
+          if (!diagnostic) {
+            if (events.length === 0) {
+              status('NOT_FOUND', 'No matching event was found in the last seven days. This does not establish whether logging was enabled.');
+              process.exit(0);
+            }
+            status('API_ERROR', 'Matching events were returned, but the expected diagnostic object could not be safely extracted.');
+            process.exit(1);
+          }
+
+          const tokenFields = [
+            'token_has_bom_prefix', 'token_has_bom_anywhere', 'token_has_cr', 'token_has_lf', 'token_has_tab',
+            'token_has_leading_unicode_whitespace', 'token_has_trailing_unicode_whitespace',
+            'token_has_unicode_whitespace', 'token_has_non_ascii',
+            'original_utf8_bytes', 'original_code_units', 'original_code_points',
+            'normalized_utf8_bytes', 'normalized_code_units', 'normalized_code_points',
+            'trimmed_utf8_bytes', 'trimmed_code_units', 'trimmed_code_points', 'trim_changes_token',
+            'original_hmac_match', 'normalized_hmac_match', 'trimmed_hmac_match', 'bom_stripped_hmac_match',
+            'unicode_whitespace_removed_hmac_match', 'nfc_hmac_match',
+            'percent_decoded_once_hmac_match', 'percent_decoded_twice_hmac_match',
+            'base64_decoded_once_hmac_match', 'base64_decoded_twice_hmac_match', 'candidate_stage'
+          ];
+          const source = diagnostic.token_whitespace_hmac;
+          if (!source || typeof source !== 'object') {
+            status('FOUND_NO_TOKEN_CANDIDATES', 'The auth event exists, but this Worker revision did not emit token candidate diagnostics.');
+            console.log(JSON.stringify({
+              request_id: TARGET_ID,
+              worker_revision: diagnostic.worker_revision || null,
+              failure_stage: diagnostic.failure_stage || null,
+              hash_match: typeof diagnostic.hash_match === 'boolean' ? diagnostic.hash_match : null,
+              ed25519_signature_valid: typeof diagnostic.ed25519_signature_valid === 'boolean' ? diagnostic.ed25519_signature_valid : null
+            }));
+            process.exit(0);
+          }
+
+          const safeTokenDiagnostics = {};
+          for (const key of tokenFields) {
+            const value = source[key];
+            if (key === 'candidate_stage') {
+              if (!['original_token_matches', 'transformed_candidate_matches', 'no_candidate_matches'].includes(value)) {
+                status('API_ERROR', 'A candidate stage field had an unexpected value.');
+                process.exit(1);
+              }
+              safeTokenDiagnostics[key] = value;
+            } else if (key.endsWith('_hmac_match')) {
+              if (typeof value !== 'boolean' && value !== null) {
+                status('API_ERROR', 'A candidate HMAC result had an unexpected type.');
+                process.exit(1);
+              }
+              safeTokenDiagnostics[key] = value;
+            } else if (key === 'trim_changes_token' || key.startsWith('token_has_')) {
+              if (typeof value !== 'boolean') {
+                status('API_ERROR', 'A token metadata flag had an unexpected type.');
+                process.exit(1);
+              }
+              safeTokenDiagnostics[key] = value;
+            } else {
+              if (!Number.isSafeInteger(value) || value < 0) {
+                status('API_ERROR', 'A token length field had an unexpected type.');
+                process.exit(1);
+              }
+              safeTokenDiagnostics[key] = value;
+            }
+          }
+
+          const result = {
+            request_id: TARGET_ID,
+            worker_revision: diagnostic.worker_revision,
+            failure_stage: diagnostic.failure_stage,
+            hash_match: diagnostic.hash_match,
+            ed25519_signature_valid: diagnostic.ed25519_signature_valid,
+            ed25519_check_stage: diagnostic.ed25519_check_stage,
+            data_check_string_bytes: diagnostic.data_check_string_bytes,
+            url_params_roundtrip_changed: diagnostic.url_params_roundtrip_changed,
+            token_whitespace_hmac: safeTokenDiagnostics
+          };
+          status('FOUND');
+          console.log(JSON.stringify(result));
+          NODE

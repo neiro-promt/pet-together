@@ -91,7 +91,7 @@ async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBu
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-const WORKER_REVISION = "auth-token-forensics-2026-12-20-08";
+const WORKER_REVISION = "auth-token-whitespace-hmac-2026-12-20-09";
 
 type TelegramAuthDiagnostics = {
   worker_revision: string; request_id: string; init_data_present: boolean; init_data_bytes: number;
