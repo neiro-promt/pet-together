@@ -781,7 +781,7 @@ export default {
     }
     if (url.pathname.startsWith("/api/moderation/reports")) {
       const configuredToken = env.MODERATION_API_TOKEN || "";
-      const suppliedToken = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+      const suppliedToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       const expectedBytes = new TextEncoder().encode(configuredToken);
       const suppliedBytes = new TextEncoder().encode(suppliedToken);
       let mismatch = expectedBytes.length ^ suppliedBytes.length;
