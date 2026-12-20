@@ -36,6 +36,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify workflow credential isolation
+        run: node --test tests/credentials-workflows.test.mjs
       - name: Install dependencies
         run: npm install --no-package-lock --legacy-peer-deps --no-audit --no-fund
       - name: Install TypeScript and Cloudflare Worker types
