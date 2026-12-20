@@ -144,7 +144,7 @@ test("HMAC lookup never passes token or Telegram hash material to console output
   const j=getJob(files.hmac,"lookup-token-hmac","HMAC lookup");
   const step=j.steps.find(s=>typeof s.run==="string" && s.run.includes("node --input-type=module <<'NODE'"));
   assert.ok(step,"Node diagnostic script required");
-  const match=step.run.match(/node --input-type=module <<'NODE'\n([\\s\\S]*?)\nNODE/);
+  const match=step.run.match(/node --input-type=module <<'NODE'\n([\s\S]*?)\nNODE/);
   assert.ok(match,"heredoc script must be extractable");
   const script=ts.createSourceFile("lookup-token-hmac.js",match[1],ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
   assert.equal(script.parseDiagnostics.length,0,"lookup script must parse as JavaScript");
