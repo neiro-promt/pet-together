@@ -17,7 +17,6 @@ async function signInitData(userId: number, includeSignature = false): Promise<s
   });
   if (includeSignature) params.set("signature", "synthetic-ed25519-signature");
   const checkParams = new URLSearchParams(params);
-  checkParams.delete("signature");
   const dataCheckString = [...checkParams.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
