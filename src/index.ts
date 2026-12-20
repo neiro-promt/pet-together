@@ -1172,7 +1172,7 @@ export default {
         }
 
         if (url.pathname === "/api/social/clubs" && request.method === "GET") {
-          const clubs = await env.DB.prepare("SELECT c.id, c.slug, c.title, c.description, c.visibility, (SELECT COUNT(*) FROM social_club_members m WHERE m.club_id = c.id) AS member_count FROM social_clubs c WHERE c.visibility = 'public' ORDER BY c.updated_at DESC LIMIT 50").all();
+          const clubs = await env.DB.prepare("SELECT c.id, c.slug, c.title, c.description, c.visibility, (SELECT COUNT(*) FROM social_club_members m WHERE m.club_id = c.id) AS member_count, (SELECT m.role FROM social_club_members m WHERE m.club_id = c.id AND m.pet_id = ?) AS my_role FROM social_clubs c WHERE c.visibility = 'public' ORDER BY c.updated_at DESC LIMIT 50").bind(pet.id).all();
           return json({ clubs: clubs.results });
         }
 
