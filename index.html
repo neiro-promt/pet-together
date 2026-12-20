@@ -4,7 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17152b">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://telegram.org/js/telegram-web-app.js">
+async function loadOwnerPremiumPanel(){
+ if(!initData)return;
+ try{
+  const status=await api("/premium/status");
+  if(!status.owner)return;
+  $("ownerPremiumPanel").classList.remove("hidden");
+  const data=await api("/premium/owner/overview");
+  const p=data.premium;
+  $("ownerPremiumStats").innerHTML="";
+  [["Активных подарков",p.stats.active_gifts],["Активных кодов",p.stats.live_invites],["Активаций",p.stats.total_claims],["Записей журнала",p.stats.audit_events]].forEach(([label,value])=>{
+   const el=document.createElement("div");el.className="pet-stat";const b=document.createElement("b");b.textContent=String(value);const small=document.createElement("small");small.textContent=label;el.append(b,small);$("ownerPremiumStats").append(el);
+  });
+  const active=$("ownerActiveGrants");active.replaceChildren();
+  p.active.forEach(g=>addOwnerPremiumItem(active,"ID "+g.telegram_user_id,g.category+" · "+(g.expires_at?new Date(g.expires_at).toLocaleDateString("ru-RU"):"бессрочно"),[["Отозвать",async()=>{if(confirm("Отозвать бесплатный Premium у пользователя "+g.telegram_user_id+"?")){await api("/premium/owner/grants/revoke","POST",{grant_id:g.id});loadOwnerPremiumPanel();}}]]));
+  if(!p.active.length)addOwnerPremiumItem(active,"Нет активных подарочных подписок","Пока никто не получил бесплатный Premium.");
+  const invites=$("ownerInvites");invites.replaceChildren();
+  p.invites.forEach(i=>addOwnerPremiumItem(invites,i.code_label+" · "+i.category,i.used_count+"/"+i.max_uses+" использований · "+i.duration_key+" · до "+new Date(i.expires_at).toLocaleDateString("ru-RU"),i.revoked_at?[]:[["Отозвать",async()=>{await api("/premium/owner/invites/revoke","POST",{invite_id:i.id});loadOwnerPremiumPanel();}]]));
+  if(!p.invites.length)addOwnerPremiumItem(invites,"Приглашений пока нет","");
+  const history=$("ownerPremiumHistory");history.replaceChildren();
+  p.history.forEach(a=>addOwnerPremiumItem(history,a.action,(a.target_telegram_user_id?"ID "+a.target_telegram_user_id+" · ":"")+(a.category||"")+" · "+new Date(a.created_at).toLocaleString("ru-RU")));
+ }catch(e){if($("ownerPremiumPanel")){$("ownerPremiumPanel").classList.remove("hidden");$("ownerPremiumStats").textContent="Ошибка загрузки панели: "+e.message;}}
+}
+function addOwnerPremiumItem(root,title,subtitle,actions=[]){
+ const el=document.createElement("div");el.className="pet-list-item";const b=document.createElement("b");b.textContent=title;const small=document.createElement("small");small.textContent=subtitle;el.append(b,small);
+ actions.forEach(([label,fn])=>{const btn=document.createElement("button");btn.className="mini-btn";btn.textContent=label;btn.addEventListener("click",fn);el.append(btn);});root.append(el);
+}
+$("ownerGrantButton")?.addEventListener("click",async()=>{
+ try{const id=$("ownerTargetId").value.trim();const result=await api("/premium/owner/grant","POST",{telegram_user_id:id,duration:$("ownerDuration").value,category:$("ownerCategory").value,note:$("ownerGrantNote").value});$("toast").textContent="Premium выдан пользователю "+id+(result.expires_at?" до "+new Date(result.expires_at).toLocaleDateString("ru-RU"):" бессрочно");$("toast").classList.add("show");loadOwnerPremiumPanel();}
+ catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+});
+$("ownerCreateInvite")?.addEventListener("click",async()=>{
+ try{const result=await api("/premium/owner/invites","POST",{duration:$("ownerInviteDuration").value,category:$("ownerInviteCategory").value,max_uses:Number($("ownerInviteUses").value),invite_expires_days:Number($("ownerInviteLife").value),note:$("ownerInviteNote").value});
+  const box=$("ownerCreatedInvite");box.classList.remove("hidden");box.replaceChildren();const title=document.createElement("b");title.textContent="Код: "+result.code;const info=document.createElement("small");info.textContent="Копируйте код или ссылку. Код показывается только один раз.";box.append(title,info);
+  if(result.invite_url){const link=document.createElement("div");link.textContent=result.invite_url;box.append(link);}
+  const copy=document.createElement("button");copy.className="mini-btn";copy.textContent="Скопировать";copy.addEventListener("click",async()=>{await navigator.clipboard.writeText(result.invite_url||result.code);$("toast").textContent="Скопировано";$("toast").classList.add("show");});box.append(copy);loadOwnerPremiumPanel();
+ }catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}
+});
+$("ownerSearchButton")?.addEventListener("click",async()=>{
+ try{const id=$("ownerSearchId").value.trim();const result=await api("/premium/owner/users?telegram_id="+encodeURIComponent(id));const root=$("ownerUserResult");root.replaceChildren();addOwnerPremiumItem(root,"Telegram ID "+id,result.is_owner?"OWNER — бессрочный доступ":result.active_gift?"Есть активный GIFT PREMIUM":"Активного GIFT PREMIUM нет");
+ result.history.forEach(g=>addOwnerPremiumItem(root,g.id,g.category+" · "+(g.revoked_at?"отозван":g.expires_at?new Date(g.expires_at).toLocaleString("ru-RU"):"бессрочно")));
+ }catch(e){$("ownerUserResult").textContent=e.message;}
+});
+const premiumStartParam=tg?.initDataUnsafe?.start_param||"";
+if(premiumStartParam.startsWith("premium_")){
+ const inviteCode=premiumStartParam.slice("premium_".length);
+ api("/premium/invite/claim","POST",{code:inviteCode}).then(()=>{$("toast").textContent="Бесплатный Premium активирован!";$("toast").classList.add("show");loadOwnerPremiumPanel();}).catch(e=>{$("toast").textContent=e.message;$("toast").classList.add("show");});
+}
+loadOwnerPremiumPanel();
+</script>
 <title>Pet Together — Выберите тайну</title>
 <style>
 :root{color-scheme:dark;--bg:#17152b;--panel:#292541;--ink:#fff8ee;--muted:#c0bad2;--pink:#ff9bc6;--mint:#a9efd0;--gold:#ffdf9c}
@@ -233,6 +282,42 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 <div class="hatch-overlay" id="hatchOverlay" role="dialog" aria-modal="true" aria-labelledby="hatchTitle">
  <div class="hatch-card"><span class="hatch-egg" id="hatchEgg">🥚</span><h2 class="hatch-title" id="hatchTitle">Что-то просыпается…</h2><p class="hatch-copy" id="hatchCopy">Ваша общая история открывает первую тайну.</p><span class="hatch-creature hidden" id="hatchCreature"></span><button class="hatch-close hidden" id="hatchClose">Познакомиться 💗</button></div>
 </div>
+
+<section class="pet-panel hidden" id="ownerPremiumPanel" style="margin-top:18px">
+ <h2 class="pet-section-title">👑 Управление Premium</h2>
+ <p class="pet-sub">Панель владельца проекта. Все операции проверяются сервером.</p>
+ <div class="pet-stat-grid" id="ownerPremiumStats"></div>
+ <h3 class="pet-section-title">Выдать бесплатный Premium</h3>
+ <label class="pet-sub" for="ownerTargetId">Telegram ID пользователя</label>
+ <input id="ownerTargetId" inputmode="numeric" placeholder="Например, 123456789" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+ <select id="ownerDuration" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="7d">7 дней</option><option value="14d">14 дней</option><option value="30d" selected>30 дней</option><option value="90d">90 дней</option><option value="180d">180 дней</option><option value="365d">365 дней</option><option value="forever">Бессрочно</option>
+ </select>
+ <select id="ownerCategory" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="friends">Друзья автора</option><option value="testers">Тестировщики</option><option value="moderators">Модераторы</option><option value="partners">Партнёры</option><option value="bloggers">Блогеры</option><option value="developers">Разработчики</option><option value="custom">Другое</option>
+ </select>
+ <input id="ownerGrantNote" placeholder="Комментарий (необязательно)" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+ <button class="primary-btn" id="ownerGrantButton">Выдать Premium</button>
+ <h3 class="pet-section-title">Создать приглашение</h3>
+ <div class="pet-sub">Срок Premium после активации</div>
+ <select id="ownerInviteDuration" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="7d">7 дней</option><option value="14d">14 дней</option><option value="30d" selected>30 дней</option><option value="90d">90 дней</option><option value="180d">180 дней</option><option value="365d">365 дней</option><option value="forever">Бессрочно</option>
+ </select>
+ <div class="pet-sub">Категория и лимит использований</div>
+ <select id="ownerInviteCategory" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+  <option value="friends">Друзья автора</option><option value="testers">Тестировщики</option><option value="moderators">Модераторы</option><option value="partners">Партнёры</option><option value="bloggers">Блогеры</option><option value="developers">Разработчики</option><option value="custom">Другое</option>
+ </select>
+ <div class="btnrow"><input id="ownerInviteUses" type="number" min="1" max="500" value="1" style="width:90px;padding:12px;border-radius:12px"><input id="ownerInviteLife" type="number" min="1" max="365" value="30" style="width:90px;padding:12px;border-radius:12px"><span class="pet-sub">Использований / дней до истечения кода</span></div>
+ <input id="ownerInviteNote" placeholder="Комментарий / кампания" style="width:100%;padding:12px;border-radius:12px;margin:6px 0">
+ <button class="primary-btn" id="ownerCreateInvite">Создать ссылку-приглашение</button>
+ <div id="ownerCreatedInvite" class="pet-list-item hidden" style="overflow-wrap:anywhere;margin-top:8px"></div>
+ <h3 class="pet-section-title">Поиск пользователя</h3>
+ <div class="btnrow"><input id="ownerSearchId" inputmode="numeric" placeholder="Telegram ID" style="flex:1;min-width:0;padding:12px;border-radius:12px"><button class="mini-btn" id="ownerSearchButton">Найти</button></div>
+ <div class="pet-list" id="ownerUserResult"></div>
+ <h3 class="pet-section-title">Активные бесплатные Premium</h3><div class="pet-list" id="ownerActiveGrants"></div>
+ <h3 class="pet-section-title">Приглашения и статистика</h3><div class="pet-list" id="ownerInvites"></div>
+ <h3 class="pet-section-title">История действий</h3><div class="pet-list" id="ownerPremiumHistory"></div>
+</section>
 </main>
 <dialog class="app-dialog" id="appDialog" aria-labelledby="appDialogTitle" aria-describedby="appDialogDescription">
  <div class="app-dialog-card">
