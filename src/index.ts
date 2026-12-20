@@ -1388,12 +1388,12 @@ export default {
           const blocked = await env.DB.prepare("SELECT 1 AS blocked FROM social_pet_blocks WHERE (blocker_pet_id = ? AND blocked_pet_id = ?) OR (blocker_pet_id = ? AND blocked_pet_id = ?)").bind(pet.id,invitation.inviter_pet_id,invitation.inviter_pet_id,pet.id).first();
           if (blocked) return json({ error: "party_inviter_blocked" }, 403);
           const results = await env.DB.batch([
-            env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'cheer', ?, ? WHERE EXISTS (SELECT 1 FROM social_party_invitations WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ?) AND (SELECT COUNT(*) FROM social_room_members WHERE room_id = ? AND last_seen_at > ? AND pet_id <> ?) < ? ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
-              .bind(invitation.room_id,pet.id,pairId,now,now,invitationId,pet.id,now,invitation.room_id,now-90000,pet.id,invitation.capacity),
-            env.DB.prepare("UPDATE social_party_invitations SET status = 'accepted', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ? AND EXISTS (SELECT 1 FROM social_room_members WHERE room_id = ? AND pet_id = ?)")
-              .bind(now,invitationId,pet.id,now,invitation.room_id,pet.id)
+            env.DB.prepare("UPDATE social_party_invitations SET status = 'accepted', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ? AND EXISTS (SELECT 1 FROM social_parties p JOIN social_rooms r ON r.id = p.room_id WHERE p.id = social_party_invitations.party_id AND p.status IN ('scheduled','live') AND r.status = 'open' AND (SELECT COUNT(*) FROM social_room_members m WHERE m.room_id = r.id AND m.last_seen_at > ? AND m.pet_id <> ?) < r.capacity AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = social_party_invitations.inviter_pet_id) OR (b.blocker_pet_id = social_party_invitations.inviter_pet_id AND b.blocked_pet_id = ?)))")
+              .bind(now,invitationId,pet.id,now,now-90000,pet.id,pet.id,pet.id),
+            env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'cheer', ?, ? WHERE EXISTS (SELECT 1 FROM social_party_invitations WHERE id = ? AND invitee_pet_id = ? AND status = 'accepted') ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
+              .bind(invitation.room_id,pet.id,pairId,now,now,invitationId,pet.id)
           ]);
-          if (!results[1]?.meta?.changes) return json({ error: "party_room_full_or_invitation_handled" }, 409);
+          if (!results[0]?.meta?.changes) return json({ error: "party_room_full_or_invitation_handled" }, 409);
           return json({ ok: true, status: "accepted", room_id: invitation.room_id });
         }
 
