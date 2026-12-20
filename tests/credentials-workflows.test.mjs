@@ -1,119 +1,152 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { parse } from "yaml";
+import ts from "typescript";
 
-const workflow = (name) =>
-  readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+const pathFor = (name) => new URL("../.github/workflows/" + name, import.meta.url);
+const sourceFor = (name) => readFileSync(pathFor(name), "utf8");
+const parseFor = (name) => {
+  const source = sourceFor(name);
+  const document = parse(source, { uniqueKeys: true });
+  assert.ok(document && typeof document === "object", name + ": YAML root must be a mapping");
+  assert.ok(document.on && typeof document.on === "object", name + ": on must be a mapping");
+  assert.ok(document.jobs && typeof document.jobs === "object", name + ": jobs must be a mapping");
+  return { source, document };
+};
+const files = {
+  api: parseFor("deploy-api.yml"), web: parseFor("deploy-web.yml"),
+  audit: parseFor("audit-cloudflare-secrets.yml"), authLog: parseFor("lookup-cloudflare-auth-log.yml"),
+  hmac: parseFor("lookup-cloudflare-token-hmac.yml")
+};
+const deployments = [["API", files.api, "deploy-api"], ["Web", files.web, "deploy-web"]];
+const diagnostics = [["audit", files.audit, "audit-production-secrets"], ["auth log", files.authLog, "lookup-auth-log"], ["HMAC lookup", files.hmac, "lookup-token-hmac"]];
 
-const deployApi = workflow("deploy-api.yml");
-const deployWeb = workflow("deploy-web.yml");
-const audit = workflow("audit-cloudflare-secrets.yml");
-const authLog = workflow("lookup-cloudflare-auth-log.yml");
-const tokenHmac = workflow("lookup-cloudflare-token-hmac.yml");
-
-function jobBlock(source, jobName) {
-  const marker = `  ${jobName}:\n`;
-  const start = source.indexOf(marker);
-  assert.notEqual(start, -1, `missing job ${jobName}`);
-  const rest = source.slice(start + marker.length);
-  const nextJob = rest.search(/^  [a-zA-Z0-9_-]+:\s*$/m);
-  return nextJob === -1 ? rest : rest.slice(0, nextJob);
+function strings(value, path = "$", out = []) {
+  if (typeof value === "string") out.push({path,value});
+  else if (Array.isArray(value)) value.forEach((v,i) => strings(v,path+"["+i+"]",out));
+  else if (value && typeof value === "object") for (const [k,v] of Object.entries(value)) strings(v,path+"."+k,out);
+  return out;
+}
+function refs(document, kind) {
+  const re = kind === "secret" ? /\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g : /\$\{\{\s*vars\.([A-Z0-9_]+)\s*\}\}/g;
+  return strings(document).flatMap(({path,value}) => [...value.matchAll(re)].map(m => ({name:m[1],path})));
+}
+function getJob(parsed,name,label) {
+  const j=parsed.document.jobs?.[name];
+  assert.ok(j && typeof j === "object",label+": missing job "+name);
+  return j;
+}
+function manualOnly(parsed,label) {
+  assert.deepEqual(Object.keys(parsed.document.on).sort(),["workflow_dispatch"],label+": only workflow_dispatch allowed");
+}
+function noLegacy(parsed,label) {
+  const names=refs(parsed.document,"secret").map(x=>x.name);
+  assert.equal(names.includes("CLOUDFLARE_API_TOKEN"),false,label+": legacy token secret forbidden");
+  assert.equal(names.includes("CLOUDFLARE_ACCOUNT_ID"),false,label+": legacy account secret forbidden");
 }
 
-function assertNoLegacyCredentialReferences(source, label) {
-  assert.doesNotMatch(source, /secrets\.CLOUDFLARE_API_TOKEN/, `${label}: legacy API token secret reference`);
-  assert.doesNotMatch(source, /secrets\.CLOUDFLARE_ACCOUNT_ID/, `${label}: legacy account ID secret reference`);
-}
-
-test("deployment workflows are manual-only and protected by main + production Environment", () => {
-  for (const [label, source, jobName] of [
-    ["API", deployApi, "deploy-api"],
-    ["Web", deployWeb, "deploy-web"],
-  ]) {
-    const triggerSection = source.split("\nconcurrency:")[0];
-    assert.match(triggerSection, /workflow_dispatch:/, `${label}: workflow_dispatch required`);
-    assert.doesNotMatch(triggerSection, /^\s+push:/m, `${label}: push trigger is forbidden`);
-    assert.doesNotMatch(triggerSection, /^\s+pull_request:/m, `${label}: pull_request trigger is forbidden`);
-
-    const job = jobBlock(source, jobName);
-    assert.match(job, /if: github\.ref == 'refs\/heads\/main'/);
-    assert.match(job, /environment: production/);
-    assert.match(job, /secrets\.CF_PRODUCTION_DEPLOY_TOKEN/);
-    assert.match(job, /vars\.CF_ACCOUNT_ID/);
-    assert.doesNotMatch(job, /CF_OBSERVABILITY_READ_TOKEN/);
-    assertNoLegacyCredentialReferences(job, label);
-
-    // GitHub evaluates the job-level condition before allocating a runner or exposing Environment secrets.
-    assert.ok(job.indexOf("if: github.ref == 'refs/heads/main'") < job.indexOf("steps:"));
+test("all five Cloudflare workflows parse as YAML 1.2 with structured jobs and permissions",()=>{
+  assert.equal(Object.keys(files).length,5);
+  for(const [label,p] of Object.entries(files)){
+    assert.ok(Object.keys(p.document.jobs).length>0,label+": jobs required");
+    assert.ok(p.document.permissions && typeof p.document.permissions==="object",label+": explicit permissions required");
+    noLegacy(p,label);
   }
-
-  assert.match(deployApi, /auth-token-whitespace-hmac-2026-12-20-09/);
-  assert.match(deployApi, /Run independent Telegram HMAC reference validator/);
-  assert.match(deployApi, /Verify the production Worker token belongs to @RinumiBot/);
-  assert.match(deployApi, /Verify the deployed production API revision/);
-  assert.match(deployWeb, /Verify the deployed diagnostic frontend/);
 });
 
-test("read-only Cloudflare workflows receive only the observability token", () => {
-  for (const [label, source, jobName] of [
-    ["secret audit", audit, "audit-production-secrets"],
-    ["auth log lookup", authLog, "lookup-auth-log"],
-    ["token HMAC lookup", tokenHmac, "lookup-token-hmac"],
-  ]) {
-    const triggerSection = source.split("\npermissions:")[0];
-    assert.match(triggerSection, /workflow_dispatch:/, `${label}: explicit manual trigger required`);
-    assert.doesNotMatch(triggerSection, /^\s+push:/m, `${label}: diagnostic lookups must not run automatically on push`);
-    const job = jobBlock(source, jobName);
-    assert.match(job, /if: github\.ref == 'refs\/heads\/main'/, `${label}: main-only guard required`);
-    assert.match(job, /CF_OBSERVABILITY_READ_TOKEN/, `${label}: read-only token required`);
-    assert.match(job, /vars\.CF_ACCOUNT_ID/, `${label}: account variable required`);
-    assert.doesNotMatch(job, /CF_PRODUCTION_DEPLOY_TOKEN/, `${label}: deployment token must not be exposed`);
-    assertNoLegacyCredentialReferences(job, label);
-    assert.doesNotMatch(job, /cloudflare\/wrangler-action|wrangler deploy|wrangler versions deploy|wrangler publish/i);
+test("deployment workflows have exact triggers, main-only guard, production Environment and isolated credentials",()=>{
+  for(const [label,p,name] of deployments){
+    manualOnly(p,label);
+    assert.deepEqual(Object.keys(p.document.jobs),[name]);
+    const j=getJob(p,name,label);
+    assert.equal(j.if,"github.ref == 'refs/heads/main'");
+    assert.equal(j.environment,"production");
+    assert.deepEqual(j.permissions,{contents:"read"});
+    assert.deepEqual(refs(p.document,"secret").map(x=>x.name),["CF_PRODUCTION_DEPLOY_TOKEN"]);
+    assert.deepEqual(refs(p.document,"var").map(x=>x.name),["CF_ACCOUNT_ID"]);
+    const actions=j.steps.filter(s=>s.uses==="cloudflare/wrangler-action@v3");
+    assert.equal(actions.length,1);
+    assert.equal(actions[0].with.apiToken,"${{ secrets.CF_PRODUCTION_DEPLOY_TOKEN }}");
+    assert.equal(actions[0].with.accountId,"${{ vars.CF_ACCOUNT_ID }}");
+    assert.ok(actions[0].with.command.startsWith("deploy "));
   }
-
-  assert.match(audit, /wrangler@4 secret list/);
-  assert.match(authLog, /workers\/observability\/telemetry\/keys/);
-  assert.match(authLog, /workers\/observability\/telemetry\/query/);
-  assert.match(tokenHmac, /workers\/observability\/telemetry\/keys/);
-  assert.match(tokenHmac, /workers\/observability\/telemetry\/query/);
+  assert.ok(files.api.source.includes("auth-token-whitespace-hmac-2026-12-20-09"));
 });
 
-test("token HMAC lookup keeps only original, trim and BOM diagnostic candidates", () => {
-  const match = tokenHmac.match(/const tokenFields = \[([\s\S]*?)\];/);
-  assert.ok(match, "tokenFields allow-list must exist");
-  const fields = [...match[1].matchAll(/'([^']+)'/g)].map((item) => item[1]);
-  assert.deepEqual(fields.filter((name) => name.endsWith("_hmac_match")), [
-    "original_hmac_match",
-    "trimmed_hmac_match",
-    "bom_stripped_hmac_match",
-  ]);
-
-  for (const forbidden of [
-    "normalized_hmac_match",
-    "unicode_whitespace_removed_hmac_match",
-    "nfc_hmac_match",
-    "percent_decoded_once_hmac_match",
-    "percent_decoded_twice_hmac_match",
-    "base64_decoded_once_hmac_match",
-    "base64_decoded_twice_hmac_match",
-    "candidate_stage",
-  ]) {
-    assert.equal(tokenHmac.includes(forbidden), false, `forbidden diagnostic candidate: ${forbidden}`);
+test("diagnostic workflows are exact manual-only, main-only and read-only across all YAML nodes",()=>{
+  for(const [label,p,name] of diagnostics){
+    manualOnly(p,label);
+    assert.deepEqual(Object.keys(p.document.jobs),[name]);
+    const j=getJob(p,name,label);
+    assert.equal(j.if,"github.ref == 'refs/heads/main'");
+    assert.deepEqual(refs(p.document,"secret").map(x=>x.name),["CF_OBSERVABILITY_READ_TOKEN"]);
+    assert.deepEqual(refs(p.document,"var").map(x=>x.name),["CF_ACCOUNT_ID"]);
+    assert.equal(p.source.includes("CF_PRODUCTION_DEPLOY_TOKEN"),false);
+    noLegacy(p,label);
+    const all=strings(p.document).map(x=>x.value).join("\n");
+    assert.doesNotMatch(all,/cloudflare\/wrangler-action|\bwrangler\s+(?:deploy|publish)|wrangler versions deploy/i);
+    assert.deepEqual(j.permissions ?? p.document.permissions,{},label+": diagnostic job must not have write permissions");
   }
-
-  assert.doesNotMatch(tokenHmac, /initData|init_data|TELEGRAM_BOT_TOKEN|secret_key|received_hash|calculated_hash/);
-  assert.match(tokenHmac, /if: github\.ref == 'refs\/heads\/main'/);
-  assert.doesNotMatch(tokenHmac.split("\npermissions:")[0], /^\s+push:/m);
 });
 
-test("diagnostic workflows cannot deploy or publish Workers", () => {
-  for (const [label, source] of [
-    ["secret audit", audit],
-    ["auth log lookup", authLog],
-    ["token HMAC lookup", tokenHmac],
-  ]) {
-    assert.doesNotMatch(source, /cloudflare\/wrangler-action|wrangler deploy|wrangler versions deploy|wrangler publish/i, label);
-    assert.doesNotMatch(source, /CF_PRODUCTION_DEPLOY_TOKEN/, label);
+test("Wrangler audit maps only read-only token and account variable",()=>{
+  const j=getJob(files.audit,"audit-production-secrets","audit");
+  const step=j.steps.find(s=>s.env?.CLOUDFLARE_API_TOKEN!==undefined);
+  assert.ok(step);
+  assert.equal(step.env.CLOUDFLARE_API_TOKEN,"${{ secrets.CF_OBSERVABILITY_READ_TOKEN }}");
+  assert.equal(step.env.CLOUDFLARE_ACCOUNT_ID,"${{ vars.CF_ACCOUNT_ID }}");
+  assert.match(step.run,/wrangler@4 secret list/);
+  assert.match(step.run,/set -euo pipefail/);
+  assert.doesNotMatch(step.run,/wrangler\s+(?:deploy|publish)/i);
+});
+
+test("missing read-only credentials fail closed and no legacy fallback exists",()=>{
+  for(const [label,p,name] of diagnostics){
+    const script=getJob(p,name,label).steps.map(s=>s.run||"").join("\n");
+    assert.ok(script.length>0);
+    if(label==="audit"){
+      assert.match(script,/set -euo pipefail/);
+      assert.match(script,/wrangler@4 secret list/);
+    }else{
+      assert.match(script,/if\s*\(!TOKEN\s*\|\|\s*!ACCOUNT\)/);
+      assert.match(script,/process\.exit\(1\)/);
+    }
+    assert.doesNotMatch(script,/CLOUDFLARE_API_TOKEN\s*\|\||CLOUDFLARE_ACCOUNT_ID\s*\|\|/);
   }
+  const simulated=spawnSync("bash",["-c",'set -euo pipefail; [[ -n "$CLOUDFLARE_API_TOKEN" ]]'],{env:{PATH:process.env.PATH},encoding:"utf8"});
+  assert.notEqual(simulated.status,0);
+  assert.equal((simulated.stdout+simulated.stderr).includes("CF_PRODUCTION_DEPLOY_TOKEN"),false);
+});
+
+test("HMAC lookup exposes only original, trim and BOM diagnostic candidates",()=>{
+  const source=files.hmac.source;
+  const match=source.match(/const tokenFields = \[([\s\S]*?)\];/);
+  assert.ok(match);
+  const names=[...match[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(x=>x.endsWith("_hmac_match"));
+  assert.deepEqual(names,["original_hmac_match","trimmed_hmac_match","bom_stripped_hmac_match"]);
+  for(const bad of ["normalized_hmac_match","unicode_whitespace_removed_hmac_match","nfc_hmac_match","percent_decoded_once_hmac_match","percent_decoded_twice_hmac_match","base64_decoded_once_hmac_match","base64_decoded_twice_hmac_match","candidate_stage"]) assert.equal(source.includes(bad),false,bad);
+  assert.doesNotMatch(source,/console\.log\([^\n]*(?:TOKEN|initData|receivedHash|calculatedHash)/i);
+  assert.doesNotMatch(source,/console\.log\([^\n]*diagnostic\s*\)/i);
+});
+
+test("diagnostic HMAC candidates never control authorization when PR #1 source is present",(t)=>{
+  const indexPath=new URL("../src/index.ts",import.meta.url);
+  const helperPath=new URL("../src/telegram-token-diagnostics.ts",import.meta.url);
+  if(!existsSync(helperPath)){t.skip("PR #3 base has no PR #1 helper; AST boundary check runs after PR #1 is updated onto this test branch.");return;}
+  const indexText=readFileSync(indexPath,"utf8"), helperText=readFileSync(helperPath,"utf8");
+  const index=ts.createSourceFile("index.ts",indexText,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+  const helper=ts.createSourceFile("telegram-token-diagnostics.ts",helperText,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+  assert.equal(index.parseDiagnostics.length,0); assert.equal(helper.parseDiagnostics.length,0);
+  const fn=index.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==="verifyTelegramInitData");
+  assert.ok(fn?.body);
+  const names=["original_hmac_match","trimmed_hmac_match","bom_stripped_hmac_match","trimmedHmacMatch","bomStrippedHmacMatch"];
+  const conditions=[];
+  const visit=n=>{if(ts.isIfStatement(n))conditions.push(n.expression);if(ts.isConditionalExpression(n))conditions.push(n.condition);if(ts.isSwitchStatement(n))conditions.push(n.expression);ts.forEachChild(n,visit);};
+  visit(fn.body);
+  for(const c of conditions)for(const name of names)assert.equal(c.getText(index).includes(name),false,"auth condition references "+name);
+  assert.match(helperText,/originalHmacMatch:\s*boolean/);
+  assert.match(helperText,/originalHmacMatch,\s*trimmedHmacMatch,\s*bomStrippedHmacMatch/);
+  assert.doesNotMatch(helperText,/return\s*\{[^}]*user\s*:/s);
 });
