@@ -249,7 +249,7 @@ describe("Telegram token whitespace and encoding diagnostics", () => {
   });
 
   it("detects percent-encoded and base64-encoded token candidates without using them for authorization", async () => {
-    const cleanToken = "synthetic-token-123";
+    const cleanToken = "synthetic:token 123";
     const hash = await hashForToken(cleanToken);
     const percentEncoded = encodeURIComponent(cleanToken);
     const percentDiagnostics = await inspectTelegramTokenCandidates(percentEncoded, dataCheckString, hash, false);
