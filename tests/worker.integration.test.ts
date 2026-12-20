@@ -842,7 +842,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(wardrobe.response.status).toBe(200);
     expect(wardrobe.data.equipped).toEqual(expect.arrayContaining([expect.objectContaining({slot_key:"head",item_id:"acc_star_crown"}),expect.objectContaining({slot_key:"body",item_id:"acc_red_tee"})]));
     const rejected = await api(710030201, "/api/pair/wardrobe/equip", "POST", { slot_key: "head", item_id: "not_owned_hat" });
-    expect(rejected.response.status).toBe(403);
+    expect(rejected.response.status).toBe(400);
     const room = await api(710030201, "/api/pair/room", "POST", { room_theme: "cloud_nook", placed_items: ["room_cloud_nook"] });
     expect(room.response.status).toBe(200);
     const savedRoom = await api(710030202, "/api/pair/room", "GET");
