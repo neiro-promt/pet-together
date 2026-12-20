@@ -32,6 +32,20 @@ async function signInitData(userId: number): Promise<string> {
   return params.toString();
 }
 
+it("matches a fixed Telegram Mini App HMAC-SHA256 vector", async () => {
+  const dataCheckString = 'auth_date=1662771648\nquery_id=test-known-vector\nuser={"id":123456789,"first_name":"Rinumi Test"}';
+  const webAppDataKey = await crypto.subtle.importKey(
+    "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const secretKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(BOT_TOKEN));
+  expect(toHex(secretKey)).toBe("944a87a5723eaef0216d0325f8640d2bf047c4ee11eb1259c95ca63ba259a38d");
+  const signingKey = await crypto.subtle.importKey(
+    "raw", secretKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const hash = await crypto.subtle.sign("HMAC", signingKey, encoder.encode(dataCheckString));
+  expect(toHex(hash)).toBe("028d89c284b2cf22daf18a217d31757e26bfbc78842051f370ededcf986fa70b");
+});
+
 async function api(userId: number, path: string, method = "GET", body?: unknown) {
   const initData = await signInitData(userId);
   const response = await exports.default.fetch(new Request(`https://pet-together.test${path}`, {
