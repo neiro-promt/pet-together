@@ -69,3 +69,8 @@ The five-reports-per-rolling-24-hour limit is enforced by a single conditional `
 ## Room emote cooldown
 
 Room emotes are limited to one per pet per room per second. The cooldown is enforced by a conditional event insert inside a D1 batch, rather than a separate read-before-write check, so concurrent taps cannot bypass it. Presence state is updated only when that event insert succeeds. Worker integration coverage verifies the immediate second action receives HTTP 429.
+
+
+## Block action room semantics and join race
+
+Blocking a pet now removes only the blocked pet from rooms shared with the blocker; it does not unexpectedly eject the player who initiated the block from unrelated rooms. Room join repeats the two-way block check inside the conditional membership INSERT, closing the race between the preliminary user-friendly check and the write. The integration test verifies the blocker remains in the shared room while the blocked pet is removed.
