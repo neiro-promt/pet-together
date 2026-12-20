@@ -91,11 +91,13 @@ async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBu
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-const WORKER_REVISION = "auth-hmac-signature-countercheck-2026-12-20-03";
+const WORKER_REVISION = "auth-token-candidate-diagnostics-2026-12-20-04";
 
 type TelegramAuthDiagnostics = {
   worker_revision: string; request_id: string; init_data_present: boolean; init_data_bytes: number;
   parameter_count: number; field_names: string[]; duplicate_field_names: string[];
+  raw_plus_count: number; raw_percent_escape_count: number; raw_space_count: number;
+  url_params_roundtrip_changed: boolean;
   has_hash: boolean; hash_length: number; hash_is_hex: boolean; has_signature: boolean;
   has_user: boolean; has_auth_date: boolean; has_query_id: boolean;
   data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
