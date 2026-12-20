@@ -65,7 +65,7 @@ The existing pair-wide **Plus subscription is the single Premium entitlement**. 
 Migration `0016_social_ecosystem.sql` adds:
 
 - `social_pet_profiles`: one stable public handle, name, bio and visibility per pet.
-- `social_friend_requests` and `social_friendships`: request state and reciprocal friendship edges.
+- `social_friend_requests` and `social_friendships`: request state and reciprocal friendship edges. Migration `0022_friendship_progress.sql` adds shared-minute counters; each five-minute interval of verified simultaneous room presence advances both reciprocal edges, with levels capped at 10.
 - `social_rooms`, `social_room_members`, `social_room_events`: room settings, expiring presence and allow-listed typed actions.
 - `social_parties`: party theme, room, schedule and lifecycle.\n- `social_party_invitations`: owner-issued, friend-only invitations with pending/accepted/declined/revoked states, unique pending invite per party and guest, inbox/outbox indexes, and atomic RSVP room entry.
 - `social_clubs`, `social_club_members`: community identity and membership roles.
