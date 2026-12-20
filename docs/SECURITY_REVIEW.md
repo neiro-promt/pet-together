@@ -98,3 +98,12 @@ All authenticated `/api/*` Mini App requests are counted atomically in per-user 
 ## Private room invite-code visibility
 
 The current private-room invite code is returned in the authenticated room list only to the room owner. Other members can use their existing membership but cannot retrieve or redistribute the owner's invitation code through the room-list API. The Mini App hides invite-code controls when no code is returned; the owner can still rotate the code to revoke a leaked invitation.
+
+
+## Invitation anti-spam quotas
+
+Friend requests and party invitations are separately limited to 20 per pet per rolling 24 hours. Counts include all statuses, preventing cancellation/revocation from resetting the allowance. Each limit is part of the conditional INSERT statement, so parallel requests cannot exceed it.
+
+## Operator-only report triage
+
+Report review routes are separated from Telegram-authenticated player APIs and require a configured `MODERATION_API_TOKEN` Bearer secret of at least 32 characters. Missing configuration fails closed with 503; invalid credentials receive 401. Operators can filter the queue and transition reports among open/reviewing/resolved/dismissed with a mandatory note. Every transition is recorded in `social_moderation_audit`. The API does not expose a public moderation dashboard, and the secret must be stored as a Worker secret rather than committed to source.
