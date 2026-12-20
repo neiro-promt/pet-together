@@ -1191,7 +1191,7 @@ export default {
         const code=typeof parsed.value?.code==="string"?parsed.value.code:"";
         if(code.length<20||code.length>100)return json({error:"invalid_premium_invite_code"},400);
         const hash=await sha256Hex(code),now=Date.now(),claimId=crypto.randomUUID();
-        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first();
+        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first<{ duration_key: string }>();
         if(!invite)return json({error:"premium_invite_unavailable"},404);
         const days=PREMIUM_DURATIONS[invite.duration_key],expires=days===null?null:now+days*86400000,grantId=crypto.randomUUID();
         try {
