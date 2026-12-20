@@ -126,6 +126,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
       participant.message_count = 0;
     }
     participant.message_count += 1;
+    socket.serializeAttachment(participant);
     if (participant.message_count > 12) {
       safeSend(socket, { type: "error", error: "rate_limited" });
       socket.serializeAttachment(participant);
@@ -159,15 +160,19 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     }
 
     socket.serializeAttachment(participant);
-    this.broadcast(participant.room_id, event, socket);
+    this.broadcast(participant.room_id, event);
   }
 
   async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
     const participant = socket.deserializeAttachment() as Participant | null;
     if (participant) {
-      this.broadcast(participant.room_id, {
-        type: "presence", event: "left", pet_id: participant.pet_id
-      }, socket);
+      const samePetStillConnected = this.ctx.getWebSockets("room:" + participant.room_id)
+        .some(peer => peer !== socket && (peer.deserializeAttachment() as Participant | null)?.pet_id === participant.pet_id);
+      if (!samePetStillConnected) {
+        this.broadcast(participant.room_id, {
+          type: "presence", event: "left", pet_id: participant.pet_id
+        }, socket);
+      }
     }
     if (code >= 1000 && code < 5000 && ![1004,1005,1006,1015].includes(code)) {
       try { socket.close(code, reason); } catch { /* already closed */ }
