@@ -20,10 +20,10 @@ async function signInitData(userId: number): Promise<string> {
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  const secretKey = await crypto.subtle.importKey(
-    "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  const botTokenKey = await crypto.subtle.importKey(
+    "raw", encoder.encode(BOT_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
-  const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(BOT_TOKEN));
+  const secret = await crypto.subtle.sign("HMAC", botTokenKey, encoder.encode("WebAppData"));
   const signingKey = await crypto.subtle.importKey(
     "raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
