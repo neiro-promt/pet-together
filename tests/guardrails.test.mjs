@@ -98,6 +98,12 @@ test("approved Plus invoices stay locked during payment and expire safely after 
   assert.match(invoiceRoute, /status = 'active' AND NOT EXISTS/);
 });
 
+test("Telegram active subscription updates require a currently paid entitlement", () => {
+  const stateUpdate = section("async function handleSubscriptionStateUpdate", "async function handleRefundedPayment");
+  assert.match(stateUpdate, /t\.status = 'paid'/);
+  assert.match(stateUpdate, /s\.tier_key = 'plus' AND s\.status = 'active' AND s\.expires_at > \?/);
+});
+
 test("refunds release only the currently entitled Plus invoice", () => {
   const refund = section("async function handleRefundedPayment", "async function handleTelegramWebhook");
   assert.match(refund, /UPDATE plus_invoice_intents/);
