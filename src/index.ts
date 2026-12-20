@@ -110,7 +110,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  const secretKey = await hmac(botToken, "WebAppData");
+  const secretKey = await hmac("WebAppData", botToken);
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
   if (calculatedHash.length !== receivedHash.length) return { user: null, reason: "hash_length_mismatch" };
   const a = new TextEncoder().encode(calculatedHash);
@@ -946,7 +946,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown", revision: "telegram-webapp-hmac-official-order" });
+      return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown", revision: "telegram-webapp-hmac-key-webappdata" });
     }
 
     if (url.pathname.startsWith("/api/")) {
