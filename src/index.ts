@@ -1490,11 +1490,24 @@ export default {
           const roomId = parsed.value?.room_id;
           const action = parsed.value?.action;
           if (typeof roomId !== "string" || !["idle","wave","dance","sit","sleep","play","cheer"].includes(action)) return json({ error: "invalid_room_action" }, 400);
-          const member = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(roomId,pet.id).first();
-          if (!member) return json({ error: "not_in_room" }, 403);
-          await env.DB.prepare("UPDATE social_room_members SET presence_state = ?, last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(action,now,roomId,pet.id).run();
-          await env.DB.prepare("INSERT INTO social_room_events (id, room_id, pet_id, event_type, payload_json, created_at) VALUES (?, ?, ?, 'emote', ?, ?)")
-            .bind(crypto.randomUUID(),roomId,pet.id,JSON.stringify({action}),now).run();
+          const eventId = crypto.randomUUID();
+          // Rate-limit emotes in the write statement so concurrent taps cannot
+          // flood the room event feed or bypass the cooldown.
+          const results = await env.DB.batch([
+            env.DB.prepare(
+              "INSERT INTO social_room_events (id, room_id, pet_id, event_type, payload_json, created_at) SELECT ?, ?, ?, 'emote', ?, ? WHERE EXISTS (SELECT 1 FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id WHERE m.room_id = ? AND m.pet_id = ? AND r.status = 'open') AND NOT EXISTS (SELECT 1 FROM social_room_events WHERE room_id = ? AND pet_id = ? AND event_type = 'emote' AND created_at > ?)"
+            ).bind(eventId,roomId,pet.id,JSON.stringify({action}),now,roomId,pet.id,roomId,pet.id,now-1000),
+            env.DB.prepare(
+              "UPDATE social_room_members SET presence_state = ?, last_seen_at = ? WHERE room_id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM social_room_events WHERE id = ? AND pet_id = ?)"
+            ).bind(action,now,roomId,pet.id,eventId,pet.id)
+          ]);
+          if (!results[0]?.meta?.changes) {
+            const member = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(roomId,pet.id).first();
+            if (!member) return json({ error: "not_in_room" }, 403);
+            const open = await env.DB.prepare("SELECT 1 AS ok FROM social_rooms WHERE id = ? AND status = 'open'").bind(roomId).first();
+            if (!open) return json({ error: "room_not_open" }, 409);
+            return json({ error: "room_action_rate_limited" }, 429);
+          }
           return json({ ok: true, action });
         }
 
