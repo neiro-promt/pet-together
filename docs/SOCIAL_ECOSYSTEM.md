@@ -174,3 +174,8 @@ When a player blocks another pet, only the blocked pet is removed from rooms cur
 ## Private room invite rotation
 
 `POST /api/social/rooms/invite/rotate` accepts `{ room_id }` from the owning pet of an open private room and returns a replacement invite code. The previous code is invalid immediately, so owners can revoke a leaked invitation without closing the room. Public rooms and rooms owned by another pet cannot be rotated.
+
+
+## Private room invitation privacy
+
+The active invite code for a private room is returned by the room-list API only to its owner. Other members can use their room membership but do not receive the invite code and cannot distribute additional invitations through the room-list response. The owner can rotate the code to revoke a leaked invitation; the Mini App displays the invite controls only when the authenticated response includes the code.
