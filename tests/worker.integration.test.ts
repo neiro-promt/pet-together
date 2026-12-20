@@ -1359,6 +1359,20 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(pairA,Date.now(),Date.now()+30*86400000,Date.now()).run();
     const party = await api(710020101, "/api/social/parties", "POST", { title: "Friend party", theme_key: "birthday" });
     expect(party.response.status).toBe(201);
+    const friendCount = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM social_friend_requests WHERE from_pet_id = ? AND created_at > ?").bind(profileA.data.profile.pet_id,Date.now()-86400000).first<{n:number}>())?.n || 0);
+    for (let index = friendCount; index < 20; index += 1) {
+      await env.DB.prepare("INSERT INTO social_friend_requests (id, from_pet_id, to_pet_id, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, 'cancelled', ?, ?, ?)")
+        .bind(crypto.randomUUID(),profileA.data.profile.pet_id,profileC.data.profile.pet_id,Date.now()-500,Date.now()-500,Date.now()+1000).run();
+    }
+    const friendQuota = await api(710020101, "/api/social/friends/request", "POST", { pet_id: profileC.data.profile.pet_id });
+    expect(friendQuota.response.status).toBe(429);
+    const partyCount = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM social_party_invitations WHERE inviter_pet_id = ? AND created_at > ?").bind(profileA.data.profile.pet_id,Date.now()-86400000).first<{n:number}>())?.n || 0);
+    for (let index = partyCount; index < 20; index += 1) {
+      await env.DB.prepare("INSERT INTO social_party_invitations (id, party_id, inviter_pet_id, invitee_pet_id, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, 'revoked', ?, ?, ?)")
+        .bind(crypto.randomUUID(),party.data.party_id,profileA.data.profile.pet_id,profileB.data.profile.pet_id,Date.now()-500,Date.now()-500,Date.now()+1000).run();
+    }
+    const partyQuota = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
+    expect(partyQuota.response.status).toBe(429);
     const partyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
     expect(partyInvite.response.status).toBe(201);
     const duplicatePartyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
@@ -1420,6 +1434,31 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(muteList.data.mutes).toHaveLength(1);
     const report = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "harassment", details: "Synthetic test report" });
     expect(report.response.status).toBe(201);
+    const previousModerationToken = (env as any).MODERATION_API_TOKEN;
+    const unconfiguredQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports"));
+    expect(unconfiguredQueue.status).toBe(503);
+    (env as any).MODERATION_API_TOKEN = "synthetic-moderation-token-at-least-32-bytes";
+    const unauthorizedQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports", {
+      headers: { Authorization: "Bearer wrong-token" }
+    }));
+    expect(unauthorizedQueue.status).toBe(401);
+    const moderationQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports?status=open", {
+      headers: { Authorization: "Bearer synthetic-moderation-token-at-least-32-bytes" }
+    }));
+    expect(moderationQueue.status).toBe(200);
+    const queueData = await moderationQueue.json() as any;
+    expect(queueData.reports.some((item: any) => item.id === report.data.report_id)).toBe(true);
+    const triaged = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports/update", {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-moderation-token-at-least-32-bytes", "content-type": "application/json" },
+      body: JSON.stringify({ report_id: report.data.report_id, status: "reviewing", note: "Reviewed synthetic fixture" })
+    }));
+    expect(triaged.status).toBe(200);
+    const audit = await env.DB.prepare("SELECT action, note FROM social_moderation_audit WHERE report_id = ? ORDER BY created_at DESC LIMIT 1")
+      .bind(report.data.report_id).first<{action:string;note:string}>();
+    expect(audit?.action).toBe("reviewing");
+    expect(audit?.note).toBe("Reviewed synthetic fixture");
+    (env as any).MODERATION_API_TOKEN = previousModerationToken;
     for (let index = 0; index < 3; index += 1) {
       const additionalReport = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "other" });
       expect(additionalReport.response.status).toBe(201);
