@@ -20,6 +20,11 @@ This document records the current security controls and the remaining production
 - Each Telegram charge ID is unique in the transaction ledger; repeated invoice payload hashes are permitted for recurring renewals.
 - The payer can cancel future renewals through Telegram's subscription API; both pair members retain Plus through the paid-through expiry.
 - Telegram subscription-state and refund updates are handled idempotently; refunding an older charge does not revoke a newer paid entitlement.
+- Social pet identities are pair-owned; profile visibility is enforced by discovery and friend-request routes.
+- Friendship acceptance creates reciprocal unique edges; room membership and action states are constrained by D1 and allow-listed values.
+- Social room presence expires after a short heartbeat window; room snapshots expose no Telegram IDs or pre-hatch species.
+- Premium-only private rooms, parties and club creation check the active pair subscription in D1.
+- Federation uses owner-approved short-lived authorization codes, exact registered redirect URI matching, client-secret hash verification, hashed 30-day bearer tokens, a narrow profile-read scope and owner token revocation.
 
 ## Remaining production work
 
@@ -30,10 +35,15 @@ This document records the current security controls and the remaining production
 5. Add production monitoring for D1 errors, webhook failures, Telegram Bot API non-2xx responses, and unexpected 5xx responses.
 6. Review CORS origins when the final Pages and Worker hostnames are known. The current wildcard origin is paired with explicit Telegram initData authentication and no cookie credentials, but should be narrowed once deployment domains are fixed.
 7. Perform a production smoke test with a private test group before inviting real users.
+8. Add abuse controls before enabling broad social discovery: rate limits, blocking, reporting, room host moderation, invite expiry/revocation, friendship abuse prevention and party/club moderation.
+9. Implement Cloudflare Durable Object room coordinators with hibernatable WebSockets, short-lived room tickets, authoritative movement validation and reconnect snapshots. Current rooms use REST snapshots and a 90-second presence window only.
+10. Complete third-party developer registration/onboarding and partner security review. Federation app records are operator-provisioned; only profile-read scope is currently implemented.
 
 ## Explicitly not active
 
 - Production deployment and production migrations.
+- Durable Object/WebSocket real-time room service.
+- Third-party app self-service registration and production partner federation.
 - Telegram webhook registration.
 - Live Telegram Stars charges, refunds, or subscription fulfillment. The invoice, webhook and cancellation code exists but is not activated against a deployed production bot.
 - Any use of message contents for analytics or storage.
