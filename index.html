@@ -628,8 +628,9 @@ async function loadPetDashboard(){
   $("petTier").textContent=(sub.tier||"free").toUpperCase();
   const buyPlus=$("buyPlus"),cancelPlus=$("cancelPlus");
   if(sub.tier==="plus"){
-   const until=sub.expires_at?new Date(sub.expires_at).toLocaleDateString("ru-RU"):"";
-   $("plusStatus").textContent="Plus активен для обоих участников до "+until+(sub.auto_renew_enabled?" · автопродление включено":" · автопродление отключено")+".";
+   const until=sub.expires_at?new Date(sub.expires_at).toLocaleDateString("ru-RU"):"бессрочно";
+   const sourceLabel=sub.source==="owner"?"OWNER · бесплатный доступ автора":sub.source==="gift"?"GIFT PREMIUM · бесплатная подписка по приглашению":"PAID PREMIUM · Telegram Stars";
+   $("plusStatus").textContent=sourceLabel+" активен для пары "+(until==="бессрочно"?"бессрочно":"до "+until)+(sub.auto_renew_enabled?" · автопродление включено":".");
    buyPlus.classList.add("hidden");
    cancelPlus.classList.toggle("hidden",!sub.is_payer||!sub.auto_renew_enabled);
   }else{
