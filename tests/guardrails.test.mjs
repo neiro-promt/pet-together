@@ -79,6 +79,8 @@ test("message content is not persisted in the activity schema", () => {
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const evolutionSprites = readFileSync(new URL("../assets/creatures/evolution-sprites.svg", import.meta.url), "utf8");
 const wardrobeSprites = readFileSync(new URL("../assets/wardrobe/wardrobe-sprites.svg", import.meta.url), "utf8");
+const roomSession = readFileSync(new URL("../src/social-room-session.ts", import.meta.url), "utf8");
+const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 
 test("all inline Mini App scripts parse without syntax errors", () => {
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
@@ -110,4 +112,26 @@ test("wardrobe atlas contains independent pixel-art layers for clothing and acce
   }
   assert.match(html, /wardrobe-sprites\.svg/);
   assert.match(html, /function paintWardrobe/);
+});
+
+test("social realtime rooms use signed tickets and hibernatable WebSocket state", () => {
+  assert.match(roomSession, /acceptWebSocket\(server/);
+  assert.match(roomSession, /serializeAttachment/);
+  assert.match(roomSession, /getWebSockets/);
+  assert.match(roomSession, /message_too_large/);
+  assert.match(roomSession, /rate_limited/);
+  assert.match(roomSession, /Invalid or expired room ticket/);
+  assert.doesNotMatch(roomSession, /server\.accept\(/);
+  assert.match(source, /createSocialRoomTicket/);
+  assert.match(source, /ROOM_SESSION_SECRET/);
+  assert.match(wrangler, /class_name = "SocialRoomSession"/);
+  assert.match(wrangler, /new_sqlite_classes = \["SocialRoomSession"\]/);
+});
+
+test("social dashboard controls are present in the Mini App", () => {
+  for (const id of ["socialHandle","socialDisplayName","socialFriends","socialRooms","socialParties","socialClubs","socialRoomStage","leaveSocialRoom"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(html, /new WebSocket\(session\.websocket_url\)/);
+  assert.match(html, /socialRoomReconnectAttempts/);
 });
