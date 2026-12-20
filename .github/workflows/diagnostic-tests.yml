@@ -14,7 +14,7 @@ on:
       - "vitest.config.ts"
       - ".github/workflows/diagnostic-tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, deployment-gate/manual-production-only]
     paths:
       - "src/**"
       - "tests/**"
