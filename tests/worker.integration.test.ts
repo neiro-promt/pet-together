@@ -1323,6 +1323,20 @@ describe("Pet Together Worker + local D1 integration", () => {
     const onlineAgain = await api(710020201, "/api/social/friends");
     expect(onlineAgain.data.friends[0].is_online).toBe(1);
 
+    const cancellableFriendRequest = await api(710020101, "/api/social/friends/request", "POST", { pet_id: profileC.data.profile.pet_id });
+    expect(cancellableFriendRequest.response.status).toBe(201);
+    const cancelledFriendRequest = await api(710020101, "/api/social/friends/cancel", "POST", { request_id: cancellableFriendRequest.data.request_id });
+    expect(cancelledFriendRequest.response.status).toBe(200);
+    const expiringFriendRequest = await api(710020101, "/api/social/friends/request", "POST", { pet_id: profileC.data.profile.pet_id });
+    expect(expiringFriendRequest.response.status).toBe(201);
+    await env.DB.prepare("UPDATE social_friend_requests SET expires_at = ? WHERE id = ?").bind(Date.now()-1,expiringFriendRequest.data.request_id).run();
+    const expiredFriendInbox = await api(710020301, "/api/social/friends");
+    expect(expiredFriendInbox.data.incoming.some((item: any) => item.id === expiringFriendRequest.data.request_id)).toBe(false);
+    const expiredFriendStatus = await env.DB.prepare("SELECT status FROM social_friend_requests WHERE id = ?").bind(expiringFriendRequest.data.request_id).first<{status:string}>();
+    expect(expiredFriendStatus?.status).toBe("cancelled");
+    const expiredFriendResponse = await api(710020301, "/api/social/friends/respond", "POST", { request_id: expiringFriendRequest.data.request_id, accept: true });
+    expect(expiredFriendResponse.response.status).toBe(404);
+
     const room = await api(710020101, "/api/social/rooms", "POST", { title: "Тестовая комната", theme_key: "cozy", visibility: "public" });
     expect(room.response.status).toBe(201);
     const joined = await api(710020201, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
@@ -1357,6 +1371,23 @@ describe("Pet Together Worker + local D1 integration", () => {
     const partyRoomMembers = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_room_members WHERE room_id = ? AND pet_id = ?")
       .bind(party.data.room_id,profileB.data.profile.pet_id).first<{n:number}>();
     expect(partyRoomMembers?.n).toBe(1);
+
+    const revocablePartyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
+    expect(revocablePartyInvite.response.status).toBe(201);
+    const revokedPartyInvite = await api(710020101, "/api/social/parties/revoke", "POST", { invitation_id: revocablePartyInvite.data.invitation_id });
+    expect(revokedPartyInvite.response.status).toBe(200);
+    const unauthorizedRevoke = await api(710020201, "/api/social/parties/revoke", "POST", { invitation_id: revocablePartyInvite.data.invitation_id });
+    expect(unauthorizedRevoke.response.status).toBe(404);
+
+    const expiringPartyInvite = await api(710020101, "/api/social/parties/invite", "POST", { party_id: party.data.party_id, pet_id: profileB.data.profile.pet_id });
+    expect(expiringPartyInvite.response.status).toBe(201);
+    await env.DB.prepare("UPDATE social_party_invitations SET expires_at = ? WHERE id = ?").bind(Date.now()-1,expiringPartyInvite.data.invitation_id).run();
+    const expiredPartyInbox = await api(710020201, "/api/social/party-invitations");
+    expect(expiredPartyInbox.data.incoming.some((item: any) => item.id === expiringPartyInvite.data.invitation_id)).toBe(false);
+    const expiredPartyStatus = await env.DB.prepare("SELECT status FROM social_party_invitations WHERE id = ?").bind(expiringPartyInvite.data.invitation_id).first<{status:string}>();
+    expect(expiredPartyStatus?.status).toBe("revoked");
+    const expiredPartyResponse = await api(710020201, "/api/social/parties/respond", "POST", { invitation_id: expiringPartyInvite.data.invitation_id, accept: true });
+    expect(expiredPartyResponse.response.status).toBe(404);
 
     await env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_round_glasses', ?, 'grant')")
       .bind(pairA,Date.now()).run();
