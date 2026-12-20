@@ -570,6 +570,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 33600 THEN 'adult'
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 23400 THEN 'teen'
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 13200 THEN 'young'
+           WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 8100 THEN 'grown_baby'
            WHEN total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 3000 THEN 'baby'
            ELSE 'egg' END,
          hatched_at = CASE WHEN hatched_at IS NULL AND total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?) >= 3000 THEN ? ELSE hatched_at END,
@@ -579,7 +580,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
          JOIN telegram_update_receipts r ON r.update_id = e.source_update_id AND r.status = 'received'
          WHERE e.source_update_id = ? AND e.counted = 1
        )`
-    ).bind(update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, now, now, pair.id, update.update_id),
+    ).bind(update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, update.update_id, now, now, pair.id, update.update_id),
     env.DB.prepare(
       "UPDATE telegram_update_receipts SET status = 'processed', processed_at = ? WHERE update_id = ? AND status = 'received'"
     ).bind(now, update.update_id)
@@ -1811,6 +1812,7 @@ export default {
                  WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 33600 THEN 'adult'
                  WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 23400 THEN 'teen'
                  WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 13200 THEN 'young'
+                 WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 8100 THEN 'grown_baby'
                  WHEN total_points + (SELECT q.reward_points FROM quests q WHERE q.quest_id = ?) >= 3000 THEN 'baby'
                  ELSE stage_key END,
                hatched_at = CASE WHEN hatched_at IS NULL AND total_points + (
@@ -1822,7 +1824,7 @@ export default {
                  AND p.quest_id = ? AND p.claimed_at = ?
              )`
           ).bind(body.quest_id, now, body.quest_id, body.quest_id, body.quest_id, body.quest_id,
-            body.quest_id, body.quest_id, now, now, membership!.pair_id, body.quest_id, now)
+            body.quest_id, body.quest_id, body.quest_id, now, now, membership!.pair_id, body.quest_id, now)
         ]);
         if (!claimed[0]?.meta?.changes) {
           return json({ error: "quest_not_completed_or_already_claimed" }, 409);
