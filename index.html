@@ -653,8 +653,8 @@ async function reportSocialPet(petId){
 }
 async function loadSocial(){
  try{
-  const [profile,friends,rooms,parties,partyInvites,clubs,blocks,mutes]=await Promise.all([
-   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/party-invitations"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes")
+  const [profile,friends,rooms,parties,partyInvites,clubs,blocks,mutes,inventory]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/party-invitations"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes"),api("/pair/inventory")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
   $("socialDisplayName").value=profile.profile.display_name||"";
@@ -673,6 +673,16 @@ async function loadSocial(){
   const visibleFriends=friends.friends.filter(x=>!mutedPetIds.has(x.pet_id));
   if(!visibleFriends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду или верните скрытых питомцев ниже.");
   visibleFriends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key,[
+   ["Подарить",async()=>{
+    const giftableItems=inventory.items.filter(item=>item.giftable===1);
+    if(!giftableItems.length){$("toast").textContent="Пока нет предметов, которые можно подарить.";$("toast").classList.add("show");return;}
+    const choice=prompt("Выберите предмет по номеру:\n"+giftableItems.map((item,index)=>(index+1)+". "+item.title).join("\n"),"1");
+    if(choice===null)return;
+    const index=Number(choice)-1;
+    if(!Number.isInteger(index)||index<0||index>=giftableItems.length){$("toast").textContent="Неверный номер предмета.";$("toast").classList.add("show");return;}
+    try{await api("/social/gifts","POST",{recipient_pet_id:x.pet_id,item_id:giftableItems[index].item_id,idempotency_key:crypto.randomUUID()});$("toast").textContent="Подарок отправлен!";$("toast").classList.add("show");loadSocial();}
+    catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}
+   }],
    ["Скрыть",async()=>{await socialSafety("mute",x.pet_id);loadSocial();}],
    ["Заблокировать",async()=>{if(confirm("Заблокировать этого питомца? Дружба и ожидающие заявки будут удалены.")){await socialSafety("block",x.pet_id);loadSocial();}}],
    ["Пожаловаться",async()=>{await reportSocialPet(x.pet_id);}]
