@@ -818,6 +818,12 @@ describe("Pet Together Worker + local D1 integration", () => {
     });
     expect(giftReplay.response.status).toBe(200);
     expect(giftReplay.data.duplicate).toBe(true);
+    const idempotencyCollision = await api(710020101, "/api/social/gifts", "POST", {
+      recipient_pet_id: profileC.data.profile.pet_id, item_id: "acc_scarf_sky", idempotency_key: "gift-scarf-0001"
+    });
+    expect(idempotencyCollision.response.status).toBe(409);
+    const receivedGiftHistory = await api(710020201, "/api/social/gifts");
+    expect(receivedGiftHistory.data.gifts.some((entry: any) => entry.id === gift.data.gift_id)).toBe(true);
     const senderNoLongerOwns = await env.DB.prepare("SELECT COUNT(*) AS n FROM pair_inventory WHERE pair_id = ? AND item_id = 'acc_scarf_sky'")
       .bind(pairA).first<{n:number}>();
     const recipientOwnsGift = await env.DB.prepare("SELECT COUNT(*) AS n FROM pair_inventory WHERE pair_id = ? AND item_id = 'acc_scarf_sky'")
