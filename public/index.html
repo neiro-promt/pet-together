@@ -676,7 +676,13 @@ function drawSocialRoom(){
   if(p.species_key&&socialSpeciesColumns[p.species_key]!==undefined){
    sprite.className="social-pet-sprite";
    const col=socialSpeciesColumns[p.species_key],row=socialEvolutionRow(p.total_points);
-   sprite.style.backgroundPosition=(col*100/9)+"% "+(row*100/5)+"%";
+   if(p.species_key==="foxling"){
+    sprite.style.backgroundImage='url("assets/creatures/fox-evolution.svg")';
+    sprite.style.backgroundSize="600% 100%";
+    sprite.style.backgroundPosition=(row*20)+"% 0";
+   }else{
+    sprite.style.backgroundPosition=(col*100/9)+"% "+(row*100/5)+"%";
+   }
   }else{sprite.className="social-pet-sprite";sprite.textContent="🥚";sprite.style.backgroundImage="none";sprite.style.fontSize="27px";}
   token.append(sprite);
   const label=document.createElement("span");label.className="social-pet-name";label.textContent=p.display_name||"Питомец";token.append(label);
