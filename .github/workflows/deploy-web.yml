@@ -1,14 +1,6 @@
 name: Deploy Rinumi Mini App to Cloudflare
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "public/**"
-      - "index.html"
-      - "src/site.ts"
-      - "wrangler.site.toml"
-      - ".github/workflows/deploy-web.yml"
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +9,8 @@ concurrency:
 
 jobs:
   deploy-web:
+    if: github.ref == 'refs/heads/main'
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read
