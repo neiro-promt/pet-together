@@ -74,7 +74,7 @@ Migration `0016_social_ecosystem.sql` adds:
 Foreign keys, unique handles, unique pet-room membership, bounded room capacity and allow-listed state values are enforced in SQLite.
 
 
-Migration `0020_social_safety_controls.sql` adds player-to-player blocks, local mutes, and a bounded report queue with category/status constraints. Blocking removes reciprocal friendship edges and pending friend requests, hides both profiles from discovery/friend lists, and prevents new friend requests. Reports are limited to five per reporter per rolling 24-hour window. Mute is a local presentation preference and does not notify the muted player. Operator-facing report triage is not yet implemented.
+Migration `0020_social_safety_controls.sql` adds player-to-player blocks, local mutes, and a bounded report queue with category/status constraints. Blocking removes reciprocal friendship edges and pending friend requests, hides both profiles from discovery/friend lists, removes both pets from rooms they currently share, and prevents new friend requests or room entry while blocked. Existing live sockets close on their next message after membership revocation. Reports are limited to five per reporter per rolling 24-hour window. Mute is a local presentation preference and does not notify the muted player. Operator-facing report triage is not yet implemented.
 
 ## Cross-bot federation — target protocol
 
