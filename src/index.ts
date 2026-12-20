@@ -802,6 +802,7 @@ export default {
         ).bind(pet.id, pairId, "pet-"+pet.id.replace(/-/g,"").slice(0,10), "Питомец", now, now).run();
 
         if (url.pathname === "/api/social/profile" && request.method === "GET") {
+          await env.DB.prepare("UPDATE social_pet_profiles SET updated_at = ? WHERE pet_id = ?").bind(now,pet.id).run();
           const profile = await env.DB.prepare(
             "SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, s.visibility, p.total_points, p.stage_key, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, s.updated_at FROM pets p JOIN social_pet_profiles s ON s.pet_id = p.id WHERE p.id = ?"
           ).bind(pet.id).first();
@@ -836,8 +837,8 @@ export default {
 
         if (url.pathname === "/api/social/friends" && request.method === "GET") {
           const rows = await env.DB.prepare(
-            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
-          ).bind(pet.id).all();
+            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, p.stage_key, p.total_points, CASE WHEN sp.updated_at > ? THEN 1 ELSE 0 END AS is_online, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY is_online DESC, f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
+          ).bind(now-90000,pet.id).all();
           const incoming = await env.DB.prepare(
             "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
           ).bind(pet.id).all();
