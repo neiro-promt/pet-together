@@ -174,8 +174,12 @@ jobs:
           }
 
           if (!diagnostic) {
-            status('NOT_FOUND', 'The query succeeded but no matching diagnostic record was returned. This does not establish whether logging was enabled.');
-            process.exit(0);
+            if (events.length === 0) {
+              status('NOT_FOUND', 'The query succeeded but returned no matching events. This does not establish whether logging was enabled.');
+              process.exit(0);
+            }
+            status('API_ERROR', 'The query returned matching events, but the expected diagnostic object could not be safely extracted.');
+            process.exit(1);
           }
 
           const allowed = [
@@ -185,8 +189,17 @@ jobs:
             'worker_revision',
             'request_id'
           ];
-          if (!allowed.every(key => Object.prototype.hasOwnProperty.call(diagnostic, key))) {
-            status('API_ERROR', 'A matching request was returned, but its diagnostic object does not contain the complete expected field set.');
+          const fieldsPresent = allowed.every(
+            key => Object.prototype.hasOwnProperty.call(diagnostic, key)
+          );
+          const valuesSafe =
+            (typeof diagnostic.hmac_hash_match === 'boolean' || diagnostic.hmac_hash_match === null) &&
+            (typeof diagnostic.hmac_hash_match_without_signature === 'boolean' || diagnostic.hmac_hash_match_without_signature === null) &&
+            (typeof diagnostic.failure_stage === 'string' && diagnostic.failure_stage.length <= 100) &&
+            (typeof diagnostic.worker_revision === 'string' && diagnostic.worker_revision.length <= 128) &&
+            diagnostic.request_id === TARGET_ID;
+          if (!fieldsPresent || !valuesSafe) {
+            status('API_ERROR', 'The matching record did not contain the expected diagnostic fields and value types.');
             process.exit(1);
           }
 
