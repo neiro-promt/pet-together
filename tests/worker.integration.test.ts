@@ -911,7 +911,7 @@ describe("Pet Together Worker + local D1 integration", () => {
   });
 
   it("authenticates Telegram Mini App sessions and creates a pair", async () => {
-    const userId = 7990000999;
+    const userId = 799000001;
     const created = await api(userId, "/api/pair/create", "POST", {});
     expect(created.response.status).toBe(201);
     expect(created.data.status).toBe("forming");
