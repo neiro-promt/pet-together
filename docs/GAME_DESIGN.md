@@ -28,7 +28,7 @@ The ten eggs must differ in more than palette. Each needs its own silhouette and
 Egg families are a creative production set, not ten recolors. Final art should use consistent pixel-art sprites with deliberate pixel clusters, controlled outlines, readable silhouettes, and animation-safe proportions.
 
 ### Evolution
-Each creature has five post-egg stages: hatchling, young, adolescent, adult, and ancient/final form. The egg is the pre-hatch state. Evolution is unique to each family and must visibly transform anatomy, silhouette, markings, accessories, and animation—not merely scale the same sprite.
+Each creature has exactly six visual stages after the neutral egg: baby, grown baby, young, teen, adult, and legendary. The egg is a separate pre-hatch state and does not count as an evolution stage. Evolution is unique to each family and must visibly transform anatomy, silhouette, markings, and animation—not merely scale the same sprite. The six-row atlas is `assets/creatures/evolution-sprites.svg`; all ten species use the same 32×32 cell grid and column order from `docs/CREATURE_ROSTER.md`.
 
 The first pet's intended free-path journey is 540 days at the maximum free daily earning rate. Calendar completion is not guaranteed for every pair; it depends on eligible activity.
 
