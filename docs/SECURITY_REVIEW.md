@@ -51,3 +51,6 @@ This document records the current security controls and the remaining production
 - Telegram webhook registration.
 - Live Telegram Stars charges, refunds, or subscription fulfillment. The invoice, webhook and cancellation code exists but is not activated against a deployed production bot.
 - Any use of message contents for analytics or storage.
+
+
+- Pet-to-pet gifts are limited to explicitly giftable cosmetic catalog items and accepted friends. Transfers reject blocked pairs, unowned/equipped items and duplicate recipient ownership; the D1 ledger and inventory move are committed in one batch with sender-scoped idempotency. The first release does not transfer currency, points, room decor or equipped items. Add abuse monitoring and recipient-facing gift notifications before broad production rollout.
