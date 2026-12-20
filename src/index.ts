@@ -23,6 +23,7 @@ interface Env {
   MODERATION_API_TOKEN?: string;
   OWNER_TELEGRAM_ID?: string;
   TELEGRAM_BOT_USERNAME?: string;
+  TELEGRAM_BOT_ID?: string;
   SOCIAL_ROOMS: DurableObjectNamespace;
 }
 
@@ -97,11 +98,43 @@ type TelegramAuthDiagnostics = {
   has_hash: boolean; hash_length: number; hash_is_hex: boolean; has_signature: boolean;
   has_user: boolean; has_auth_date: boolean; has_query_id: boolean;
   data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
-  auth_date_age_seconds: number | null; bot_token_configured: boolean; failure_stage: string;
+  auth_date_age_seconds: number | null; bot_token_configured: boolean; telegram_bot_id_configured: boolean;
+  ed25519_signature_valid: boolean | null; ed25519_check_stage: string; failure_stage: string;
 };
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
 
-async function verifyTelegramInitData(initData: string, botToken: string): Promise<TelegramAuthResult> {
+const TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
+
+function decodeBase64Url(value: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  try {
+    const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+    const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
+  } catch { return null; }
+}
+
+async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Promise<{ valid: boolean | null; stage: string }> {
+  const signature = decodeBase64Url(params.get("signature") || "");
+  if (!signature) return { valid: null, stage: "signature_missing_or_malformed" };
+  if (!/^[0-9]+$/.test(botId)) return { valid: null, stage: "bot_id_not_configured" };
+  try {
+    const publicKeyBytes = Uint8Array.from(TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY.match(/.{2}/g) || [], byte => parseInt(byte, 16));
+    const publicKey = await crypto.subtle.importKey("raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]);
+    const fields = [...params.entries()]
+      .filter(([key]) => key !== "hash" && key !== "signature")
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, value]) => key + "=" + value)
+      .join("\\n");
+    const dataCheckString = botId + ":WebAppData\\n" + fields;
+    const valid = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, signature, new TextEncoder().encode(dataCheckString));
+    return { valid, stage: valid ? "verified" : "signature_invalid_for_configured_bot" };
+  } catch {
+    return { valid: null, stage: "verification_unavailable" };
+  }
+}
+
+async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
   const requestId = crypto.randomUUID();
   const params = new URLSearchParams(initData);
   const entries = [...params.entries()];
@@ -126,7 +159,8 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
     has_user: params.has("user"), has_auth_date: Boolean(authDateRaw), has_query_id: params.has("query_id"),
     data_check_string_bytes: null, hmac_calculated: false, hash_match: null,
     auth_date_age_seconds: authDate === null ? null : now - authDate,
-    bot_token_configured: Boolean(botToken), failure_stage: "input"
+    bot_token_configured: Boolean(botToken), telegram_bot_id_configured: Boolean(botId),
+    ed25519_signature_valid: null, ed25519_check_stage: "not_checked", failure_stage: "input"
   };
   const fail = (reason: string): TelegramAuthResult => {
     diagnostics.failure_stage = reason;
@@ -172,7 +206,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
 
 async function authenticate(request: Request, env: Env): Promise<TelegramAuthResult> {
   const initData = request.headers.get("X-Telegram-Init-Data") || "";
-  return verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN);
+  return verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_BOT_ID || "");
 }
 
 async function enforceAuthenticatedApiRateLimit(
