@@ -81,7 +81,9 @@ test("Plus pre-checkout approval is persisted and required for revoked-invoice r
   assert.match(preCheckout, /SET precheckout_approved_at = COALESCE/);
   assert.match(preCheckout, /status = 'pending' AND expires_at > \?/);
   const successfulPayment = section("async function handleSuccessfulPlusPayment", "async function handleSubscriptionStateUpdate");
-  assert.match(successfulPayment, /i\.status = 'revoked' AND i\.precheckout_approved_at IS NOT NULL/);
+  assert.match(successfulPayment, /i\.status = 'revoked' AND \(/);
+  assert.match(successfulPayment, /i\.precheckout_approved_at IS NOT NULL/);
+  assert.match(successfulPayment, /FROM payment_transactions p WHERE p\.invoice_payload_hash = i\.invoice_payload_hash/);
 });
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
