@@ -26,6 +26,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Run independent Telegram HMAC reference validator
+        run: node scripts/verify-telegram-init-data.mjs
+
       - name: Deploy API Worker
         uses: cloudflare/wrangler-action@v3
         with:
