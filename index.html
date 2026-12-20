@@ -607,7 +607,13 @@ async function connectSocialRoom(roomId,reconnect=false){
     socialRoomReconnectTimer=setTimeout(()=>connectSocialRoom(roomId,true),delay);
    }else if(activeSocialRoomId===roomId){$("socialLiveStatus").textContent="Соединение закрыто. Нажмите «Войти» в списке комнат.";}
   };
- }catch(e){$("socialLiveStatus").textContent=e.message;}
+ }catch(e){
+  $("socialLiveStatus").textContent=e.message;
+  if(!socialRoomManualClose&&activeSocialRoomId===roomId&&socialRoomReconnectAttempts<8){
+   const delay=Math.min(15000,500*Math.pow(2,socialRoomReconnectAttempts++));
+   socialRoomReconnectTimer=setTimeout(()=>connectSocialRoom(roomId,true),delay);
+  }
+ }
 }
 function sendSocialRoomMessage(payload){
  if(!socialRoomSocket||socialRoomSocket.readyState!==WebSocket.OPEN){$("socialLiveStatus").textContent="Нет соединения с комнатой.";return;}
