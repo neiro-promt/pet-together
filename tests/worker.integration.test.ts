@@ -1590,10 +1590,25 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(firstRoom.response.status).toBe(201);
     const firstTicket = await api(710030401, "/api/social/rooms/session", "POST", { room_id: firstRoom.data.room_id });
     expect(firstTicket.response.status).toBe(200);
+    const backupTicket = await api(710030401, "/api/social/rooms/session", "POST", { room_id: firstRoom.data.room_id });
+    expect(backupTicket.response.status).toBe(200);
+
+    const liveResponse = await exports.default.fetch(new Request(firstTicket.data.websocket_url.replace(/^wss:/, "https:"), {
+      headers: { Upgrade: "websocket" }
+    }));
+    expect(liveResponse.status).toBe(101);
+    const liveClient = (liveResponse as Response & { webSocket?: WebSocket }).webSocket as (WebSocket & { accept: () => void }) | undefined;
+    expect(liveClient).toBeTruthy();
+    liveClient!.accept();
 
     await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ?")
       .bind(firstRoom.data.room_id,petId).run();
-    const revokedSocket = await exports.default.fetch(new Request(firstTicket.data.websocket_url.replace(/^wss:/, "https:"), {
+    liveClient!.send(JSON.stringify({ type: "ping" }));
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(liveClient!.readyState).toBe(WebSocket.CLOSED);
+
+    // A second unused ticket must also fail the upgrade after membership is revoked.
+    const revokedSocket = await exports.default.fetch(new Request(backupTicket.data.websocket_url.replace(/^wss:/, "https:"), {
       headers: { Upgrade: "websocket" }
     }));
     expect(revokedSocket.status).toBe(403);
