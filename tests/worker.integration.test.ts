@@ -71,6 +71,20 @@ it("accepts valid initData containing Telegram's separate Ed25519 signature fiel
   expect(response.status).toBe(201);
 });
 
+it("rejects initData if the separately supplied Ed25519 signature field is altered", async () => {
+  const userId = 987654320;
+  const params = new URLSearchParams(await signInitData(userId, true));
+  params.set("signature", "altered-ed25519-signature");
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+    headers: { "X-Telegram-Init-Data": params.toString() }
+  }));
+  const data = await response.json() as any;
+  expect(response.status).toBe(401);
+  expect(data.auth_reason).toBe("hash_mismatch");
+  expect(data.auth_diagnostics.has_signature).toBe(true);
+  expect(data.auth_diagnostics.hash_match).toBe(false);
+});
+
 it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", async () => {
   const userId = 987654322;
   const initData = new URLSearchParams(await signInitData(userId, true));
