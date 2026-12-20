@@ -1368,12 +1368,15 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(muteList.data.mutes).toHaveLength(1);
     const report = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "harassment", details: "Synthetic test report" });
     expect(report.response.status).toBe(201);
-    for (let index = 0; index < 4; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       const additionalReport = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "other" });
       expect(additionalReport.response.status).toBe(201);
     }
-    const limitedReport = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "spam" });
-    expect(limitedReport.response.status).toBe(429);
+    const concurrentReports = await Promise.all(Array.from({ length: 6 }, () =>
+      api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "spam" })
+    ));
+    expect(concurrentReports.filter(result => result.response.status === 201)).toHaveLength(1);
+    expect(concurrentReports.filter(result => result.response.status === 429)).toHaveLength(5);
     const selfBlock = await api(710020201, "/api/social/safety/block", "POST", { pet_id: profileB.data.profile.pet_id });
     expect(selfBlock.response.status).toBe(400);
     const unmuted = await api(710020201, "/api/social/safety/unmute", "POST", { pet_id: profileA.data.profile.pet_id });
