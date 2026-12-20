@@ -1432,7 +1432,7 @@ export default {
           const blocked = await env.DB.prepare("SELECT 1 AS blocked FROM social_pet_blocks WHERE (blocker_pet_id = ? AND blocked_pet_id = ?) OR (blocker_pet_id = ? AND blocked_pet_id = ?)").bind(pet.id,invitation.inviter_pet_id,invitation.inviter_pet_id,pet.id).first();
           if (blocked) return json({ error: "party_inviter_blocked" }, 403);
           const results = await env.DB.batch([
-            env.DB.prepare("UPDATE social_party_invitations SET status = 'accepted', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ? AND EXISTS (SELECT 1 FROM social_parties p JOIN social_rooms r ON r.id = p.room_id WHERE p.id = social_party_invitations.party_id AND p.status IN ('scheduled','live') AND r.status = 'open' AND (SELECT COUNT(*) FROM social_room_members m WHERE m.room_id = r.id AND m.last_seen_at > ? AND m.pet_id <> ?) < r.capacity AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = social_party_invitations.inviter_pet_id) OR (b.blocker_pet_id = social_party_invitations.inviter_pet_id AND b.blocked_pet_id = ?)))")
+            env.DB.prepare("UPDATE social_party_invitations SET status = 'accepted', updated_at = ? WHERE id = ? AND invitee_pet_id = ? AND status = 'pending' AND expires_at > ? AND EXISTS (SELECT 1 FROM social_parties p JOIN social_rooms r ON r.id = p.room_id WHERE p.id = social_party_invitations.party_id AND p.status IN ('scheduled','live') AND r.status = 'open' AND r.is_locked = 0 AND (SELECT COUNT(*) FROM social_room_members m WHERE m.room_id = r.id AND m.last_seen_at > ? AND m.pet_id <> ?) < r.capacity AND NOT EXISTS (SELECT 1 FROM social_pet_blocks b WHERE (b.blocker_pet_id = ? AND b.blocked_pet_id = social_party_invitations.inviter_pet_id) OR (b.blocker_pet_id = social_party_invitations.inviter_pet_id AND b.blocked_pet_id = ?)))")
               .bind(now,invitationId,pet.id,now,now-90000,pet.id,pet.id,pet.id),
             env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) SELECT ?, ?, ?, 'cheer', ?, ? WHERE EXISTS (SELECT 1 FROM social_party_invitations WHERE id = ? AND invitee_pet_id = ? AND status = 'accepted') ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
               .bind(invitation.room_id,pet.id,pairId,now,now,invitationId,pet.id)
@@ -1549,8 +1549,8 @@ export default {
           const roomId = parsed.value?.room_id;
           const inviteCode = parsed.value?.invite_code;
           if (typeof roomId !== "string" && typeof inviteCode !== "string") return json({ error: "room_or_invite_required" }, 400);
-          const room = await env.DB.prepare("SELECT id, visibility, invite_code, capacity FROM social_rooms WHERE status = 'open' AND (id = ? OR invite_code = ?) LIMIT 1")
-            .bind(typeof roomId === "string" ? roomId : "",typeof inviteCode === "string" ? inviteCode : "").first<{id:string;visibility:string;invite_code:string;capacity:number}>();
+          const room = await env.DB.prepare("SELECT id, visibility, invite_code, capacity, is_locked FROM social_rooms WHERE status = 'open' AND is_locked = 0 AND (id = ? OR invite_code = ?) LIMIT 1")
+            .bind(typeof roomId === "string" ? roomId : "",typeof inviteCode === "string" ? inviteCode : "").first<{id:string;visibility:string;invite_code:string;capacity:number;is_locked:number}>();
           if (!room || (room.visibility === "private" && room.invite_code !== inviteCode)) return json({ error: "room_not_found" }, 404);
           const blockedOccupant = await env.DB.prepare(
             "SELECT 1 AS blocked FROM social_room_members m JOIN social_pet_blocks b ON (b.blocker_pet_id = ? AND b.blocked_pet_id = m.pet_id) OR (b.blocker_pet_id = m.pet_id AND b.blocked_pet_id = ?) WHERE m.room_id = ? AND m.pet_id <> ? AND m.last_seen_at > ? LIMIT 1"
@@ -1563,6 +1563,44 @@ export default {
           return json({ ok: true, room_id: room.id });
         }
 
+        if (url.pathname === "/api/social/rooms/moderate" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const roomId = parsed.value?.room_id;
+          const targetId = parsed.value?.pet_id;
+          const action = parsed.value?.action;
+          if (typeof roomId !== "string" || roomId.length > 100 || !["kick","mute","unmute","lock","unlock"].includes(action)) return json({ error: "invalid_room_moderation" }, 400);
+          const room = await env.DB.prepare("SELECT id, owner_pet_id, status FROM social_rooms WHERE id = ?").bind(roomId).first<{id:string;owner_pet_id:string;status:string}>();
+          if (!room || room.owner_pet_id !== pet.id) return json({ error: "room_host_required" }, 403);
+          if (room.status !== "open") return json({ error: "room_closed" }, 409);
+          if (action === "lock" || action === "unlock") {
+            const locked = action === "lock" ? 1 : 0;
+            await env.DB.prepare("UPDATE social_rooms SET is_locked = ?, updated_at = ? WHERE id = ? AND owner_pet_id = ? AND status = 'open'")
+              .bind(locked,now,roomId,pet.id).run();
+            return json({ ok: true, room_id: roomId, locked: Boolean(locked) });
+          }
+          if (typeof targetId !== "string" || targetId.length > 64 || targetId === pet.id) return json({ error: "invalid_target_pet" }, 400);
+          const target = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(roomId,targetId).first();
+          if (!target) return json({ error: "room_member_not_found" }, 404);
+          if (action === "kick") {
+            await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND owner_pet_id = ?)")
+              .bind(roomId,targetId,roomId,pet.id).run();
+            const stub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName(roomId));
+            await stub.fetch("https://room.internal/moderate/kick", { method: "POST", headers: { "x-room-session-secret": env.ROOM_SESSION_SECRET || "", "content-type": "application/json" }, body: JSON.stringify({ pet_id: targetId }) });
+            return json({ ok: true, kicked_pet_id: targetId });
+          }
+          if (action === "mute") {
+            const duration = Number(parsed.value?.duration_seconds || 300);
+            if (!Number.isInteger(duration) || duration < 30 || duration > 86400) return json({ error: "invalid_mute_duration" }, 400);
+            await env.DB.prepare("INSERT INTO social_room_mutes (room_id, muted_pet_id, moderator_pet_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(room_id, muted_pet_id) DO UPDATE SET moderator_pet_id = excluded.moderator_pet_id, created_at = excluded.created_at, expires_at = excluded.expires_at")
+              .bind(roomId,targetId,pet.id,now,now+duration*1000).run();
+            return json({ ok: true, muted_pet_id: targetId, expires_at: now+duration*1000 });
+          }
+          await env.DB.prepare("DELETE FROM social_room_mutes WHERE room_id = ? AND muted_pet_id = ? AND moderator_pet_id = ?")
+            .bind(roomId,targetId,pet.id).run();
+          return json({ ok: true, unmuted_pet_id: targetId });
+        }
+
         if (url.pathname === "/api/social/rooms/session" && request.method === "POST") {
           if (!env.ROOM_SESSION_SECRET || env.ROOM_SESSION_SECRET.length < 32 || !env.SOCIAL_ROOMS) {
             return json({ error: "realtime_not_configured" }, 503);
@@ -1572,8 +1610,8 @@ export default {
           const roomId = parsed.value?.room_id;
           if (typeof roomId !== "string" || roomId.length > 100) return json({ error: "room_id_required" }, 400);
           const roomMember = await env.DB.prepare(
-            "SELECT r.id, r.status, sp.display_name FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id JOIN social_pet_profiles sp ON sp.pet_id = m.pet_id WHERE m.room_id = ? AND m.pet_id = ? AND r.status = 'open'"
-          ).bind(roomId,pet.id).first<{id:string;status:string;display_name:string}>();
+            "SELECT r.id, r.status, r.is_locked, sp.display_name FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id JOIN social_pet_profiles sp ON sp.pet_id = m.pet_id WHERE m.room_id = ? AND m.pet_id = ? AND r.status = 'open' AND r.is_locked = 0"
+          ).bind(roomId,pet.id).first<{id:string;status:string;is_locked:number;display_name:string}>();
           if (!roomMember) return json({ error: "room_membership_required" }, 403);
           const nonce = crypto.randomUUID();
           const expiresAt = Date.now() + 60000;
