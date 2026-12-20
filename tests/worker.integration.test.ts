@@ -430,6 +430,23 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(afterReplay?.tier_key).toBe("free");
       expect(afterReplay?.status).toBe("refunded");
 
+      const staleActiveUpdate = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009822,
+          subscription: { user: { id: userA }, invoice_payload: payload, state: "active" }
+        })
+      }));
+      expect(staleActiveUpdate.status).toBe(200);
+      const afterStaleActiveUpdate = await env.DB.prepare(
+        "SELECT status FROM plus_invoice_intents WHERE pair_id = ? AND invoice_payload_hash = ?"
+      ).bind(pairId, toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payload)))).first<{status:string}>();
+      expect(afterStaleActiveUpdate?.status).toBe("revoked");
+
       const repurchaseInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
       expect(repurchaseInvoice.response.status).toBe(200);
       const replacementPayload = invoicePayload;
