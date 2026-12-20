@@ -36,6 +36,7 @@ class MigrationChainTests(unittest.TestCase):
             "achievements", "pair_achievements", "gift_transfers", "seasonal_collections",
             "seasonal_collection_items", "pair_collection_progress",
             "pair_group_link_confirmations", "pair_equipped_items", "social_room_session_tickets",
+            "social_pet_blocks", "social_pet_mutes", "social_content_reports",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
 
