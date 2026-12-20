@@ -23,6 +23,14 @@ class MigrationChainTests(unittest.TestCase):
             except sqlite3.Error as error:
                 raise AssertionError(f"{migration.name} failed: {error}") from error
 
+    def test_room_host_moderation_columns_and_mute_expiry(self):
+        room_columns = {row[1] for row in self.db.execute("PRAGMA table_info(social_rooms)")}
+        self.assertIn("is_locked", room_columns)
+        mute_columns = {row[1] for row in self.db.execute("PRAGMA table_info(social_room_mutes)")}
+        self.assertTrue({"room_id", "muted_pet_id", "moderator_pet_id", "created_at", "expires_at"}.issubset(mute_columns))
+        indexes = {row[1] for row in self.db.execute("PRAGMA index_list(social_room_mutes)")}
+        self.assertIn("idx_social_room_mutes_expiry", indexes)
+
     def test_api_rate_limit_bucket_upsert_is_atomic_and_expires(self):
         now = 120000
         self.db.execute(
