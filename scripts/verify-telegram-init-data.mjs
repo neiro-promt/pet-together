@@ -31,7 +31,7 @@ const ed25519DataCheckString = [
   "chat_instance=8134722200314281151",
   "chat_type=private",
   'user={"id":279058397,"first_name":"Vladislav + - ? \\/","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true,"allows_write_to_pm":true,"photo_url":"https:\\/\\/t.me\\/i\\/userpic\\/320\\/4FPEE4tmP3ATHa57u6MqTDih13LTOiMoKoLDRG4PnSA.svg"}'
-].join("\\n");
+].join("\n");
 const ed25519PublicKey = createPublicKey({
   key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(telegramPublicKey, "hex")]),
   format: "der",
