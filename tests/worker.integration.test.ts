@@ -828,7 +828,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(unblocked.response.status).toBe(200);
 
     const privateRoom = await api(710020101, "/api/social/rooms", "POST", { title: "Private", theme_key: "cozy", visibility: "private" });
-    expect(privateRoom.response.status).toBe(403);
+    expect(privateRoom.response.status).toBe(201);
     const privateParty = await api(710020101, "/api/social/parties", "POST", { title: "Party", theme_key: "birthday" });
     expect(privateParty.response.status).toBe(201);
     expect(pairA).not.toBe(pairB);
