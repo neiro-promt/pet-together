@@ -1355,6 +1355,9 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(mutedInRoom.response.status).toBe(200);
     const muteRecord = await env.DB.prepare("SELECT expires_at FROM social_room_mutes WHERE room_id = ? AND muted_pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first<{expires_at:number}>();
     expect(muteRecord?.expires_at).toBeGreaterThan(Date.now());
+    const mutedRestAction = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "wave" });
+    expect(mutedRestAction.response.status).toBe(403);
+    expect(mutedRestAction.data.error).toBe("room_muted");
     const unmutedInRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "unmute" });
     expect(unmutedInRoom.response.status).toBe(200);
     const action = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "dance" });
