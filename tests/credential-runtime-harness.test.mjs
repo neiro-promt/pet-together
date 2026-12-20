@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, mkdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,8 +28,6 @@ function makeSandbox() {
   const shim = join(root, "bin");
   const marker = join(root, "external-call.marker");
   const preload = join(root, "block-network.mjs");
-  const npx = join(shim, "npx");
-  const { mkdirSync } = awaitlessFs();
   mkdirSync(shim);
   writeFileSync(preload, `import { writeFileSync } from "node:fs";
 globalThis.fetch = async () => {
@@ -37,19 +35,13 @@ globalThis.fetch = async () => {
   throw new Error("network disabled by test harness");
 };
 `);
-  writeFileSync(npx, `#!/bin/sh
+  writeFileSync(join(shim, "npx"), `#!/bin/sh
 printf '%s' "npx was attempted" > "$EXTERNAL_CALL_MARKER"
 exit 86
 `);
-  const { chmodSync } = awaitlessFs();
-  chmodSync(npx, 0o755);
+  chmodSync(join(shim, "npx"), 0o755);
   return { root, shim, marker, preload };
 }
-
-function awaitlessFs() {
-  return requireFs;
-}
-import * as requireFs from "node:fs";
 
 test("all read-only Cloudflare diagnostic scripts fail closed when either credential is absent, without network or Wrangler", () => {
   for (const spec of jobs) {
@@ -69,7 +61,6 @@ test("all read-only Cloudflare diagnostic scripts fail closed when either creden
         const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script], {
           cwd: box.root, env, encoding: "utf8", timeout: 5000
         });
-        assert.notEqual(result.error, undefined, spec.file + " " + missing + ": execution should complete within timeout");
         assert.equal(result.error, undefined, spec.file + " " + missing + ": harness execution failed");
         assert.notEqual(result.status, 0, spec.file + " " + missing + ": missing credentials must fail closed");
         assert.equal(existsSync(box.marker), false, spec.file + " " + missing + ": external command or network was attempted");
