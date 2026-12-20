@@ -32,7 +32,7 @@ This document records the current security controls and the remaining production
 
 ## Remaining production work
 
-1. Configure Cloudflare secrets for the bot token, webhook secret and `ROOM_SESSION_SECRET` (at least 32 random bytes). Never commit these values to Git.
+1. Configure Cloudflare secrets for the bot token, webhook secret, `ROOM_SESSION_SECRET` (at least 32 random bytes), and `MODERATION_API_TOKEN` (at least 32 random bytes) if operator report triage is to be enabled. Never commit these values to Git.
 2. Replace the placeholder D1 database ID, create the production D1 database, and apply migrations in order.
 3. Deploy the Worker and Pages app, configure the correct API origin, and register the Telegram webhook.
 4. Extend rate limiting to unauthenticated webhook and federation endpoints, and consider Cloudflare edge-level controls as a second layer. Authenticated Mini App routes already have D1-backed per-user limits (120 reads and 30 writes per fixed minute); this is abuse control, not a globally exact economy counter.
