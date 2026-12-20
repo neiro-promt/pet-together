@@ -653,8 +653,8 @@ async function reportSocialPet(petId){
 }
 async function loadSocial(){
  try{
-  const [profile,friends,rooms,parties,clubs,blocks,mutes]=await Promise.all([
-   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes")
+  const [profile,friends,rooms,parties,partyInvites,clubs,blocks,mutes]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/party-invitations"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
   $("socialDisplayName").value=profile.profile.display_name||"";
@@ -687,8 +687,18 @@ async function loadSocial(){
   clubs.clubs.forEach(x=>addItem(clubList,x.title,x.member_count+" питомцев · "+x.slug,[["Вступить",async()=>{await api("/social/clubs/join","POST",{club_id:x.id});loadSocial();}]]));
   if(!clubs.clubs.length)addItem(clubList,"Пока нет клубов","Создайте первое сообщество вместе с Plus.");
   const partyList=$("socialParties");partyList.replaceChildren();
-  parties.parties.forEach(x=>addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU")));
-  if(!parties.parties.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
+  partyInvites.incoming.forEach(x=>addItem(partyList,"Приглашение: "+x.title,x.inviter_name+" · "+x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU"),[
+   ["Принять",async()=>{try{const result=await api("/social/parties/respond","POST",{invitation_id:x.id,accept:true});await connectSocialRoom(result.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}],
+   ["Отклонить",async()=>{await api("/social/parties/respond","POST",{invitation_id:x.id,accept:false});loadSocial();}]
+  ]));
+  parties.parties.forEach(x=>{
+   const actions=[];
+   if(x.owner_pet_id===profile.profile.pet_id)visibleFriends.forEach(friend=>actions.push(["Позвать · "+friend.display_name,async()=>{try{await api("/social/parties/invite","POST",{party_id:x.id,pet_id:friend.pet_id});$("toast").textContent="Приглашение отправлено.";$("toast").classList.add("show");loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]));
+   actions.push(["Открыть комнату",async()=>{try{await api("/social/rooms/join","POST",{room_id:x.room_id});await connectSocialRoom(x.room_id);}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]);
+   addItem(partyList,x.title,x.theme_key+" · "+new Date(x.starts_at||Date.now()).toLocaleString("ru-RU"),actions);
+  });
+  partyInvites.outgoing.forEach(x=>addItem(partyList,"Ожидает ответа: "+x.invitee_name,x.title+" · "+x.theme_key));
+  if(!parties.parties.length&&!partyInvites.incoming.length&&!partyInvites.outgoing.length)addItem(partyList,"Нет запланированных вечеринок","Premium-пользователи могут создавать события.");
   const blockList=$("socialBlocks");blockList.replaceChildren();
   if(!blocks.blocks.length)addItem(blockList,"Чёрный список пуст","Заблокированные питомцы не смогут отправлять вам заявки.");
   blocks.blocks.forEach(x=>addItem(blockList,"🚫 "+x.display_name,x.public_handle,[["Разблокировать",async()=>{await socialSafety("unblock",x.pet_id);loadSocial();}]]));
