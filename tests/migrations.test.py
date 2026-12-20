@@ -15,13 +15,45 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 28:
-            raise AssertionError(f"Expected 28 ordered migrations, found {len(files)}")
+        if len(files) != 29:
+            raise AssertionError(f"Expected 29 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
             except sqlite3.Error as error:
                 raise AssertionError(f"{migration.name} failed: {error}") from error
+
+    def test_api_rate_limit_bucket_upsert_is_atomic_and_expires(self):
+        now = 120000
+        self.db.execute(
+            "INSERT INTO api_rate_limits (scope_key, window_start, request_count, expires_at) "
+            "VALUES (?, ?, 1, ?) ON CONFLICT(scope_key) DO UPDATE SET "
+            "request_count = CASE WHEN api_rate_limits.window_start = excluded.window_start "
+            "THEN api_rate_limits.request_count + 1 ELSE 1 END, "
+            "window_start = excluded.window_start, expires_at = excluded.expires_at "
+            "RETURNING request_count",
+            ("write:tester", now, now + 120000),
+        )
+        same_window = self.db.execute(
+            "INSERT INTO api_rate_limits (scope_key, window_start, request_count, expires_at) "
+            "VALUES (?, ?, 1, ?) ON CONFLICT(scope_key) DO UPDATE SET "
+            "request_count = CASE WHEN api_rate_limits.window_start = excluded.window_start "
+            "THEN api_rate_limits.request_count + 1 ELSE 1 END, "
+            "window_start = excluded.window_start, expires_at = excluded.expires_at "
+            "RETURNING request_count",
+            ("write:tester", now, now + 120000),
+        ).fetchone()[0]
+        next_window = self.db.execute(
+            "INSERT INTO api_rate_limits (scope_key, window_start, request_count, expires_at) "
+            "VALUES (?, ?, 1, ?) ON CONFLICT(scope_key) DO UPDATE SET "
+            "request_count = CASE WHEN api_rate_limits.window_start = excluded.window_start "
+            "THEN api_rate_limits.request_count + 1 ELSE 1 END, "
+            "window_start = excluded.window_start, expires_at = excluded.expires_at "
+            "RETURNING request_count",
+            ("write:tester", now + 60000, now + 180000),
+        ).fetchone()[0]
+        self.assertEqual(same_window, 2)
+        self.assertEqual(next_window, 1)
 
     def test_all_expected_tables_exist(self):
         names = {
@@ -38,7 +70,7 @@ class MigrationChainTests(unittest.TestCase):
             "achievements", "pair_achievements", "gift_transfers", "seasonal_collections",
             "seasonal_collection_items", "pair_collection_progress",
             "pair_group_link_confirmations", "pair_equipped_items", "social_room_session_tickets",
-            "social_pet_blocks", "social_pet_mutes", "social_content_reports", "social_party_invitations", "social_pet_gift_transfers",
+            "social_pet_blocks", "social_pet_mutes", "social_content_reports", "social_party_invitations", "social_pet_gift_transfers", "api_rate_limits",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
 
