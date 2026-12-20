@@ -3,7 +3,7 @@
 The repository has three automated test layers:
 
 1. `node --test tests/guardrails.test.mjs` — fast source-level regression and privacy checks.
-2. `python tests/migrations.test.py` — applies all SQL migrations to an in-memory SQLite database and checks schema constraints, seed data, and foreign keys.
+2. `python tests/migrations.test.py` — applies all SQL migrations to an in-memory SQLite database and checks schema constraints, seed data, foreign keys, explicit cosmetic-gift eligibility, and both creature SVG atlases (XML validity, 60 stage/species cells, ten distinct adult silhouettes, and sprite bounds).
 3. `npm run test:worker` — runs the Worker inside Cloudflare's local Workers runtime with a simulated local D1 database. It signs synthetic Telegram Mini App init data and exercises pair creation, invitation acceptance, consent, two-person group linking, egg proposal/confirmation, webhook activity, duplicate-update protection, hatch reveal, social discovery/friendship, room capacity and heartbeat, one-use signed WebSocket tickets, Durable Object upgrade routing, ticket replay rejection, wardrobe equip/unequip, room-theme ownership, club member role management and friend-only cosmetic gift transfers (including replay, ownership, block and equipped-item rejection).
 
 ## Safety boundaries
@@ -35,3 +35,7 @@ The Worker suite uses the Cloudflare Workers Vitest integration, local D1 migrat
 ## Six-stage server progression
 
 The server stores all six post-hatch stages independently: baby (3,000), grown_baby (8,100), young (13,200), teen (23,400), adult (33,600), and ancient/legendary (43,800). Integration tests cover the 8,100 and 13,200 transitions; the 54,000-point cap remains unchanged. Quest rewards and Telegram activity updates must use the same thresholds.
+
+## Creature atlas validation
+
+The creature sprite checks parse both SVG files as XML, verify the 10-species × 6-stage row/column order, and compare adult geometry after removing palette attributes. This catches accidental palette-only variants, missing stages, malformed SVG, and out-of-cell negative path coordinates. The Mini App source checks also verify the matching species keys and six-row CSS atlas sizing.
