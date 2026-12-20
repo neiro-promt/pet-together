@@ -137,3 +137,10 @@ test("social dashboard controls are present in the Mini App", () => {
   assert.match(html, /new WebSocket\(session\.websocket_url\)/);
   assert.match(html, /socialRoomReconnectAttempts/);
 });
+
+test("every directly referenced Mini App DOM id exists in the HTML", () => {
+  const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map(match => match[1]));
+  const references = [...html.matchAll(/\$\("([^"]+)"\)/g)].map(match => match[1]);
+  const missing = [...new Set(references.filter(id => !ids.has(id)))];
+  assert.deepEqual(missing, []);
+});
