@@ -774,7 +774,7 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(joined.response.status).toBe(200);
     const action = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "dance" });
     expect(action.response.status).toBe(200);
-    await env.DB.prepare("UPDATE social_friendships SET last_interaction_at = ? WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)")
+    await env.DB.prepare("UPDATE social_friendships SET last_progress_at = ? WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)")
       .bind(Date.now()-360000,profileA.data.profile.pet_id,profileB.data.profile.pet_id,profileB.data.profile.pet_id,profileA.data.profile.pet_id).run();
     const snapshot = await api(710020101, "/api/social/rooms/" + room.data.room_id);
     expect(snapshot.data.occupants).toHaveLength(2);
