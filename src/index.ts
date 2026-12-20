@@ -704,6 +704,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     return json({ ok: true, ignored: true });
   }
 
+  const pairHasPremium = await isPairPremium(env,pair.id,now);
   const batch = await env.DB.batch([
     env.DB.prepare(
       "INSERT OR IGNORE INTO telegram_update_receipts (update_id, update_kind, received_at, status) VALUES (?, 'message', ?, 'received')"
@@ -717,10 +718,10 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
        JOIN pairs p ON p.id = ?
        WHERE r.update_id = ? AND r.status = 'received'
          AND COALESCE(dp.counted_messages, 0) < CASE
-           WHEN EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?) THEN 1500
+           WHEN ? = 1 THEN 1500
            ELSE 1000 END
       `
-    ).bind(crypto.randomUUID(), pair.id, chatId, String(message.message_id), senderId, day, now, update.update_id, pair.id, day, pair.id, update.update_id, pair.id, now),
+    ).bind(crypto.randomUUID(), pair.id, chatId, String(message.message_id), senderId, day, now, update.update_id, pair.id, day, pair.id, update.update_id, pairHasPremium ? 1 : 0),
     env.DB.prepare(
       `INSERT INTO pair_quest_progress (pair_id, quest_id, progress, completed_at)
        SELECT pair_id, 'welcome_together', 1, ?
@@ -740,7 +741,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     env.DB.prepare(
       `INSERT INTO daily_progress (pair_id, event_day, counted_messages, points_awarded, tier_key, multiplier, updated_at)
        SELECT pair_id, event_day, 1, points_delta,
-         CASE WHEN EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key = 'plus' AND s.status = 'active' AND s.expires_at > ?) THEN 'plus' ELSE 'free' END,
+         CASE WHEN ? = 1 THEN 'plus' ELSE 'free' END,
          1, ?
        FROM activity_events
        JOIN telegram_update_receipts r ON r.update_id = activity_events.source_update_id AND r.status = 'received'
@@ -751,7 +752,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
          tier_key = excluded.tier_key,
          updated_at = excluded.updated_at
       `
-    ).bind(pair.id, now, now, update.update_id),
+    ).bind(pairHasPremium ? 1 : 0, now, update.update_id),
     env.DB.prepare(
       `UPDATE pets SET
          total_points = MIN(54000, total_points + (SELECT points_delta FROM activity_events WHERE source_update_id = ?)),
@@ -1417,7 +1418,7 @@ export default {
           const visibility = body.visibility === "private" ? "private" : "public";
           const capacity = Number(body.capacity || 8);
           if (!title || title.length > 40 || !["cozy","beach","disco","space","forest","winter","halloween","birthday","picnic"].includes(theme) || !Number.isInteger(capacity) || capacity < 2 || capacity > 24) return json({ error: "invalid_room_settings" }, 400);
-          const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
+          const active = await isPairPremium(env,pairId,now);
           if (visibility === "private" && !active) return json({ error: "premium_required" }, 403);
           const premiumThemes = ["disco","space","halloween","birthday"];
           if (!active && (capacity > 8 || premiumThemes.includes(theme))) return json({ error: "premium_required" }, 403);
@@ -1454,7 +1455,7 @@ export default {
         }
 
         if (url.pathname === "/api/social/parties" && request.method === "POST") {
-          const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
+          const active = await isPairPremium(env,pairId,now);
           if (!active) return json({ error: "premium_required" }, 403);
           const parsed = await readBoundedJson(request);
           if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
@@ -1662,7 +1663,7 @@ export default {
         }
 
         if (url.pathname === "/api/social/clubs" && request.method === "POST") {
-          const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
+          const active = await isPairPremium(env,pairId,now);
           if (!active) return json({ error: "premium_required" }, 403);
           const parsed = await readBoundedJson(request);
           if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
