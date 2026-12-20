@@ -15,8 +15,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 33:
-            raise AssertionError(f"Expected 33 ordered migrations, found {len(files)}")
+        if len(files) != 34:
+            raise AssertionError(f"Expected 34 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -415,6 +415,17 @@ class MigrationChainTests(unittest.TestCase):
             ).fetchall()
             self.assertEqual(violations, [], f"Foreign key violations in {table}")
 
+
+    def test_owner_and_gift_premium_schema_and_single_use_claims(self):
+        tables = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertTrue({"project_owners","premium_user_grants","premium_invites","premium_invite_claims","premium_audit_log"}.issubset(tables))
+        self.db.execute("INSERT INTO premium_invites (id,code_hash,code_label,category,duration_key,max_uses,expires_at,created_by,created_at) VALUES ('invite-test','hash-test','hash-tes','testers','7d',1,2000,'owner',1000)")
+        self.db.execute("INSERT INTO premium_invite_claims (id,invite_id,telegram_user_id,claimed_at) VALUES ('claim-test','invite-test','123456',1100)")
+        used = self.db.execute("SELECT used_count FROM premium_invites WHERE id='invite-test'").fetchone()[0]
+        self.assertEqual(used, 1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO premium_invite_claims (id,invite_id,telegram_user_id,claimed_at) VALUES ('claim-replay','invite-test','123456',1200)")
+        self.assertEqual(self.db.execute("SELECT used_count FROM premium_invites WHERE id='invite-test'").fetchone()[0], 1)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
