@@ -240,6 +240,11 @@ class MigrationChainTests(unittest.TestCase):
         self.assertEqual(roster.attrib.get("viewBox"), "0 0 320 32")
         cells = atlas.findall(f"{namespace}g")
         roster_cells = roster.findall(f"{namespace}g")
+        path_data = [node.attrib["d"] for node in atlas.iter(f"{namespace}path") if "d" in node.attrib]
+        self.assertFalse(
+            any(re.search(r"(?:^|[\\s,])-", path) for path in path_data),
+            "sprite path coordinates must not extend beyond the top-left atlas bounds",
+        )
         self.assertEqual(len(cells), 60)
         self.assertEqual(len(roster_cells), 10)
 
