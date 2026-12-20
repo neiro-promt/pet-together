@@ -1,0 +1,43 @@
+name: Rinumi diagnostic tests
+
+on:
+  push:
+    branches:
+      - "diagnostics/token-hmac-*"
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vitest.config.ts"
+      - ".github/workflows/diagnostic-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vitest.config.ts"
+      - ".github/workflows/diagnostic-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify official Telegram HMAC and Ed25519 vectors
+        run: node tests/telegram-auth-stand.mjs
+      - name: Run Worker and D1 integration tests
+        run: npm run test:worker
