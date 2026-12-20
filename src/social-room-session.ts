@@ -11,6 +11,7 @@ interface RoomTicket {
   display_name: string;
   species_key: string | null;
   stage_key: string;
+  total_points: number;
   exp: number;
   nonce: string;
 }
@@ -52,7 +53,7 @@ async function verifyTicket(ticket: string, secret: string): Promise<RoomTicket 
     if (!claims || typeof claims.room_id !== "string" || typeof claims.pet_id !== "string" ||
         typeof claims.pair_id !== "string" || typeof claims.display_name !== "string" ||
         typeof claims.exp !== "number" || claims.exp <= Date.now() ||
-        typeof claims.stage_key !== "string" || claims.display_name.length > 40) return null;
+        typeof claims.stage_key !== "string" || typeof claims.total_points !== "number" || claims.display_name.length > 40) return null;
     return claims;
   } catch {
     return null;
@@ -191,6 +192,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
       display_name: participant.display_name,
       species_key: participant.species_key,
       stage_key: participant.stage_key,
+      total_points: participant.total_points,
       x: participant.x,
       y: participant.y,
       action: participant.action
