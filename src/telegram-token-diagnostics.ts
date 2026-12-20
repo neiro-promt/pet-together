@@ -41,11 +41,15 @@ function safeHexEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
-async function hmacSha256(keyBytes: Uint8Array, message: string): Promise<ArrayBuffer> {
-  const key = await crypto.subtle.importKey(
-    "raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+async function hmacForTokenCandidate(token: string, dataCheckString: string): Promise<ArrayBuffer> {
+  const webAppDataKey = await crypto.subtle.importKey(
+    "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
-  return crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  const derivedKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
+  const signingKey = await crypto.subtle.importKey(
+    "raw", derivedKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  return crypto.subtle.sign("HMAC", signingKey, encoder.encode(dataCheckString));
 }
 
 function decodeBase64Utf8(value: string): string | null {
@@ -106,8 +110,7 @@ export async function inspectTelegramTokenCandidates(
       continue;
     }
     try {
-      const derivedKey = await hmacSha256(encoder.encode("WebAppData"), candidate);
-      const candidateHash = [...new Uint8Array(await hmacSha256(new Uint8Array(derivedKey), dataCheckString))]
+      const candidateHash = [...new Uint8Array(await hmacForTokenCandidate(candidate, dataCheckString))]
         .map(byte => byte.toString(16).padStart(2, "0")).join("");
       matches[field] = safeHexEqual(candidateHash, receivedHash);
     } catch {
