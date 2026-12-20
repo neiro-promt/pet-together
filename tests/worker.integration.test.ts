@@ -111,13 +111,13 @@ describe("Pet Together Worker + local D1 integration", () => {
 
   it("enforces an atomic per-user write request limit and returns Retry-After", async () => {
     const userId = 710099901;
-    const attempts = await Promise.all(Array.from({ length: 32 }, () =>
+    const attempts = await Promise.all(Array.from({ length: 62 }, () =>
       api(userId, "/api/pair/create", "POST", {})
     ));
     const limited = attempts.filter(result => result.response.status === 429);
     const allowed = attempts.filter(result => result.response.status !== 429);
     expect(limited).toHaveLength(2);
-    expect(allowed).toHaveLength(30);
+    expect(allowed).toHaveLength(60);
     expect(limited.every(result => result.data.error === "api_rate_limited")).toBe(true);
     expect(limited.every(result => Number(result.response.headers.get("retry-after")) > 0)).toBe(true);
   });
