@@ -924,6 +924,27 @@ export default {
       });
     }
 
+    if (url.pathname === "/diagnostics/telegram-bot" && request.method === "GET") {
+      try {
+        const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getMe`, {
+          method: "GET",
+          signal: AbortSignal.timeout(7000)
+        });
+        const result = await response.json() as any;
+        if (!response.ok || !result?.ok || !result?.result?.username) {
+          return json({ ok: false, error: "telegram_get_me_failed", telegram_status: response.status });
+        }
+        return json({
+          ok: true,
+          bot_username: result.result.username,
+          bot_id: String(result.result.id),
+          first_name: result.result.first_name || ""
+        });
+      } catch {
+        return json({ ok: false, error: "telegram_get_me_unavailable" }, 502);
+      }
+    }
+
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "pet-together-api", environment: env.APP_ENV || "unknown", revision: "auth-fix-267d1c2" });
     }
