@@ -15,8 +15,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 27:
-            raise AssertionError(f"Expected 27 ordered migrations, found {len(files)}")
+        if len(files) != 28:
+            raise AssertionError(f"Expected 28 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -221,6 +221,10 @@ class MigrationChainTests(unittest.TestCase):
             row[1] for row in self.db.execute("PRAGMA table_info(plus_invoice_intents)")
         }
         self.assertIn("expires_at", columns)
+        index_sql = self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_plus_invoice_one_open_per_pair'"
+        ).fetchone()[0]
+        self.assertIn("precheckout_approved_at IS NOT NULL", index_sql)
 
     def test_creature_sprite_atlases_are_valid_xml_and_complete(self):
         expected_species = [
