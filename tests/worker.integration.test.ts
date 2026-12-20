@@ -280,6 +280,35 @@ describe("Pet Together Worker + local D1 integration", () => {
       expect(chargeState?.provider_charge_id).toBe("renewal-charge-710009815");
       expect(chargeState?.subscription_charge_id).toBe(firstChargeId);
 
+      const refundedOlderCharge = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009816,
+          message: {
+            message_id: 816,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            refunded_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: payload,
+              telegram_payment_charge_id: firstChargeId
+            }
+          }
+        })
+      }));
+      expect(refundedOlderCharge.status).toBe(200);
+      const afterOlderRefund = await env.DB.prepare(
+        "SELECT tier_key, status, provider_charge_id FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(afterOlderRefund?.tier_key).toBe("plus");
+      expect(afterOlderRefund?.status).toBe("active");
+      expect(afterOlderRefund?.provider_charge_id).toBe("renewal-charge-710009815");
+
       const partnerProgress = await api(userB, "/api/pair/progress");
       expect(partnerProgress.data.subscription.tier).toBe("plus");
       const partnerCancel = await api(userB, "/api/pair/plus/cancel", "POST", {});
@@ -332,6 +361,11 @@ describe("Pet Together Worker + local D1 integration", () => {
       ).bind(pairId).first<{tier_key:string;status:string}>();
       expect(refundedSubscription?.tier_key).toBe("free");
       expect(refundedSubscription?.status).toBe("refunded");
+      const refundedIntent = await env.DB.prepare(
+        "SELECT status, precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(refundedIntent?.status).toBe("revoked");
+      expect(refundedIntent?.precheckout_approved_at).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
