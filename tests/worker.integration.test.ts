@@ -114,6 +114,7 @@ it("rejects initData if the separately supplied Ed25519 signature field is alter
 });
 
 it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", async () => {
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   const userId = 987654322;
   const initData = new URLSearchParams(await signInitData(userId, true));
   initData.set("hash", "0".repeat(64));
@@ -150,6 +151,12 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   const safeDiagnosticJson = JSON.stringify(data.auth_diagnostics);
   expect(safeDiagnosticJson).not.toContain(BOT_TOKEN);
   expect(safeDiagnosticJson).not.toContain("0".repeat(64));
+  const safeLogJson = warnSpy.mock.calls.map(call => String(call[1])).join("\\n");
+  expect(safeLogJson).toContain('"token_whitespace_hmac"');
+  expect(safeLogJson).not.toContain(BOT_TOKEN);
+  expect(safeLogJson).not.toContain("0".repeat(64));
+  expect(safeLogJson).not.toContain("synthetic-ed25519-signature");
+  vi.restoreAllMocks();
   expect(authLogPayload).not.toContain(BOT_TOKEN);
   expect(authLogPayload).not.toContain("0".repeat(64));
 });
