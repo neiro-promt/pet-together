@@ -10,8 +10,8 @@ The repository contains a mobile Mini App prototype, a Cloudflare Worker API, D1
 
 ## Core principles
 - One shared pet for two people.
-- Ten genuinely distinct egg families and unique evolution paths.
-- Five evolution stages after the egg.
+- Ten distinct animal companions: fox, cat, rabbit, wolf, deer, dragon, raccoon, axolotl, penguin and turtle.
+- Five server progression stages after hatch, presented in a six-form visual evolution collection.
 - A 540-day intended free-path journey at the maximum free earning rate.
 - Shared pair-wide message limits: Free 1,000/day; Plus 1,500/day.
 - One point per ten eligible messages. A second pet after completing the first, with 2× points, is a planned feature and is not implemented yet.
@@ -37,7 +37,7 @@ The initial prototype is available in index.html. The full product baseline and 
 
 The mobile onboarding and shared egg-selection interface is in `index.html`. It uses Telegram Mini App `initData` and the Worker routes documented in [docs/MINI_APP_ONBOARDING_UI.md](docs/MINI_APP_ONBOARDING_UI.md). The page assumes the API is same-origin unless `window.PET_API_BASE` is configured before the app script. It must be hosted over HTTPS and opened inside Telegram.
 
-The shared pet room, daily progress dashboard, inventory/quest summaries and 3,000-point hatch reveal UI are documented in [docs/PET_ROOM_DASHBOARD.md](docs/PET_ROOM_DASHBOARD.md). Current creature visuals are placeholders pending production pixel-art assets.
+The shared pet room, daily progress dashboard, inventory/quest summaries and 3,000-point hatch reveal UI are documented in [docs/PET_ROOM_DASHBOARD.md](docs/PET_ROOM_DASHBOARD.md). The current creature roster and sprite atlas use the new ten-animal lineup; atlas art is a prototype and requires final production animation and wardrobe work.
 
 
 ## Engineering checks
