@@ -89,8 +89,14 @@ test("all inline Mini App scripts parse without syntax errors", () => {
   }
 });
 
-test("evolution sprite sheet contains all 50 creature-stage designs", () => {
-  const groups = [...evolutionSprites.matchAll(/<g\s+transform="translate\(\d+ (?:0|32|64|96|128)\)">/g)];
-  assert.equal(groups.length, 50);
-  assert.match(evolutionSprites, /viewBox="0 0 320 160"/);
+test("evolution sprite sheet contains all 60 designs for six visual forms", () => {
+  const groups = [...evolutionSprites.matchAll(/<g\\s+transform="translate\\(\\d+ (?:0|32|64|96|128|160)\\)">/g)];
+  assert.equal(groups.length, 60);
+  assert.match(evolutionSprites, /viewBox="0 0 320 192"/);
+});
+
+test("Mini App maps all ten new species keys and six visual stages", () => {
+  for (const key of ["foxling","owlcat","mossbun","shadowwolf","deerling","drakepup","raccoonix","axolup","penguinny","turtlizard"]) assert.ok(html.includes(key));
+  assert.match(html, /function visualEvolutionRow/);
+  assert.match(html, /background-size:1000% 600%/);
 });
