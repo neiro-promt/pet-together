@@ -178,14 +178,22 @@ async function createSocialRoomTicket(claims: Record<string, unknown>, secret: s
     .replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 }
 
-function decodeRoomTicketPayload(ticket: string): { room_id?: string } | null {
-  const payload = ticket.split(".")[0] || "";
-  if (!payload || payload.length > 2800) return null;
+async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{room_id:string;pet_id:string;nonce:string;exp:number}|null> {
+  if (!ticket || ticket.length > 3000) return null;
+  const parts = ticket.split(".");
+  if (parts.length !== 2) return null;
   try {
-    const normalized = payload.replaceAll("-","+").replaceAll("_","/");
-    const binary = atob(normalized + "=".repeat((4-normalized.length%4)%4));
-    const bytes = Uint8Array.from(binary,char=>char.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
+    const key = await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+    const normalized = parts[1].replaceAll("-","+").replaceAll("_","/");
+    const signature = Uint8Array.from(atob(normalized + "=".repeat((4-normalized.length%4)%4)),char=>char.charCodeAt(0));
+    const valid = await crypto.subtle.verify("HMAC",key,signature,new TextEncoder().encode(parts[0]));
+    if (!valid) return null;
+    const payload = parts[0].replaceAll("-","+").replaceAll("_","/");
+    const bytes = Uint8Array.from(atob(payload + "=".repeat((4-payload.length%4)%4)),char=>char.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    if (!claims || typeof claims.room_id!=="string" || typeof claims.pet_id!=="string" ||
+        typeof claims.nonce!=="string" || typeof claims.exp!=="number" || claims.exp<=Date.now()) return null;
+    return claims;
   } catch { return null; }
 }
 
@@ -586,9 +594,14 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/social/rooms/live" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       const ticket = url.searchParams.get("ticket") || "";
-      const claims = decodeRoomTicketPayload(ticket);
-      if (!claims?.room_id || typeof claims.room_id !== "string" || claims.room_id.length > 100) return json({ error: "invalid_room_ticket" }, 401);
       if (!env.SOCIAL_ROOMS || !env.ROOM_SESSION_SECRET || env.ROOM_SESSION_SECRET.length < 32) return json({ error: "realtime_not_configured" }, 503);
+      const claims = await verifySocialRoomTicket(ticket,env.ROOM_SESSION_SECRET);
+      if (!claims || claims.room_id.length > 100) return json({ error: "invalid_room_ticket" }, 401);
+      const now = Date.now();
+      const consumed = await env.DB.prepare(
+        "UPDATE social_room_session_tickets SET used_at = ? WHERE nonce_hash = ? AND room_id = ? AND pet_id = ? AND used_at IS NULL AND expires_at > ?"
+      ).bind(now,await sha256Hex(claims.nonce),claims.room_id,claims.pet_id,now).run();
+      if (!consumed.meta.changes) return json({ error: "room_ticket_already_used_or_expired" }, 401);
       const id = env.SOCIAL_ROOMS.idFromName("social-room:" + claims.room_id);
       const stub = env.SOCIAL_ROOMS.get(id);
       const forwarded = new Request("https://social-room.internal/ws?ticket=" + encodeURIComponent(ticket), request);
@@ -1014,6 +1027,8 @@ export default {
             "SELECT r.id, r.status, sp.display_name FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id JOIN social_pet_profiles sp ON sp.pet_id = m.pet_id WHERE m.room_id = ? AND m.pet_id = ? AND r.status = 'open'"
           ).bind(roomId,pet.id).first<{id:string;status:string;display_name:string}>();
           if (!roomMember) return json({ error: "room_membership_required" }, 403);
+          const nonce = crypto.randomUUID();
+          const expiresAt = Date.now() + 60000;
           const ticket = await createSocialRoomTicket({
             room_id: roomId,
             pet_id: pet.id,
@@ -1021,10 +1036,15 @@ export default {
             display_name: roomMember.display_name.slice(0,40),
             species_key: pet.hatched_at ? pet.species_key : null,
             stage_key: pet.stage_key,
-            exp: Date.now() + 60000,
-            nonce: crypto.randomUUID()
+            exp: expiresAt,
+            nonce
           },env.ROOM_SESSION_SECRET);
-          await env.DB.prepare("UPDATE social_room_members SET last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(now,roomId,pet.id).run();
+          await env.DB.batch([
+            env.DB.prepare("DELETE FROM social_room_session_tickets WHERE expires_at < ? OR used_at IS NOT NULL AND used_at < ?").bind(now-60000,now-86400000),
+            env.DB.prepare("INSERT INTO social_room_session_tickets (nonce_hash, room_id, pet_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
+              .bind(await sha256Hex(nonce),roomId,pet.id,expiresAt,now),
+            env.DB.prepare("UPDATE social_room_members SET last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(now,roomId,pet.id)
+          ]);
           const wsUrl = new URL("/api/social/rooms/live",request.url);
           wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
           wsUrl.searchParams.set("ticket",ticket);
