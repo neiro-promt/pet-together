@@ -21,6 +21,8 @@ interface Env {
   TELEGRAM_WEBHOOK_SECRET?: string;
   ROOM_SESSION_SECRET?: string;
   MODERATION_API_TOKEN?: string;
+  OWNER_TELEGRAM_ID?: string;
+  TELEGRAM_BOT_USERNAME?: string;
   SOCIAL_ROOMS: DurableObjectNamespace;
 }
 
@@ -235,6 +237,23 @@ async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{
         typeof claims.nonce!=="string" || typeof claims.exp!=="number" || claims.exp<=Date.now() || typeof claims.total_points!=="number") return null;
     return claims;
   } catch { return null; }
+}
+
+
+async function isPairPremium(env: Env, pairId: string, now = Date.now()): Promise<boolean> {
+  const ownerId = env.OWNER_TELEGRAM_ID || "";
+  const result = await env.DB.prepare(
+    "SELECT 1 AS active WHERE EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key='plus' AND s.status='active' AND s.expires_at > ?) OR (? <> '' AND EXISTS (SELECT 1 FROM pair_members pm WHERE pm.pair_id = ? AND pm.telegram_user_id = ?)) OR EXISTS (SELECT 1 FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?))"
+  ).bind(pairId,now,ownerId,pairId,ownerId,pairId,now).first();
+  return Boolean(result);
+}
+const PREMIUM_DURATIONS: Record<string, number | null> = {"7d":7,"14d":14,"30d":30,"90d":90,"180d":180,"365d":365,forever:null};
+const PREMIUM_CATEGORIES = ["friends","testers","moderators","partners","bloggers","developers","custom"];
+async function ensureConfiguredOwner(env: Env, telegramUserId: string): Promise<boolean> {
+  const configured = env.OWNER_TELEGRAM_ID || "";
+  if (!configured || telegramUserId !== configured) return false;
+  await env.DB.prepare("INSERT OR IGNORE INTO project_owners (telegram_user_id, created_at) VALUES (?, ?)").bind(configured,Date.now()).run();
+  return Boolean(await env.DB.prepare("SELECT 1 FROM project_owners WHERE telegram_user_id=?").bind(configured).first());
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -882,6 +901,97 @@ export default {
         }, 429);
         response.headers.set("retry-after", String(rateLimit.retryAfterSeconds));
         return response;
+      }
+
+
+      if (url.pathname.startsWith("/premium/owner/")) {
+        if (!await ensureConfiguredOwner(env,user.id)) return json({error:"owner_only"},403);
+        if (url.pathname === "/premium/owner/overview" && request.method === "GET") {
+          const now=Date.now();
+          const [active,history,invites,stats]=await Promise.all([
+            env.DB.prepare("SELECT id,telegram_user_id,category,source,granted_at,expires_at,revoked_at,revoked_reason,grant_note FROM premium_user_grants WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY granted_at DESC LIMIT 200").bind(now).all(),
+            env.DB.prepare("SELECT id,action,actor_telegram_user_id,target_telegram_user_id,category,duration_key,grant_id,invite_id,note,created_at FROM premium_audit_log ORDER BY created_at DESC LIMIT 100").all(),
+            env.DB.prepare("SELECT i.id,i.code_label,i.category,i.duration_key,i.max_uses,i.used_count,i.expires_at,i.revoked_at,i.created_at,(SELECT COUNT(*) FROM premium_invite_claims c WHERE c.invite_id=i.id) AS claims FROM premium_invites i ORDER BY i.created_at DESC LIMIT 100").all(),
+            env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_user_grants WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)) AS active_gifts,(SELECT COUNT(*) FROM premium_invites WHERE revoked_at IS NULL AND expires_at>? AND used_count<max_uses) AS live_invites,(SELECT COUNT(*) FROM premium_invite_claims) AS total_claims,(SELECT COUNT(*) FROM premium_audit_log) AS audit_events").bind(now,now).first()
+          ]);
+          return json({owner:true,premium:{active:active.results,history:history.results,invites:invites.results,stats}});
+        }
+        if (url.pathname === "/premium/owner/grant" && request.method === "POST") {
+          const parsed=await readBoundedJson(request); if(!parsed.ok)return json({error:parsed.error},parsed.status);
+          const target=String(parsed.value?.telegram_user_id||""), duration=String(parsed.value?.duration||""), category=String(parsed.value?.category||"custom");
+          const note=typeof parsed.value?.note==="string"?parsed.value.note.trim().slice(0,240):"";
+          if(!/^\d{5,20}$/.test(target)||!Object.hasOwn(PREMIUM_DURATIONS,duration)||!PREMIUM_CATEGORIES.includes(category)||target===env.OWNER_TELEGRAM_ID)return json({error:"invalid_premium_grant"},400);
+          const now=Date.now(), grantId=crypto.randomUUID(), days=PREMIUM_DURATIONS[duration], expiresAt=days===null?null:now+days*86400000;
+          await env.DB.batch([
+            env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason='superseded' WHERE telegram_user_id=? AND source='gift' AND revoked_at IS NULL").bind(now,target),
+            env.DB.prepare("INSERT INTO premium_user_grants (id,telegram_user_id,source,category,granted_by,granted_at,expires_at,grant_note) VALUES (?,?,'gift',?,?,?,?,?)").bind(grantId,target,category,user.id,now,expiresAt,note),
+            env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,duration_key,grant_id,note,created_at) VALUES (?,'grant',?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,target,category,duration,grantId,note,now)
+          ]);
+          return json({ok:true,grant_id:grantId,telegram_user_id:target,expires_at:expiresAt},201);
+        }
+        if (url.pathname === "/premium/owner/invites" && request.method === "POST") {
+          const parsed=await readBoundedJson(request); if(!parsed.ok)return json({error:parsed.error},parsed.status);
+          const duration=String(parsed.value?.duration||""),category=String(parsed.value?.category||"custom"),maxUses=Number(parsed.value?.max_uses),life=Number(parsed.value?.invite_expires_days||30);
+          const note=typeof parsed.value?.note==="string"?parsed.value.note.trim().slice(0,240):"";
+          if(!Object.hasOwn(PREMIUM_DURATIONS,duration)||!PREMIUM_CATEGORIES.includes(category)||!Number.isSafeInteger(maxUses)||maxUses<1||maxUses>500||!Number.isSafeInteger(life)||life<1||life>365)return json({error:"invalid_premium_invite"},400);
+          const bytes=crypto.getRandomValues(new Uint8Array(24)),code=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+          const id=crypto.randomUUID(),now=Date.now(),expires=now+life*86400000;
+          await env.DB.batch([
+            env.DB.prepare("INSERT INTO premium_invites (id,code_hash,code_label,category,duration_key,max_uses,used_count,expires_at,created_by,created_at,note) VALUES (?,?,?,?,?,?,0,?,?,?,?)").bind(id,await sha256Hex(code),code.slice(0,8),category,duration,maxUses,expires,user.id,now,note),
+            env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,category,duration_key,invite_id,note,created_at) VALUES (?,'invite_created',?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,category,duration,id,note,now)
+          ]);
+          const bot=(env.TELEGRAM_BOT_USERNAME||"").replace(/^@/,"");
+          return json({ok:true,invite_id:id,code,invite_url:bot?"https://t.me/"+bot+"?startapp=premium_"+code:null,max_uses:maxUses,expires_at:expires},201);
+        }
+        if (url.pathname === "/premium/owner/invites/revoke" && request.method === "POST") {
+          const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
+          const id=String(parsed.value?.invite_id||""),now=Date.now();
+          const changed=await env.DB.prepare("UPDATE premium_invites SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,id).run();
+          if(!changed.meta.changes)return json({error:"invite_not_active"},404);
+          await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,invite_id,note,created_at) VALUES (?,'invite_revoked',?,?,'Owner revoked invitation',?)").bind(crypto.randomUUID(),user.id,id,now).run();
+          return json({ok:true});
+        }
+        if (url.pathname === "/premium/owner/grants/revoke" && request.method === "POST") {
+          const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
+          const id=String(parsed.value?.grant_id||""),reason=typeof parsed.value?.reason==="string"?parsed.value.reason.trim().slice(0,240):"Owner revoked gift Premium",now=Date.now();
+          const grant=await env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason=? WHERE id=? AND source='gift' AND revoked_at IS NULL RETURNING telegram_user_id,category").bind(now,reason,id).first();
+          if(!grant)return json({error:"active_gift_grant_not_found"},404);
+          await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,grant_id,note,created_at) VALUES (?,'revoke',?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,grant.telegram_user_id,grant.category,id,reason,now).run();
+          return json({ok:true});
+        }
+        if (url.pathname === "/premium/owner/users" && request.method === "GET") {
+          const target=url.searchParams.get("telegram_id")||"";if(!/^\d{5,20}$/.test(target))return json({error:"valid_telegram_id_required"},400);
+          const [history,active]=await Promise.all([
+            env.DB.prepare("SELECT id,source,category,granted_at,expires_at,revoked_at FROM premium_user_grants WHERE telegram_user_id=? ORDER BY granted_at DESC LIMIT 50").bind(target).all(),
+            env.DB.prepare("SELECT id,expires_at FROM premium_user_grants WHERE telegram_user_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY granted_at DESC LIMIT 1").bind(target,Date.now()).first()
+          ]);
+          return json({telegram_user_id:target,is_owner:target===env.OWNER_TELEGRAM_ID,active_gift:active||null,history:history.results});
+        }
+        return json({error:"owner_route_not_found"},404);
+      }
+
+      if (url.pathname === "/premium/invite/claim" && request.method === "POST") {
+        const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
+        const code=typeof parsed.value?.code==="string"?parsed.value.code:"";
+        if(code.length<20||code.length>100)return json({error:"invalid_premium_invite_code"},400);
+        const hash=await sha256Hex(code),now=Date.now(),claimId=crypto.randomUUID();
+        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first();
+        if(!invite)return json({error:"premium_invite_unavailable"},404);
+        const days=PREMIUM_DURATIONS[invite.duration_key],expires=days===null?null:now+days*86400000,grantId=crypto.randomUUID();
+        try {
+          const results=await env.DB.batch([
+            env.DB.prepare("INSERT INTO premium_invite_claims (id,invite_id,telegram_user_id,claimed_at) SELECT ?,i.id,?,? FROM premium_invites i WHERE i.code_hash=? AND i.revoked_at IS NULL AND i.expires_at>? AND i.used_count<i.max_uses AND NOT EXISTS (SELECT 1 FROM premium_invite_claims c WHERE c.invite_id=i.id AND c.telegram_user_id=?)").bind(claimId,user.id,now,hash,now,user.id),
+            env.DB.prepare("INSERT INTO premium_user_grants (id,telegram_user_id,source,category,granted_by,granted_at,expires_at,grant_note) SELECT ?,?, 'gift',i.category,i.created_by,?,?, 'Accepted Premium invitation' FROM premium_invite_claims c JOIN premium_invites i ON i.id=c.invite_id WHERE c.id=? AND c.telegram_user_id=?").bind(grantId,user.id,now,expires,claimId,user.id),
+            env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,duration_key,grant_id,invite_id,note,created_at) SELECT ?,'invite_claimed',?,?,i.category,i.duration_key,?,i.id,'Invitation accepted',? FROM premium_invite_claims c JOIN premium_invites i ON i.id=c.invite_id WHERE c.id=? AND c.telegram_user_id=?").bind(crypto.randomUUID(),user.id,user.id,grantId,now,claimId,user.id)
+          ]);
+          if(!results[0].meta.changes||!results[1].meta.changes)return json({error:"premium_invite_unavailable_or_already_used"},409);
+        } catch { return json({error:"premium_invite_unavailable_or_already_used"},409); }
+        return json({ok:true,grant_id:grantId,expires_at:expires,category:"gift"},201);
+      }
+      if (url.pathname === "/premium/status" && request.method === "GET") {
+        const owner=await ensureConfiguredOwner(env,user.id);
+        const grant=await env.DB.prepare("SELECT id,expires_at FROM premium_user_grants WHERE telegram_user_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY CASE WHEN expires_at IS NULL THEN 0 ELSE 1 END,expires_at DESC LIMIT 1").bind(user.id,Date.now()).first();
+        return json({owner,gift_premium:Boolean(grant),gift_expires_at:grant?.expires_at||null});
       }
 
       if (url.pathname === "/api/pair/create" && request.method === "POST") {
@@ -1919,8 +2029,7 @@ export default {
         const subscription = await env.DB.prepare(
           "SELECT tier_key, status, expires_at, payer_telegram_user_id, auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ?"
         ).bind(membership!.pair_id).first<Record<string, unknown>>();
-        const plusActive = subscription?.tier_key === "plus" && subscription?.status === "active" &&
-          Number(subscription.expires_at || 0) > Date.now();
+        const plusActive = await isPairPremium(env,membership!.pair_id);
         return json({
           pet: pet ? {
             id: pet.id,
@@ -1941,6 +2050,7 @@ export default {
           },
           subscription: {
             tier: plusActive ? "plus" : "free",
+            source: (await ensureConfiguredOwner(env,user.id)) ? "owner" : (plusActive && subscription?.tier_key !== "plus" ? "gift" : (plusActive ? "paid" : "free")),
             status: plusActive ? "active" : "inactive",
             expires_at: plusActive ? subscription?.expires_at : null,
             is_payer: plusActive && subscription?.payer_telegram_user_id === user.id,
