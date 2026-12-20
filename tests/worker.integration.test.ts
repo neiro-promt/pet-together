@@ -269,6 +269,24 @@ describe("Telegram token whitespace and encoding diagnostics", () => {
     const base64Diagnostics = await inspectTelegramTokenCandidates(base64Encoded, dataCheckString, hash, false);
     expect(base64Diagnostics.base64_decoded_once_hmac_match).toBe(true);
     expect(base64Diagnostics.original_hmac_match).toBe(false);
+
+    const doublePercentEncoded = encodeURIComponent(encodeURIComponent(cleanToken));
+    const doublePercentDiagnostics = await inspectTelegramTokenCandidates(doublePercentEncoded, dataCheckString, hash, false);
+    expect(doublePercentDiagnostics.percent_decoded_twice_hmac_match).toBe(true);
+
+    const doubleBase64Encoded = btoa(btoa(cleanToken));
+    const doubleBase64Diagnostics = await inspectTelegramTokenCandidates(doubleBase64Encoded, dataCheckString, hash, false);
+    expect(doubleBase64Diagnostics.base64_decoded_twice_hmac_match).toBe(true);
+  });
+
+  it("detects Unicode normalization differences without changing the original token", async () => {
+    const normalizedToken = "synthetic-café";
+    const decomposedToken = "synthetic-cafe\\u0301";
+    const hash = await hashForToken(normalizedToken);
+    const diagnostics = await inspectTelegramTokenCandidates(decomposedToken, dataCheckString, hash, false);
+    expect(diagnostics.token_has_non_ascii).toBe(true);
+    expect(diagnostics.nfc_hmac_match).toBe(true);
+    expect(diagnostics.original_hmac_match).toBe(false);
   });
 
   it("keeps the original HMAC result authoritative even when a diagnostic copy would match", async () => {
