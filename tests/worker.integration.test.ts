@@ -828,13 +828,19 @@ describe("Pet Together Worker + local D1 integration", () => {
     const now = Date.now();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_star_crown', ?, 'grant')").bind(pairId,now),
-      env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'room_cloud_nook', ?, 'grant')").bind(pairId,now)
+      env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'room_cloud_nook', ?, 'grant')").bind(pairId,now),
+      env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_red_tee', ?, 'grant')").bind(pairId,now),
+      env.DB.prepare("INSERT INTO pair_inventory (pair_id, item_id, acquired_at, source) VALUES (?, 'acc_blue_jeans', ?, 'grant')").bind(pairId,now)
     ]);
     const equipped = await api(710030201, "/api/pair/wardrobe/equip", "POST", { slot_key: "head", item_id: "acc_star_crown" });
     expect(equipped.response.status).toBe(200);
+    const shirt = await api(710030201, "/api/pair/wardrobe/equip", "POST", { slot_key: "body", item_id: "acc_red_tee" });
+    expect(shirt.response.status).toBe(200);
+    const wrongSlot = await api(710030201, "/api/pair/wardrobe/equip", "POST", { slot_key: "head", item_id: "acc_red_tee" });
+    expect(wrongSlot.response.status).toBe(400);
     const wardrobe = await api(710030202, "/api/pair/wardrobe", "GET");
     expect(wardrobe.response.status).toBe(200);
-    expect(wardrobe.data.equipped).toEqual(expect.arrayContaining([expect.objectContaining({slot_key:"head",item_id:"acc_star_crown"})]));
+    expect(wardrobe.data.equipped).toEqual(expect.arrayContaining([expect.objectContaining({slot_key:"head",item_id:"acc_star_crown"}),expect.objectContaining({slot_key:"body",item_id:"acc_red_tee"})]));
     const rejected = await api(710030201, "/api/pair/wardrobe/equip", "POST", { slot_key: "head", item_id: "not_owned_hat" });
     expect(rejected.response.status).toBe(403);
     const room = await api(710030201, "/api/pair/room", "POST", { room_theme: "cloud_nook", placed_items: ["room_cloud_nook"] });
