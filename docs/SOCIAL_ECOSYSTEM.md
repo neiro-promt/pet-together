@@ -33,6 +33,10 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/social/rooms/{id}` | GET | Read room snapshot, occupants and recent events |
 | `/api/social/parties` | GET/POST | List and create Premium parties |
 | `/api/social/clubs` | GET/POST | List public clubs and create a Premium club |
+| `/api/federation/authorize` | POST | Owner-approved one-time code for a registered app |
+| `/api/federation/token` | POST | Exchange code with client credentials |
+| `/api/federation/pet` | GET | Read only the granted pet profile scope |
+| `/api/federation/revoke` | POST | Revoke this pet's app tokens |
 
 Room presence currently uses a 90-second heartbeat window, refreshed when the room snapshot is fetched. The current client refreshes social data on opening and after actions. This is a working REST foundation, **not yet continuous multiplayer**: WebSocket movement, reconnect replay and server-authoritative game simulation are a subsequent phase.
 
@@ -71,7 +75,7 @@ A bot from another developer is **not** trusted with direct database access and 
 6. API calls use bearer tokens and scopes such as `pet.profile.read`, `pet.presence.read`, `social.invite.create`. Tokens can be revoked by the player.
 7. Only allow-listed profile fields are returned. No Telegram user IDs, pair chat IDs, message history, private pair progress or hidden pre-hatch species are disclosed.
 
-**Important:** this migration establishes the federation data model only. App registration, authorization UI, code exchange, token introspection/revocation endpoints and developer docs are not yet implemented. Cross-bot federation is not live and must not be advertised as available.
+**Important:** this migration establishes the federation data model only. An initial OAuth-style exchange is now implemented in source: `/api/federation/authorize` requires signed Mini App auth and an explicit `approve: true`; `/api/federation/token` verifies the app secret, exact redirect URI and single-use five-minute code; `/api/federation/pet` returns only the approved profile scope; `/api/federation/revoke` lets the owner revoke app tokens. App registration is still operator-provisioned in D1, and developer onboarding, consent screens, additional scopes, webhook delivery and production partner testing remain outstanding. Cross-bot federation is not live until deployment and partner validation.
 
 ## Real-time architecture target
 
