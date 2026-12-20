@@ -65,6 +65,16 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .room-plant{position:absolute;right:30px;top:8px;font-size:24px;filter:drop-shadow(2px 2px #30243c)}
 .pet-avatar{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:76px;line-height:1;filter:drop-shadow(4px 5px 0 #21182d);image-rendering:pixelated;animation:petBob 2.8s steps(4,end) infinite}
 .pet-avatar.egg{font-size:82px;animation:eggBob 2s steps(4,end) infinite}
+.pet-wear-layer{position:absolute;z-index:3;display:block;font-size:18px;line-height:1;filter:drop-shadow(1px 2px 0 #21182d);pointer-events:none}
+.pet-wear-head{left:28px;top:-8px}.pet-wear-neck{left:29px;bottom:5px}.pet-wear-back{right:-9px;top:24px}.pet-wear-face{right:4px;top:18px}.pet-wear-effect{right:-13px;top:-12px;font-size:14px}
+.wardrobe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.wardrobe-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #ffffff20;border-radius:12px;background:#ffffff09;font-size:11px}
+.wardrobe-item small{display:block;color:var(--muted);font-size:9px;margin-top:3px}
+.wardrobe-item button{border:1px solid #a68bb9;background:#51466e;color:#fff;border-radius:9px;padding:6px 8px;font-size:10px}
+.pet-room.theme-cloud_nook{background-image:linear-gradient(#ffffff16 1px,transparent 1px),linear-gradient(90deg,#ffffff16 1px,transparent 1px),linear-gradient(180deg,#708bb5,#4f6b94 72%,#a7c7d4 72%,#779eaa)}
+.pet-room.theme-cloud_nook .room-window{background:linear-gradient(#9bd4ef,#fff1ce);border-color:#d5e7f2}
+.pet-room.theme-cloud_nook .room-shelf{background:#d9c9ad}
+.pet-room.theme-cloud_nook .room-plant{filter:drop-shadow(0 0 5px #fff)}
 .pet-avatar.creature-sprite{transform-origin:50% 85%;animation:petBreath 3.6s steps(4,end) infinite;cursor:pointer}
 .pet-avatar.creature-sprite.pet-happy{animation:petHappy .72s steps(5,end) 2}
 .pet-avatar.creature-sprite.pet-sleepy{animation:petSleep 5s steps(4,end) infinite;filter:drop-shadow(3px 4px 0 #21182d) brightness(.82)}
@@ -147,7 +157,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
   <div class="plus-actions"><button class="primary-btn" id="buyPlus">Подключить Plus · 200 ⭐ / 30 дней</button><button class="mini-btn hidden" id="cancelPlus">Отменить автопродление</button></div>
   <p class="pet-sub">Одну подписку оплачивает один участник — Plus получают оба. Продление каждые 30 дней можно отменить.</p>
  </div>
- <div class="pet-panel"><h3 class="pet-section-title">🎒 Наш инвентарь</h3><div class="pet-list" id="petInventory"><div class="pet-list-item">Пока здесь пусто.<small>Украшения и предметы появятся по мере игры.</small></div></div></div>
+ <div class="pet-panel"><h3 class="pet-section-title">🎒 Наш инвентарь</h3><div class="pet-list" id="petInventory"><div class="pet-list-item">Пока здесь пусто.<small>Украшения и предметы появятся по мере игры.</small></div></div><h3 class="pet-section-title" style="margin-top:14px">🧢 Гардероб питомца</h3><p class="pet-sub">Одежда и аксессуары — отдельные слои поверх любого этапа эволюции. Предметы общие для вашей пары.</p><div id="petWardrobe" class="wardrobe-grid"><div class="pet-list-item">Загружаем гардероб…</div></div></div>
  <div class="pet-panel"><h3 class="pet-section-title">📜 Совместные задания</h3><div class="pet-list" id="petQuests"><div class="pet-list-item">Загружаем задания…</div></div></div>
 </section>
 <div class="hatch-overlay" id="hatchOverlay" role="dialog" aria-modal="true" aria-labelledby="hatchTitle">
@@ -314,7 +324,41 @@ function renderQuests(quests,subscription){
   node.append(card);
  });
 }
-async function loadPetDashboard(){
+async const wardrobeSlots={acc_star_crown:"head",acc_scarf_sky:"neck",fx_fireflies:"effect"};
+const wardrobeGlyphs={acc_star_crown:"👑",acc_scarf_sky:"🧣",fx_fireflies:"✨"};
+function paintWardrobe(equipped){
+ const avatar=$("petAvatar");
+ avatar.querySelectorAll(".pet-wear-layer").forEach(n=>n.remove());
+ (equipped||[]).forEach(item=>{
+  const slot=item.slot_key;
+  const layer=document.createElement("span");
+  layer.className="pet-wear-layer pet-wear-"+slot;
+  layer.textContent=wardrobeGlyphs[item.item_id]||"✦";
+  layer.setAttribute("aria-label",item.title||"Аксессуар");
+  avatar.append(layer);
+ });
+}
+async function renderWardrobe(items,equipped){
+ const root=$("petWardrobe");root.replaceChildren();
+ const wearable=(items||[]).filter(item=>wardrobeSlots[item.item_id]);
+ const current=new Map((equipped||[]).map(item=>[item.slot_key,item.item_id]));
+ if(!wearable.length){
+  const empty=document.createElement("div");empty.className="pet-list-item";empty.textContent="Пока нет надетых вещей.";
+  const hint=document.createElement("small");hint.textContent="Заработанные или купленные аксессуары появятся здесь.";empty.append(hint);root.append(empty);
+ }else{
+  wearable.forEach(item=>{
+   const slot=wardrobeSlots[item.item_id],card=document.createElement("div");card.className="wardrobe-item";
+   const info=document.createElement("div");info.textContent=(wardrobeGlyphs[item.item_id]||"✦")+" "+item.title;
+   const meta=document.createElement("small");meta.textContent=slot==="head"?"Голова":slot==="neck"?"Шея":"Эффект";info.append(meta);
+   const button=document.createElement("button");button.textContent=current.get(slot)===item.item_id?"Надето":"Надеть";
+   button.disabled=current.get(slot)===item.item_id;
+   button.addEventListener("click",async()=>{try{await api("/pair/wardrobe/equip","POST",{slot_key:slot,item_id:item.item_id});await loadPetDashboard();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+   card.append(info,button);root.append(card);
+  });
+ }
+ paintWardrobe(equipped);
+}
+function loadPetDashboard(){
  try{
   const [progress,inventory,quests,room]=await Promise.all([
    api("/pair/progress"),api("/pair/inventory"),api("/pair/quests"),api("/pair/room")
