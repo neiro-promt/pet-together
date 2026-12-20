@@ -1061,13 +1061,12 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const auth = await authenticate(request, env);
       if (!auth.user) {
-        // Logs contain only safe metadata and boolean HMAC comparisons. Keep
-        // token-specific diagnostics out of the client-facing HTTP response.
+        // Diagnostics contain only lengths, flags, and HMAC match booleans;
+        // never include the token, initData, or received/calculated HMAC values.
         console.warn("telegram_webapp_auth_failed", JSON.stringify(auth.diagnostics));
-        const { token_whitespace_hmac: _tokenWhitespaceHmac, ...clientDiagnostics } = auth.diagnostics;
         return json({
           error: "unauthorized", auth_reason: auth.reason,
-          auth_diagnostics: clientDiagnostics,
+          auth_diagnostics: auth.diagnostics,
           message: "Telegram session is missing, invalid, or expired."
         }, 401);
       }
