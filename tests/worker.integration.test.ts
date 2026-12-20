@@ -1370,8 +1370,17 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(profileA.data.profile.pet_id,profileB.data.profile.pet_id).first<{friendship_level:number;shared_minutes:number}>();
     expect(friendshipProgress?.shared_minutes).toBe(5);
     expect(friendshipProgress?.friendship_level).toBe(1);
+    const guestTicket = await api(710020201, "/api/social/rooms/session", "POST", { room_id: room.data.room_id });
+    expect(guestTicket.response.status).toBe(200);
+    const guestSocketResponse = await exports.default.fetch(new Request(guestTicket.data.websocket_url.replace(/^wss:/, "https:"), { headers: { Upgrade: "websocket" } }));
+    expect(guestSocketResponse.status).toBe(101);
+    const guestSocket = (guestSocketResponse as Response & { webSocket?: WebSocket }).webSocket as (WebSocket & { accept: () => void }) | undefined;
+    expect(guestSocket).toBeTruthy();
+    guestSocket!.accept();
     const kicked = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "kick" });
     expect(kicked.response.status).toBe(200);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(guestSocket!.readyState).toBe(WebSocket.CLOSED);
     const kickedMembership = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first();
     expect(kickedMembership).toBeNull();
 
