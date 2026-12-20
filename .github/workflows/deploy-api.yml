@@ -1,16 +1,6 @@
 name: Deploy Rinumi API to Cloudflare
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "migrations/**"
-      - "wrangler.toml"
-      - "package.json"
-      - "package-lock.json"
-      - "scripts/**"
-      - ".github/workflows/deploy-api.yml"
   workflow_dispatch:
 
 concurrency:
@@ -19,6 +9,8 @@ concurrency:
 
 jobs:
   deploy-api:
+    if: github.ref == 'refs/heads/main'
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,4 +50,4 @@ jobs:
           set -euo pipefail
           response="$(curl --retry 5 --retry-delay 2 --retry-all-errors --fail --silent --show-error https://pet-together-api.yar-kry888.workers.dev/health)"
           echo "$response"
-          echo "$response" | grep -F '"revision":"auth-hmac-signature-countercheck-2026-12-20-03'
+          echo "$response" | grep -F '"revision":"auth-token-whitespace-hmac-2026-12-20-09'
