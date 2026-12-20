@@ -172,12 +172,12 @@ test("diagnostic HMAC candidates never control authorization when PR #1 source i
   assert.equal(index.parseDiagnostics.length,0); assert.equal(helper.parseDiagnostics.length,0);
   const fn=index.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==="verifyTelegramInitData");
   assert.ok(fn?.body);
-  const names=["original_hmac_match","trimmed_hmac_match","bom_stripped_hmac_match","trimmedHmacMatch","bomStrippedHmacMatch"];
-  const conditions=[];
-  const visit=n=>{if(ts.isIfStatement(n))conditions.push(n.expression);if(ts.isConditionalExpression(n))conditions.push(n.condition);if(ts.isSwitchStatement(n))conditions.push(n.expression);ts.forEachChild(n,visit);};
-  visit(fn.body);
-  for(const c of conditions)for(const name of names)assert.equal(c.getText(index).includes(name),false,"auth condition references "+name);
+  const candidateNames=["original_hmac_match","trimmed_hmac_match","bom_stripped_hmac_match","originalHmacMatch","trimmedHmacMatch","bomStrippedHmacMatch"];
+  const authFunctionText=fn.getText(index);
+  for(const name of candidateNames)assert.equal(authFunctionText.includes(name),false,"diagnostic-only candidate appears in authorization function: "+name);
   assert.match(helperText,/originalHmacMatch:\s*boolean/);
-  assert.match(helperText,/originalHmacMatch,\s*trimmedHmacMatch,\s*bomStrippedHmacMatch/);
+  assert.match(helperText,/original_hmac_match:\s*originalHmacMatch/);
+  assert.match(helperText,/trimmed_hmac_match:\s*trimmedHmacMatch/);
+  assert.match(helperText,/bom_stripped_hmac_match:\s*bomStrippedHmacMatch/);
   assert.doesNotMatch(helperText,/return\s*\{[^}]*user\s*:/s);
 });
