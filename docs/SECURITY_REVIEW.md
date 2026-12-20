@@ -59,3 +59,8 @@ This document records the current security controls and the remaining production
 ## Egg confirmation race hardening
 
 The second participant's egg confirmation now inserts the pet first from a guarded pending selection and only then marks that selection confirmed if the exact inserted pet exists. The two writes are batched atomically, and both affected-row counts are checked explicitly. A no-op SQL statement does not itself roll back a D1 batch, so the handler does not assume that batch success means every conditional write changed a row. A concurrent duplicate-confirmation integration test asserts one pet and one confirmed selection.
+
+
+## Atomic abuse-report quota
+
+The five-reports-per-rolling-24-hour limit is enforced by a single conditional `INSERT ... SELECT` statement. It does not rely on a separate count-then-insert sequence, which could be exceeded by concurrent requests. Worker integration coverage submits six reports concurrently after four existing reports and asserts that exactly one succeeds.
