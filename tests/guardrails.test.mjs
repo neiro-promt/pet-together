@@ -190,9 +190,9 @@ test("social realtime rooms use signed tickets and hibernatable WebSocket state"
 test("social moderation and gifting use mobile-safe dialogs with explicit gift confirmation", () => {
   assert.match(html, /<dialog class="app-dialog" id="appDialog"/);
   assert.match(html, /async function showAppDialog/);
-  assert.doesNotMatch(html, /\\bprompt\\s*\\(/);
-  assert.match(html, /dialog\\.returnValue=""/);
-  assert.match(html, /Отправить подарок\\?/);
+  assert.doesNotMatch(html, /\bprompt\s*\(/);
+  assert.match(html, /dialog\.returnValue=""/);
+  assert.match(html, /Отправить подарок\?/);
   assert.match(html, /confirmText:"Отправить подарок"/);
 });
 
