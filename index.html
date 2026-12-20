@@ -515,7 +515,7 @@ let socialRoomReconnectAttempts=0;
 let socialRoomParticipants=new Map();
 let socialRoomManualClose=false;
 const socialSpeciesColumns={foxling:0,owlcat:1,mossbun:2,shadowwolf:3,deerling:4,drakepup:5,raccoonix:6,axolup:7,penguinny:8,turtlizard:9};
-const socialStageRows={egg:0,baby:0,grown_baby:1,young:2,teen:3,adult:4,legendary:5,ancient:5};
+function socialEvolutionRow(points){const n=Number(points||0);if(n<8100)return 0;if(n<13200)return 1;if(n<23400)return 2;if(n<33600)return 3;if(n<43800)return 4;return 5;}
 function drawSocialRoom(){
  const root=$("socialRoomStage");if(!root)return;
  root.replaceChildren();
@@ -526,7 +526,7 @@ function drawSocialRoom(){
   const sprite=document.createElement("span");
   if(p.species_key&&socialSpeciesColumns[p.species_key]!==undefined){
    sprite.className="social-pet-sprite";
-   const col=socialSpeciesColumns[p.species_key],row=socialStageRows[p.stage_key]??0;
+   const col=socialSpeciesColumns[p.species_key],row=socialEvolutionRow(p.total_points);
    sprite.style.backgroundPosition=(col*100/9)+"% "+(row*100/5)+"%";
   }else{sprite.className="social-pet-sprite";sprite.textContent="🥚";sprite.style.backgroundImage="none";sprite.style.fontSize="27px";}
   token.append(sprite);
