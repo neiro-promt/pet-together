@@ -179,10 +179,15 @@ describe("Pet Together Worker + local D1 integration", () => {
         })
       }));
       expect(preCheckout.status).toBe(200);
-      // Once Telegram approved pre-checkout, webhook delivery may arrive after the local invoice timeout.
+      const approvedIntent = await env.DB.prepare(
+        "SELECT precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ?"
+      ).bind(pairId).first<{precheckout_approved_at:number|null}>();
+      expect(Number(approvedIntent?.precheckout_approved_at || 0)).toBeGreaterThan(0);
+      // A paid webhook must still reconcile if the Mini App revokes the local
+      // invoice after Telegram has already approved pre-checkout.
       await env.DB.prepare(
-        "UPDATE plus_invoice_intents SET expires_at = ? WHERE pair_id = ?"
-      ).bind(Date.now() - 1, pairId).run();
+        "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ?, expires_at = ? WHERE pair_id = ?"
+      ).bind(Date.now(), Date.now() - 1, pairId).run();
 
       const paymentResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
@@ -209,6 +214,11 @@ describe("Pet Together Worker + local D1 integration", () => {
         })
       }));
       expect(paymentResponse.status).toBe(200);
+      const reconciledIntent = await env.DB.prepare(
+        "SELECT status, precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ?"
+      ).bind(pairId).first<{status:string;precheckout_approved_at:number|null}>();
+      expect(reconciledIntent?.status).toBe("active");
+      expect(Number(reconciledIntent?.precheckout_approved_at || 0)).toBeGreaterThan(0);
       const subscription = await env.DB.prepare(
         "SELECT tier_key, status, payer_telegram_user_id, expires_at FROM pair_subscriptions WHERE pair_id = ?"
       ).bind(pairId).first<any>();
@@ -305,6 +315,65 @@ describe("Pet Together Worker + local D1 integration", () => {
       ).bind(pairId).first<{tier_key:string;status:string}>();
       expect(refundedSubscription?.tier_key).toBe("free");
       expect(refundedSubscription?.status).toBe("refunded");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not grant Plus for a revoked invoice that never passed Telegram pre-checkout", async () => {
+    const userA = 710009921;
+    const userB = 710009922;
+    const chatId = -100710009921;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    let payload = "";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/createInvoiceLink")) {
+        payload = String((JSON.parse(String(init?.body || "{}")) as any).payload || "");
+        return new Response(JSON.stringify({ ok: true, result: "https://t.me/$revoked_invoice" }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      throw new Error("Unexpected Telegram API request: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const invoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(invoice.response.status).toBe(200);
+      expect(payload.length).toBeGreaterThan(10);
+      await env.DB.prepare(
+        "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ? WHERE pair_id = ?"
+      ).bind(Date.now(), pairId).run();
+
+      const paymentResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009923,
+          message: {
+            message_id: 923,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            successful_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: payload,
+              telegram_payment_charge_id: "revoked-unapproved-charge-710009923",
+              is_recurring: false,
+              is_first_recurring: true,
+              subscription_expiration_date: Math.floor(Date.now() / 1000) + 2592000
+            }
+          }
+        })
+      }));
+      expect(paymentResponse.status).toBe(400);
+      const transaction = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM payment_transactions WHERE telegram_payment_charge_id = ?"
+      ).bind("revoked-unapproved-charge-710009923").first<{count:number}>();
+      expect(transaction?.count).toBe(0);
     } finally {
       vi.unstubAllGlobals();
     }
