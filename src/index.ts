@@ -915,6 +915,8 @@ export default {
           if (!title || title.length > 40 || !["cozy","beach","disco","space","forest","winter","halloween","birthday","picnic"].includes(theme) || !Number.isInteger(capacity) || capacity < 2 || capacity > 24) return json({ error: "invalid_room_settings" }, 400);
           const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
           if (visibility === "private" && !active) return json({ error: "premium_required" }, 403);
+          const premiumThemes = ["disco","space","halloween","birthday"];
+          if (!active && (capacity > 8 || premiumThemes.includes(theme))) return json({ error: "premium_required" }, 403);
           const owned = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_rooms WHERE owner_pet_id = ? AND status = 'open'").bind(pet.id).first<{n:number}>();
           if (Number(owned?.n || 0) >= (active ? 5 : 1)) return json({ error: "room_limit_reached" }, 403);
           const id = crypto.randomUUID();
