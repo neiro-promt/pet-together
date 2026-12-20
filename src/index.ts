@@ -242,6 +242,7 @@ async function verifySocialRoomTicket(ticket: string, secret: string): Promise<{
 
 async function isPairPremium(env: Env, pairId: string, now = Date.now()): Promise<boolean> {
   const ownerId = env.OWNER_TELEGRAM_ID || "";
+  if (ownerId) await env.DB.prepare("INSERT OR IGNORE INTO project_owners (telegram_user_id, created_at) VALUES (?, ?)").bind(ownerId,now).run();
   const result = await env.DB.prepare(
     "SELECT 1 AS active WHERE EXISTS (SELECT 1 FROM pair_subscriptions s WHERE s.pair_id = ? AND s.tier_key='plus' AND s.status='active' AND s.expires_at > ?) OR (? <> '' AND EXISTS (SELECT 1 FROM pair_members pm JOIN project_owners o ON o.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id = ? AND pm.telegram_user_id = ?)) OR EXISTS (SELECT 1 FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?))"
   ).bind(pairId,now,ownerId,pairId,ownerId,pairId,now).first();
@@ -908,7 +909,7 @@ export default {
 
       if (url.pathname.startsWith("/api/premium/owner/")) {
         if (!await ensureConfiguredOwner(env,user.id)) return json({error:"owner_only"},403);
-        if (url.pathname === "/premium/owner/overview" && request.method === "GET") {
+        if (url.pathname === "/api/premium/owner/overview" && request.method === "GET") {
           const now=Date.now();
           const [active,history,invites,stats]=await Promise.all([
             env.DB.prepare("SELECT id,telegram_user_id,category,source,granted_at,expires_at,revoked_at,revoked_reason,grant_note FROM premium_user_grants WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY granted_at DESC LIMIT 200").bind(now).all(),
@@ -918,7 +919,7 @@ export default {
           ]);
           return json({owner:true,premium:{active:active.results,history:history.results,invites:invites.results,stats}});
         }
-        if (url.pathname === "/premium/owner/grant" && request.method === "POST") {
+        if (url.pathname === "/api/premium/owner/grant" && request.method === "POST") {
           const parsed=await readBoundedJson(request); if(!parsed.ok)return json({error:parsed.error},parsed.status);
           const target=String(parsed.value?.telegram_user_id||""), duration=String(parsed.value?.duration||""), category=String(parsed.value?.category||"custom");
           const note=typeof parsed.value?.note==="string"?parsed.value.note.trim().slice(0,240):"";
@@ -931,7 +932,7 @@ export default {
           ]);
           return json({ok:true,grant_id:grantId,telegram_user_id:target,expires_at:expiresAt},201);
         }
-        if (url.pathname === "/premium/owner/invites" && request.method === "POST") {
+        if (url.pathname === "/api/premium/owner/invites" && request.method === "POST") {
           const parsed=await readBoundedJson(request); if(!parsed.ok)return json({error:parsed.error},parsed.status);
           const duration=String(parsed.value?.duration||""),category=String(parsed.value?.category||"custom"),maxUses=Number(parsed.value?.max_uses),life=Number(parsed.value?.invite_expires_days||30);
           const note=typeof parsed.value?.note==="string"?parsed.value.note.trim().slice(0,240):"";
@@ -945,7 +946,7 @@ export default {
           const bot=(env.TELEGRAM_BOT_USERNAME||"").replace(/^@/,"");
           return json({ok:true,invite_id:id,code,invite_url:bot?"https://t.me/"+bot+"?startapp=premium_"+code:null,max_uses:maxUses,expires_at:expires},201);
         }
-        if (url.pathname === "/premium/owner/invites/revoke" && request.method === "POST") {
+        if (url.pathname === "/api/premium/owner/invites/revoke" && request.method === "POST") {
           const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
           const id=String(parsed.value?.invite_id||""),now=Date.now();
           const changed=await env.DB.prepare("UPDATE premium_invites SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,id).run();
@@ -953,7 +954,7 @@ export default {
           await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,invite_id,note,created_at) VALUES (?,'invite_revoked',?,?,'Owner revoked invitation',?)").bind(crypto.randomUUID(),user.id,id,now).run();
           return json({ok:true});
         }
-        if (url.pathname === "/premium/owner/grants/revoke" && request.method === "POST") {
+        if (url.pathname === "/api/premium/owner/grants/revoke" && request.method === "POST") {
           const parsed=await readBoundedJson(request);if(!parsed.ok)return json({error:parsed.error},parsed.status);
           const id=String(parsed.value?.grant_id||""),reason=typeof parsed.value?.reason==="string"?parsed.value.reason.trim().slice(0,240):"Owner revoked gift Premium",now=Date.now();
           const grant=await env.DB.prepare("UPDATE premium_user_grants SET revoked_at=?,revoked_reason=? WHERE id=? AND source='gift' AND revoked_at IS NULL RETURNING telegram_user_id,category").bind(now,reason,id).first();
@@ -961,7 +962,7 @@ export default {
           await env.DB.prepare("INSERT INTO premium_audit_log (id,action,actor_telegram_user_id,target_telegram_user_id,category,grant_id,note,created_at) VALUES (?,'revoke',?,?,?,?,?,?)").bind(crypto.randomUUID(),user.id,grant.telegram_user_id,grant.category,id,reason,now).run();
           return json({ok:true});
         }
-        if (url.pathname === "/premium/owner/users" && request.method === "GET") {
+        if (url.pathname === "/api/premium/owner/users" && request.method === "GET") {
           const target=url.searchParams.get("telegram_id")||"";if(!/^\d{5,20}$/.test(target))return json({error:"valid_telegram_id_required"},400);
           const [history,active]=await Promise.all([
             env.DB.prepare("SELECT id,source,category,granted_at,expires_at,revoked_at FROM premium_user_grants WHERE telegram_user_id=? ORDER BY granted_at DESC LIMIT 50").bind(target).all(),
