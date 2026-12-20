@@ -470,11 +470,17 @@ async function handleRefundedPayment(message: any, updateId: number, env: Env): 
        WHERE invoice_payload_hash = ?
          AND EXISTS (
            SELECT 1 FROM payment_transactions t
+           WHERE t.telegram_payment_charge_id = ?
+             AND t.invoice_payload_hash = plus_invoice_intents.invoice_payload_hash
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM payment_transactions t
            JOIN pair_subscriptions s ON s.pair_id = t.pair_id
            WHERE t.telegram_payment_charge_id = ?
-             AND s.provider_charge_id = ? AND s.status = 'active'
+             AND s.tier_key = 'plus' AND s.status = 'active'
+             AND s.expires_at > ? AND s.provider_charge_id <> ?
          )`
-    ).bind(now, payloadHash, chargeId, chargeId),
+    ).bind(now, payloadHash, chargeId, chargeId, now, chargeId),
     env.DB.prepare(
       "UPDATE pair_subscriptions SET tier_key = 'free', status = 'refunded', auto_renew_enabled = 0, expires_at = ?, updated_at = ? WHERE provider_charge_id = ? AND status = 'active'"
     ).bind(now, now, chargeId),
