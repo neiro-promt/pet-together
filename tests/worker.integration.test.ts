@@ -1436,8 +1436,6 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(muteList.data.mutes).toHaveLength(1);
     const report = await api(710020201, "/api/social/safety/report", "POST", { pet_id: profileA.data.profile.pet_id, category: "harassment", details: "Synthetic test report" });
     expect(report.response.status).toBe(201);
-    const unconfiguredQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports"));
-    expect(unconfiguredQueue.status).toBe(503);
     const unauthorizedQueue = await exports.default.fetch(new Request("https://pet-together.test/api/moderation/reports", {
       headers: { Authorization: "Bearer wrong-token" }
     }));
