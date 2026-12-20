@@ -13,8 +13,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 17:
-            raise AssertionError(f"Expected 17 ordered migrations, found {len(files)}")
+        if len(files) != 18:
+            raise AssertionError(f"Expected 18 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -38,6 +38,23 @@ class MigrationChainTests(unittest.TestCase):
             "pair_group_link_confirmations", "pair_equipped_items",
         }
         self.assertTrue(expected.issubset(names), f"Missing tables: {expected - names}")
+
+
+    def test_wardrobe_supports_mix_and_match_slots_and_seeded_items(self):
+        check_sql = next(row[0] for row in self.db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='pair_equipped_items'"
+        ))
+        for slot in ("legs", "feet", "ears", "hand"):
+            self.assertIn(slot, check_sql)
+        expected = {
+            "acc_red_tee", "acc_blue_jeans", "acc_white_sneakers", "acc_navy_cap",
+            "acc_round_glasses", "acc_headphones", "acc_travel_pack", "acc_sky_wings",
+        }
+        seeded = {row[0] for row in self.db.execute(
+            "SELECT item_id FROM shop_catalog WHERE item_id IN (?,?,?,?,?,?,?,?)",
+            tuple(expected),
+        )}
+        self.assertEqual(seeded, expected)
 
     def test_message_quest_is_a_cumulative_pair_goal(self):
         quest = self.db.execute(
