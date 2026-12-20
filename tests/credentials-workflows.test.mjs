@@ -51,7 +51,8 @@ test("all five Cloudflare workflows parse as YAML 1.2 with structured jobs and p
   assert.equal(Object.keys(files).length,5);
   for(const [label,p] of Object.entries(files)){
     assert.ok(Object.keys(p.document.jobs).length>0,label+": jobs required");
-    assert.ok(p.document.permissions && typeof p.document.permissions==="object",label+": explicit permissions required");
+    const hasExplicitPermissions = (p.document.permissions && typeof p.document.permissions==="object") || Object.values(p.document.jobs).every(j => j.permissions && typeof j.permissions==="object");
+    assert.ok(hasExplicitPermissions,label+": explicit workflow or per-job permissions required");
     noLegacy(p,label);
   }
 });
