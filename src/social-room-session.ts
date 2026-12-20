@@ -73,6 +73,11 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     const claims = await verifyTicket(new URL(request.url).searchParams.get("ticket") || "", secret);
     if (!claims) return new Response("Invalid or expired room ticket", { status: 401 });
 
+    const roomTag = "room:" + claims.room_id;
+    const samePetSockets = this.ctx.getWebSockets(roomTag)
+      .filter(socket => (socket.deserializeAttachment() as Participant | null)?.pet_id === claims.pet_id);
+    if (samePetSockets.length >= 2) return new Response("Pet already has the maximum room connections", { status: 429 });
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -85,7 +90,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
       y: 78,
       action: "idle"
     };
-    this.ctx.acceptWebSocket(server, ["room:" + claims.room_id]);
+    this.ctx.acceptWebSocket(server, [roomTag]);
     server.serializeAttachment(participant);
 
     const participants = this.ctx.getWebSockets("room:" + claims.room_id)
@@ -113,7 +118,13 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     }
     participant.message_count += 1;
     socket.serializeAttachment(participant);
-    if (participant.message_count > 12) {
+    const globalRateKey = "rate:" + participant.pet_id;
+    const globalRate = await this.ctx.storage.get<{window_at:number;count:number}>(globalRateKey);
+    const currentGlobalRate = !globalRate || now-globalRate.window_at>=5000
+      ? {window_at:now,count:1}
+      : {window_at:globalRate.window_at,count:globalRate.count+1};
+    await this.ctx.storage.put(globalRateKey,currentGlobalRate);
+    if (currentGlobalRate.count > 12 || participant.message_count > 12) {
       safeSend(socket, { type: "error", error: "rate_limited" });
       return;
     }
