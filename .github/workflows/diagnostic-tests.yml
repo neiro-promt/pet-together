@@ -42,6 +42,8 @@ jobs:
         run: npm install --no-save --no-package-lock --legacy-peer-deps --no-audit --no-fund @cloudflare/workers-types
       - name: Verify workflow credential isolation with YAML parsing
         run: node --test tests/credentials-workflows.test.mjs
+      - name: Run offline missing-credential runtime harness
+        run: node --test tests/credential-runtime-harness.test.mjs
       - name: Typecheck Worker source and imported modules
         if: hashFiles('src/telegram-token-diagnostics.ts') != ''
         run: npx tsc --noEmit --skipLibCheck --strictNullChecks --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,DOM,DOM.Iterable --types @cloudflare/workers-types src/index.ts
