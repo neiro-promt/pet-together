@@ -28,6 +28,9 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/social/friends/respond` | POST | Accept/decline incoming request |
 | `/api/social/rooms` | GET/POST | Browse public rooms and create rooms |
 | `/api/social/rooms/join` | POST | Join public room or invite-code room |
+| `/api/social/rooms/session` | POST | Issue a one-use, room-scoped 60-second WebSocket ticket |
+| `/api/social/rooms/live` | WebSocket | Live room presence, movement, action and emote fan-out |
+| `/api/social/rooms/heartbeat` | POST | Refresh room presence while the Mini App is active |
 | `/api/social/rooms/leave` | POST | Leave room |
 | `/api/social/rooms/action` | POST | Set an allow-listed emote/action |
 | `/api/social/rooms/{id}` | GET | Read room snapshot, occupants and recent events |
@@ -40,7 +43,7 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/federation/pet` | GET | Read only the granted pet profile scope |
 | `/api/federation/revoke` | POST | Revoke this pet's app tokens |
 
-Room presence currently uses a 90-second heartbeat window, refreshed when the room snapshot is fetched. The current client refreshes social data on opening and after actions. This is a working REST foundation, **not yet continuous multiplayer**: WebSocket movement, reconnect replay and server-authoritative game simulation are a subsequent phase.
+Room membership uses a 90-second heartbeat window, refreshed by an authenticated 30-second Mini App heartbeat while a player is connected. Room capacity is enforced inside the membership INSERT statement to avoid overbooking races. Realtime room sessions are now implemented in source with one Cloudflare Durable Object per social room and the WebSocket Hibernation API. Movement, allow-listed actions and emotes are broadcast live; the Mini App reconnects with a fresh ticket and redraws a server snapshot. This is realtime social presence and avatar movement, not a full authoritative physics/game simulation.
 
 ## Premium rules and Telegram Stars
 
@@ -79,7 +82,7 @@ A bot from another developer is **not** trusted with direct database access and 
 
 **Important:** this migration establishes the federation data model only. An initial OAuth-style exchange is now implemented in source: `/api/federation/authorize` requires signed Mini App auth and an explicit `approve: true`; `/api/federation/token` verifies the app secret, exact redirect URI and single-use five-minute code; `/api/federation/pet` returns only the approved profile scope; `/api/federation/revoke` lets the owner revoke app tokens. App registration is still operator-provisioned in D1, and developer onboarding, consent screens, additional scopes, webhook delivery and production partner testing remain outstanding. Cross-bot federation is not live until deployment and partner validation.
 
-## Real-time architecture target
+## Real-time architecture
 
 Use Cloudflare Durable Objects as room coordinators, one object per room (or a shard for very large events), with WebSocket Hibernation API:
 
@@ -91,7 +94,7 @@ Use Cloudflare Durable Objects as room coordinators, one object per room (or a s
 - Persist important actions, not every animation frame. Coalesce movement and keep ephemeral coordinates in the Durable Object.
 - Use Workers Rate Limiting for coarse abuse controls and a Durable Object per-room limiter for exact room action quotas.
 
-WebSocket/Durable Object implementation and bindings are not part of this phase yet. Current room position is static; action state changes are persisted and visible in REST snapshots.
+Implemented in source: `src/social-room-session.ts` exports `SocialRoomSession`, bound as `SOCIAL_ROOMS` in `wrangler.toml`. The Worker issues HMAC-signed 60-second tickets bound to room + pet + nonce. A D1 nonce ledger makes each ticket single-use before the Worker proxies the upgrade to the room Durable Object. The Durable Object verifies the signature again, accepts hibernatable WebSockets, stores per-connection participant state with `serializeAttachment`, and broadcasts snapshots/presence/movement/actions/emotes. Messages are capped at 1 KiB, actions/emotes are allow-listed, movement is clamped to the room bounds and each connection is limited to 12 messages per five-second window. The client refreshes the D1 presence heartbeat every 30 seconds, supports reconnect with a newly issued ticket, and lets the player move the pet by tapping the room stage. This is now a working source implementation; production still requires the `ROOM_SESSION_SECRET` Worker secret, deployment, mobile Telegram testing and load testing.
 
 ## Security and privacy
 
@@ -113,7 +116,7 @@ Social profile, public discovery, friend requests/acceptance, public/private roo
 Automated Worker/D1 integration tests for all social endpoints; abuse rate limits; block/report/mute; room ownership controls; invite expiry and revocation; party invite management; club join/moderation; friendship-level progression based on verified room co-presence.
 
 ### Phase 3 — realtime multiplayer
-Durable Object room coordinator, WebSocket ticket exchange, movement and animation events, reconnect snapshots, capacity races and load tests.
+Implemented in source: Durable Object room coordinator, signed one-use WebSocket ticket exchange, movement and animation events, reconnect snapshots, rate limits and atomic capacity checks. Remaining: mobile Telegram smoke tests, load testing, production monitoring and richer movement/animation interpolation.
 
 ### Phase 4 — cross-bot federation
 Developer app registration, consent screen, authorization-code exchange, scoped tokens, revocation, partner sandbox and signed webhook/event delivery.
@@ -123,4 +126,4 @@ Premium room themes, furniture, emotes and accessory catalogue; Telegram Stars i
 
 ## Launch status
 
-The source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migration 0016 has not been applied to production. No WebSocket service or external bot federation is live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
+The source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migrations 0016–0019 have not been applied to production. The WebSocket/Durable Object source is implemented but not deployed; the room-session secret is not configured. External bot federation is not live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
