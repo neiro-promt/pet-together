@@ -911,13 +911,16 @@ export default {
         if (!await ensureConfiguredOwner(env,user.id)) return json({error:"owner_only"},403);
         if (url.pathname === "/api/premium/owner/overview" && request.method === "GET") {
           const now=Date.now();
-          const [active,history,invites,stats]=await Promise.all([
+          const [giftActive,paidActive,owners,history,invites,stats]=await Promise.all([
             env.DB.prepare("SELECT id,telegram_user_id,category,source,granted_at,expires_at,revoked_at,revoked_reason,grant_note FROM premium_user_grants WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY granted_at DESC LIMIT 200").bind(now).all(),
+            env.DB.prepare("SELECT pm.telegram_user_id, s.pair_id, s.expires_at, s.payer_telegram_user_id FROM pair_subscriptions s JOIN pair_members pm ON pm.pair_id=s.pair_id WHERE s.tier_key='plus' AND s.status='active' AND s.expires_at>? ORDER BY s.expires_at DESC LIMIT 200").bind(now).all(),
+            env.DB.prepare("SELECT telegram_user_id FROM project_owners").all(),
             env.DB.prepare("SELECT id,action,actor_telegram_user_id,target_telegram_user_id,category,duration_key,grant_id,invite_id,note,created_at FROM premium_audit_log ORDER BY created_at DESC LIMIT 100").all(),
             env.DB.prepare("SELECT i.id,i.code_label,i.category,i.duration_key,i.max_uses,i.used_count,i.expires_at,i.revoked_at,i.created_at,(SELECT COUNT(*) FROM premium_invite_claims c WHERE c.invite_id=i.id) AS claims FROM premium_invites i ORDER BY i.created_at DESC LIMIT 100").all(),
             env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_user_grants WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)) AS active_gifts,(SELECT COUNT(*) FROM premium_invites WHERE revoked_at IS NULL AND expires_at>? AND used_count<max_uses) AS live_invites,(SELECT COUNT(*) FROM premium_invite_claims) AS total_claims,(SELECT COUNT(*) FROM premium_audit_log) AS audit_events").bind(now,now).first()
           ]);
-          return json({owner:true,premium:{active:active.results,history:history.results,invites:invites.results,stats}});
+          const active=[...giftActive.results,...paidActive.results.map(x=>({...x,source:"paid",category:"paid"})),...owners.results.map(x=>({...x,source:"owner",category:"owner",expires_at:null}))];
+          return json({owner:true,premium:{active,history:history.results,invites:invites.results,stats}});
         }
         if (url.pathname === "/api/premium/owner/grant" && request.method === "POST") {
           const parsed=await readBoundedJson(request); if(!parsed.ok)return json({error:parsed.error},parsed.status);
@@ -2033,6 +2036,11 @@ export default {
           "SELECT tier_key, status, expires_at, payer_telegram_user_id, auto_renew_enabled FROM pair_subscriptions WHERE pair_id = ?"
         ).bind(membership!.pair_id).first<Record<string, unknown>>();
         const plusActive = await isPairPremium(env,membership!.pair_id);
+        const pairOwner = await env.DB.prepare("SELECT 1 FROM pair_members pm JOIN project_owners o ON o.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? LIMIT 1").bind(membership!.pair_id).first();
+        const giftEntitlement = await env.DB.prepare("SELECT MAX(expires_at) AS expires_at, COUNT(*) AS n FROM pair_members pm JOIN premium_user_grants g ON g.telegram_user_id=pm.telegram_user_id WHERE pm.pair_id=? AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?)").bind(membership!.pair_id,Date.now()).first<{expires_at:number|null;n:number}>();
+        const paidActive = subscription?.tier_key === "plus" && subscription?.status === "active" && Number(subscription.expires_at||0)>Date.now();
+        const entitlementSource = pairOwner ? "owner" : (paidActive ? "paid" : (Number(giftEntitlement?.n||0)>0 ? "gift" : "free"));
+        const entitlementExpiry = entitlementSource==="owner" ? null : (entitlementSource==="paid" ? subscription?.expires_at : (giftEntitlement?.expires_at||null));
         return json({
           pet: pet ? {
             id: pet.id,
@@ -2053,9 +2061,9 @@ export default {
           },
           subscription: {
             tier: plusActive ? "plus" : "free",
-            source: (await ensureConfiguredOwner(env,user.id)) ? "owner" : (plusActive && subscription?.tier_key !== "plus" ? "gift" : (plusActive ? "paid" : "free")),
+            source: entitlementSource,
             status: plusActive ? "active" : "inactive",
-            expires_at: plusActive ? subscription?.expires_at : null,
+            expires_at: plusActive ? entitlementExpiry : null,
             is_payer: plusActive && subscription?.payer_telegram_user_id === user.id,
             auto_renew_enabled: plusActive ? Boolean(subscription?.auto_renew_enabled) : false
           }
