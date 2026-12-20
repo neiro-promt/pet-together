@@ -774,9 +774,15 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(joined.response.status).toBe(200);
     const action = await api(710020201, "/api/social/rooms/action", "POST", { room_id: room.data.room_id, action: "dance" });
     expect(action.response.status).toBe(200);
+    await env.DB.prepare("UPDATE social_friendships SET last_interaction_at = ? WHERE (pet_id = ? AND friend_pet_id = ?) OR (pet_id = ? AND friend_pet_id = ?)")
+      .bind(Date.now()-360000,profileA.data.profile.pet_id,profileB.data.profile.pet_id,profileB.data.profile.pet_id,profileA.data.profile.pet_id).run();
     const snapshot = await api(710020101, "/api/social/rooms/" + room.data.room_id);
     expect(snapshot.data.occupants).toHaveLength(2);
     expect(snapshot.data.events.some((event: any) => event.event_type === "emote")).toBe(true);
+    const friendshipProgress = await env.DB.prepare("SELECT friendship_level, shared_minutes FROM social_friendships WHERE pet_id = ? AND friend_pet_id = ?")
+      .bind(profileA.data.profile.pet_id,profileB.data.profile.pet_id).first<{friendship_level:number;shared_minutes:number}>();
+    expect(friendshipProgress?.shared_minutes).toBe(5);
+    expect(friendshipProgress?.friendship_level).toBe(1);
 
     await env.DB.prepare("INSERT INTO pair_subscriptions (pair_id, tier_key, status, starts_at, expires_at, updated_at) VALUES (?, 'plus', 'active', ?, ?, ?) ON CONFLICT(pair_id) DO UPDATE SET tier_key = 'plus', status = 'active', expires_at = excluded.expires_at")
       .bind(pairA,Date.now(),Date.now()+30*86400000,Date.now()).run();
