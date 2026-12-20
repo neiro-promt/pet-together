@@ -117,14 +117,9 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   const initData = new URLSearchParams(await signInitData(userId, true));
   initData.set("hash", "0".repeat(64));
   const authLogSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-  let response: Response;
-  try {
-    response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
-      headers: { "X-Telegram-Init-Data": initData.toString() }
-    }));
-  } finally {
-    // Restore after the response is captured below; the logger only receives safe diagnostics.
-  }
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+    headers: { "X-Telegram-Init-Data": initData.toString() }
+  }));
   const authLogPayload = authLogSpy.mock.calls.map(call => call.map(String).join(" ")).join("\\n");
   authLogSpy.mockRestore();
   const data = await response.json() as any;
