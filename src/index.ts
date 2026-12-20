@@ -1,3 +1,4 @@
+import { inspectTelegramTokenCandidates } from "./telegram-token-diagnostics";
 export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
   acc_star_crown: "head",
@@ -100,7 +101,33 @@ type TelegramAuthDiagnostics = {
   data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
   auth_date_age_seconds: number | null; bot_token_configured: boolean; telegram_bot_id_configured: boolean;
   ed25519_signature_valid: boolean | null; ed25519_check_stage: string;
-  hmac_hash_match_without_signature: boolean | null; failure_stage: string;
+  token_diagnostics: TelegramTokenDiagnostics | null; failure_stage: string;
+};
+type TelegramTokenDiagnostics = {
+  token_has_bom_prefix: boolean;
+  token_has_bom_anywhere: boolean;
+  token_has_leading_whitespace: boolean;
+  token_has_trailing_whitespace: boolean;
+  token_has_cr: boolean;
+  token_has_lf: boolean;
+  token_has_tab: boolean;
+  token_has_unicode_whitespace: boolean;
+  token_has_non_ascii: boolean;
+  original_utf8_bytes: number;
+  original_code_points: number;
+  normalized_utf8_bytes: number;
+  normalized_code_points: number;
+  original_hmac_match: boolean;
+  normalized_hmac_match: boolean | null;
+  trimmed_hmac_match: boolean | null;
+  bom_stripped_hmac_match: boolean | null;
+  unicode_whitespace_removed_hmac_match: boolean | null;
+  nfc_hmac_match: boolean | null;
+  percent_decoded_once_hmac_match: boolean | null;
+  percent_decoded_twice_hmac_match: boolean | null;
+  base64_decoded_once_hmac_match: boolean | null;
+  base64_decoded_twice_hmac_match: boolean | null;
+  candidate_stage: "original_token_matches" | "transformed_candidate_matches" | "no_candidate_matches";
 };
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
 
@@ -171,7 +198,7 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
     auth_date_age_seconds: authDate === null ? null : now - authDate,
     bot_token_configured: Boolean(botToken), telegram_bot_id_configured: Boolean(botId),
     ed25519_signature_valid: null, ed25519_check_stage: "not_checked",
-    hmac_hash_match_without_signature: null, failure_stage: "input"
+    token_diagnostics: null, failure_stage: "input"
   };
   const fail = (reason: string): TelegramAuthResult => {
     diagnostics.failure_stage = reason;
@@ -197,16 +224,6 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   diagnostics.data_check_string_bytes = new TextEncoder().encode(dataCheckString).byteLength;
   const secretKey = await hmac("WebAppData", botToken);
   const calculatedHash = hex(await hmac(secretKey, dataCheckString));
-  // Diagnostic-only counterfactual: calculate HMAC with signature omitted.
-  // This result is never used to authorize a request.
-  const withoutSignature = [...params.entries()]
-    .filter(([key]) => key !== "signature")
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => key + "=" + value)
-    .join("\n");
-  const alternateHash = hex(await hmac(secretKey, withoutSignature));
-  diagnostics.hmac_hash_match_without_signature = alternateHash.length === receivedHash.length
-    && alternateHash === receivedHash;
   diagnostics.hmac_calculated = true;
   if (calculatedHash.length !== receivedHash.length) {
     diagnostics.failure_stage = "hash_length_mismatch"; diagnostics.hash_match = false;
@@ -217,6 +234,11 @@ async function verifyTelegramInitData(initData: string, botToken: string, botId:
   let mismatch = 0;
   for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
   diagnostics.hash_match = mismatch === 0;
+  // All candidate checks below use the exact same Telegram data_check_string,
+  // including signature. They are diagnostic-only and never authorize requests.
+  diagnostics.token_diagnostics = await inspectTelegramTokenCandidates(
+    botToken, dataCheckString, receivedHash, diagnostics.hash_match
+  );
   if (mismatch !== 0) {
     diagnostics.failure_stage = "hash_mismatch";
     return { user: null, reason: "hash_mismatch", diagnostics };
