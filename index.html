@@ -649,7 +649,7 @@ async function loadSocial(){
    if(buttons.length)el.append(row);root.append(el);
   };
   if(!friends.friends.length&&!friends.incoming.length&&!friends.outgoing.length)addItem(list,"Пока нет друзей","Найдите питомца по публичному коду.");
-  friends.friends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,"Уровень дружбы "+x.friendship_level+" · "+x.stage_key));
+  friends.friends.forEach(x=>addItem(list,x.display_name+" · "+x.public_handle,(x.is_online?"🟢 В сети":"⚫ Не в сети")+" · Уровень дружбы "+x.friendship_level+" · "+x.stage_key));
   friends.incoming.forEach(x=>addItem(list,"Заявка от "+x.display_name,x.public_handle,[["Принять",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:true});loadSocial();}],["Отклонить",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:false});loadSocial();}]]));
   friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle));
   const roomList=$("socialRooms");roomList.replaceChildren();
@@ -695,6 +695,12 @@ async function refreshSharedDashboard(){
  try{await loadPetDashboard();}finally{dashboardRefreshBusy=false;}
 }
 setInterval(refreshSharedDashboard,30000);
+let socialRefreshBusy=false;
+setInterval(async()=>{
+ if(socialRefreshBusy||document.visibilityState!=="visible"||!connected())return;
+ socialRefreshBusy=true;
+ try{await loadSocial();}finally{socialRefreshBusy=false;}
+},60000);
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState==="visible")refreshSharedDashboard();
 });
