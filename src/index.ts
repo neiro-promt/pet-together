@@ -1026,7 +1026,7 @@ export default {
 
         if (url.pathname === "/api/social/parties" && request.method === "GET") {
           const parties = await env.DB.prepare(
-            "SELECT e.id, e.title, e.theme_key, e.starts_at, e.ends_at, e.status, r.id AS room_id, r.title AS room_title FROM social_parties e JOIN social_rooms r ON r.id = e.room_id WHERE e.status IN ('scheduled','live') AND (r.visibility = 'public' OR e.owner_pet_id = ? OR EXISTS (SELECT 1 FROM social_room_members m WHERE m.room_id = r.id AND m.pet_id = ?)) ORDER BY COALESCE(e.starts_at, e.created_at) LIMIT 40"
+            "SELECT e.id, e.owner_pet_id, e.title, e.theme_key, e.starts_at, e.ends_at, e.status, r.id AS room_id, r.title AS room_title FROM social_parties e JOIN social_rooms r ON r.id = e.room_id WHERE e.status IN ('scheduled','live') AND (r.visibility = 'public' OR e.owner_pet_id = ? OR EXISTS (SELECT 1 FROM social_room_members m WHERE m.room_id = r.id AND m.pet_id = ?)) ORDER BY COALESCE(e.starts_at, e.created_at) LIMIT 40"
           ).bind(pet.id,pet.id).all();
           return json({ parties: parties.results });
         }
