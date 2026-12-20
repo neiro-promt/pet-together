@@ -1694,7 +1694,7 @@ export default {
 
       if (url.pathname === "/api/pair/inventory" && request.method === "GET") {
         const inventory = await env.DB.prepare(
-          "SELECT i.item_id, i.acquired_at, i.source, c.category, c.rarity, c.title, c.description FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? ORDER BY i.acquired_at DESC"
+          "SELECT i.item_id, i.acquired_at, i.source, c.category, c.rarity, c.title, c.description, c.giftable FROM pair_inventory i JOIN shop_catalog c ON c.item_id = i.item_id WHERE i.pair_id = ? ORDER BY i.acquired_at DESC"
         ).bind(membership!.pair_id).all();
         return json({ items: inventory.results });
       }
