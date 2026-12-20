@@ -78,6 +78,7 @@ test("message content is not persisted in the activity schema", () => {
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const evolutionSprites = readFileSync(new URL("../assets/creatures/evolution-sprites.svg", import.meta.url), "utf8");
+const wardrobeSprites = readFileSync(new URL("../assets/wardrobe/wardrobe-sprites.svg", import.meta.url), "utf8");
 
 test("all inline Mini App scripts parse without syntax errors", () => {
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
@@ -99,4 +100,14 @@ test("Mini App maps all ten new species keys and six visual stages", () => {
   for (const key of ["foxling","owlcat","mossbun","shadowwolf","deerling","drakepup","raccoonix","axolup","penguinny","turtlizard"]) assert.ok(html.includes(key));
   assert.match(html, /function visualEvolutionRow/);
   assert.match(html, /background-size:1000% 600%/);
+});
+
+test("wardrobe atlas contains independent pixel-art layers for clothing and accessories", () => {
+  assert.equal([...wardrobeSprites.matchAll(/<g transform="translate\(\d+ 0\)">/g)].length, 12);
+  assert.match(wardrobeSprites, /viewBox="0 0 384 32"/);
+  for (const id of ["acc_red_tee","acc_blue_jeans","acc_white_sneakers","acc_navy_cap","acc_round_glasses","acc_headphones","acc_travel_pack","acc_sky_wings"]) {
+    assert.ok(html.includes(id), "Mini App should know wardrobe item " + id);
+  }
+  assert.match(html, /wardrobe-sprites\.svg/);
+  assert.match(html, /function paintWardrobe/);
 });
