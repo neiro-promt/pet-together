@@ -1351,6 +1351,8 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(lockedSession.response.status).toBe(403);
     const unlockedRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, action: "unlock" });
     expect(unlockedRoom.response.status).toBe(200);
+    const joinedC = await api(710020301, "/api/social/rooms/join", "POST", { room_id: room.data.room_id });
+    expect(joinedC.response.status).toBe(200);
     const mutedInRoom = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "mute", duration_seconds: 90 });
     expect(mutedInRoom.response.status).toBe(200);
     const muteRecord = await env.DB.prepare("SELECT expires_at FROM social_room_mutes WHERE room_id = ? AND muted_pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first<{expires_at:number}>();
@@ -1373,18 +1375,18 @@ describe("Pet Together Worker + local D1 integration", () => {
       .bind(profileA.data.profile.pet_id,profileB.data.profile.pet_id).first<{friendship_level:number;shared_minutes:number}>();
     expect(friendshipProgress?.shared_minutes).toBe(5);
     expect(friendshipProgress?.friendship_level).toBe(1);
-    const guestTicket = await api(710020201, "/api/social/rooms/session", "POST", { room_id: room.data.room_id });
+    const guestTicket = await api(710020301, "/api/social/rooms/session", "POST", { room_id: room.data.room_id });
     expect(guestTicket.response.status).toBe(200);
     const guestSocketResponse = await exports.default.fetch(new Request(guestTicket.data.websocket_url.replace(/^wss:/, "https:"), { headers: { Upgrade: "websocket" } }));
     expect(guestSocketResponse.status).toBe(101);
     const guestSocket = (guestSocketResponse as Response & { webSocket?: WebSocket }).webSocket as (WebSocket & { accept: () => void }) | undefined;
     expect(guestSocket).toBeTruthy();
     guestSocket!.accept();
-    const kicked = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileB.data.profile.pet_id, action: "kick" });
+    const kicked = await api(710020101, "/api/social/rooms/moderate", "POST", { room_id: room.data.room_id, pet_id: profileC.data.profile.pet_id, action: "kick" });
     expect(kicked.response.status).toBe(200);
     await new Promise(resolve => setTimeout(resolve, 40));
     expect(guestSocket!.readyState).toBe(WebSocket.CLOSED);
-    const kickedMembership = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(room.data.room_id,profileB.data.profile.pet_id).first();
+    const kickedMembership = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(room.data.room_id,profileC.data.profile.pet_id).first();
     expect(kickedMembership).toBeNull();
 
     await env.DB.prepare("INSERT INTO pair_subscriptions (pair_id, tier_key, status, starts_at, expires_at, updated_at) VALUES (?, 'plus', 'active', ?, ?, ?) ON CONFLICT(pair_id) DO UPDATE SET tier_key = 'plus', status = 'active', expires_at = excluded.expires_at")
