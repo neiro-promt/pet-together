@@ -15,8 +15,8 @@ class MigrationChainTests(unittest.TestCase):
         cls.db = sqlite3.connect(":memory:")
         cls.db.execute("PRAGMA foreign_keys = ON")
         files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
-        if len(files) != 25:
-            raise AssertionError(f"Expected 25 ordered migrations, found {len(files)}")
+        if len(files) != 26:
+            raise AssertionError(f"Expected 26 ordered migrations, found {len(files)}")
         for migration in files:
             try:
                 cls.db.executescript(migration.read_text(encoding="utf-8"))
@@ -299,6 +299,57 @@ class MigrationChainTests(unittest.TestCase):
             for index in indexes if index[2]
         ]
         self.assertIn(("sender_pair_id", "idempotency_key"), unique_columns)
+
+    def test_egg_species_secret_uses_the_approved_ten_creature_roster(self):
+        expected = {
+            "egg_01": "foxling",
+            "egg_02": "owlcat",
+            "egg_03": "mossbun",
+            "egg_04": "shadowwolf",
+            "egg_05": "deerling",
+            "egg_06": "drakepup",
+            "egg_07": "raccoonix",
+            "egg_08": "axolup",
+            "egg_09": "penguinny",
+            "egg_10": "turtlizard",
+        }
+        actual = dict(self.db.execute(
+            "SELECT egg_id, species_key FROM egg_species_secret"
+        ).fetchall())
+        self.assertEqual(actual, expected)
+
+    def test_roster_refresh_updates_existing_pets_without_losing_progress(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("PRAGMA foreign_keys = ON")
+        files = sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+        for migration in files[:25]:
+            db.executescript(migration.read_text(encoding="utf-8"))
+        db.execute(
+            "INSERT INTO pairs (id, created_at, updated_at) VALUES (?, ?, ?)",
+            ("pair-roster-upgrade", 1, 1),
+        )
+        db.execute(
+            """INSERT INTO pets
+               (id, pair_id, egg_id, species_key, total_points, stage_key,
+                hatched_at, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ("pet-roster-upgrade", "pair-roster-upgrade", "egg_04",
+             "storm_wolf", 23456, "teen", 123, 10, 20),
+        )
+        db.executescript(
+            (MIGRATIONS / "0026_approved_creature_roster.sql").read_text(encoding="utf-8")
+        )
+        pet = db.execute(
+            """SELECT species_key, total_points, stage_key, hatched_at,
+                      created_at, updated_at
+               FROM pets WHERE id = ?""",
+            ("pet-roster-upgrade",),
+        ).fetchone()
+        self.assertEqual(
+            pet,
+            ("shadowwolf", 23456, "teen", 123, 10, 20),
+            "roster refresh may change species mapping, but must preserve pet progress and timestamps",
+        )
 
     def test_foreign_keys_are_consistent(self):
         for table in (
