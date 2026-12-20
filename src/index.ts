@@ -1431,7 +1431,7 @@ export default {
             env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND EXISTS (SELECT 1 FROM social_parties WHERE id = ? AND owner_pet_id = ? AND status = ?)").bind(party.room_id,partyId,pet.id,nextStatus)
           ]);
           if (!partyCloseResults[0]?.meta?.changes) return json({ error: "party_already_finished" }, 409);
-          const roomStub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName(party.room_id));
+          const roomStub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName("social-room:" + party.room_id));
           await roomStub.fetch("https://room.internal/moderate/close?room_id=" + encodeURIComponent(party.room_id), {
             method: "POST",
             headers: { "x-room-session-secret": env.ROOM_SESSION_SECRET || "", "content-type": "application/json" },
@@ -1612,7 +1612,7 @@ export default {
           if (action === "kick") {
             await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND owner_pet_id = ?)")
               .bind(roomId,targetId,roomId,pet.id).run();
-            const stub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName(roomId));
+            const stub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName("social-room:" + roomId));
             await stub.fetch("https://room.internal/moderate/kick?room_id=" + encodeURIComponent(roomId), { method: "POST", headers: { "x-room-session-secret": env.ROOM_SESSION_SECRET || "", "content-type": "application/json" }, body: JSON.stringify({ pet_id: targetId }) });
             return json({ ok: true, kicked_pet_id: targetId });
           }
