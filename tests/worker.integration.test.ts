@@ -449,6 +449,30 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(pending?.count).toBe(1);
   });
 
+  it("creates exactly one pet when the same egg confirmation is submitted concurrently", async () => {
+    const userA = 710000581;
+    const userB = 710000582;
+    const chatId = -100710000581;
+    const pairId = await createLinkedPair(userA, userB, chatId);
+    const proposal = await api(userA, "/api/pair/egg-selection", "POST", { egg_id: "egg_04" });
+    expect(proposal.response.status).toBe(201);
+
+    const confirmations = await Promise.all([
+      api(userB, "/api/pair/egg-selection/confirm", "POST", { selection_id: proposal.data.selection_id }),
+      api(userB, "/api/pair/egg-selection/confirm", "POST", { selection_id: proposal.data.selection_id })
+    ]);
+    expect(confirmations.map(result => result.response.status).sort()).toEqual([200, 404].sort());
+
+    const pets = await env.DB.prepare("SELECT COUNT(*) AS count FROM pets WHERE pair_id = ?")
+      .bind(pairId).first<{count:number}>();
+    const selections = await env.DB.prepare(
+      "SELECT status, confirmed_by_user_id FROM pair_egg_selections WHERE id = ?"
+    ).bind(proposal.data.selection_id).first<{status:string;confirmed_by_user_id:string}>();
+    expect(pets?.count).toBe(1);
+    expect(selections?.status).toBe("confirmed");
+    expect(selections?.confirmed_by_user_id).toBe(String(userB));
+  });
+
   it("blocks egg selection until both consents and the group link are active", async () => {
     const userA = 710000601;
     const userB = 710000602;
