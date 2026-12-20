@@ -206,7 +206,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
   <h3 class="pet-section-title">💗 Друзья</h3><div class="pet-list" id="socialFriends"></div>
   <h3 class="pet-section-title">🏡 Общие комнаты</h3>
   <div class="social-controls"><input id="socialRoomTitle" maxlength="40" value="Уютная комната" placeholder="Название комнаты"><select id="socialRoomTheme"><option value="cozy">Уютная</option><option value="beach">Пляж</option><option value="disco">Дискотека</option><option value="space">Космос</option><option value="forest">Лес</option><option value="winter">Зима</option><option value="halloween">Хэллоуин</option><option value="birthday">День рождения</option><option value="picnic">Пикник</option></select></div><div class="social-controls"><button class="mini-btn" id="createPublicRoom">Создать открытую</button><button class="mini-btn" id="createPrivateRoom">Создать приватную · Plus</button></div>
-  <div class="social-controls"><input id="socialInviteCode" maxlength="100" placeholder="Код приглашения"><button class="mini-btn" id="joinSocialRoom">Войти по коду</button></div>
+  <div class="social-controls"><input id="socialInviteCode" maxlength="100" placeholder="Код приглашения"><button class="mini-btn" id="copySocialInvite">Скопировать</button><button class="mini-btn" id="joinSocialRoom">Войти по коду</button></div>
   <div class="pet-list" id="socialRooms"></div>
   <div class="social-live hidden" id="socialLive">
    <div class="social-live-head"><b id="socialLiveTitle">Комната</b><button class="mini-btn" id="leaveSocialRoom">Выйти</button></div>
@@ -675,6 +675,13 @@ $("socialSearchButton").addEventListener("click",async()=>{
 });
 $("createPublicRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:$("socialRoomTitle").value.trim()||"Уютная комната",theme_key:$("socialRoomTheme").value,visibility:"public"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("createPrivateRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms","POST",{title:$("socialRoomTitle").value.trim()||"Приватная комната",theme_key:$("socialRoomTheme").value,visibility:"private"});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("copySocialInvite").addEventListener("click",async()=>{
+ const code=$("socialInviteCode").value.trim();
+ if(!code){$("toast").textContent="Сначала создайте комнату или вечеринку."; $("toast").classList.add("show");return;}
+ try{await navigator.clipboard.writeText(code);$("toast").textContent="Код приглашения скопирован."; }
+ catch{$("socialInviteCode").focus();$("socialInviteCode").select();$("toast").textContent="Выделил код — скопируйте его вручную.";}
+ $("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2500);
+});
 $("joinSocialRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms/join","POST",{invite_code:$("socialInviteCode").value.trim()});await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:$("socialPartyTheme").value,capacity:16});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("createSocialClub").addEventListener("click",async()=>{try{const title=prompt("Название клуба");if(!title)return;const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||("club-"+Date.now());await api("/social/clubs","POST",{title,slug,description:"Клуб питомцев Pet Together"});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
