@@ -1424,12 +1424,13 @@ export default {
           if (!party) return json({ error: "owned_party_not_found" }, 404);
           if (!["scheduled","live"].includes(party.status)) return json({ error: "party_already_finished" }, 409);
           const nextStatus = action === "cancel" ? "cancelled" : "ended";
-          await env.DB.batch([
+          const partyCloseResults = await env.DB.batch([
             env.DB.prepare("UPDATE social_parties SET status = ? WHERE id = ? AND owner_pet_id = ? AND status IN ('scheduled','live')").bind(nextStatus,partyId,pet.id),
-            env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE party_id = ? AND status = 'pending'").bind(now,partyId),
-            env.DB.prepare("UPDATE social_rooms SET status = 'closed', updated_at = ? WHERE id = ?").bind(now,party.room_id),
-            env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ?").bind(party.room_id)
+            env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE party_id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM social_parties WHERE id = ? AND owner_pet_id = ? AND status = ?)").bind(now,partyId,partyId,pet.id,nextStatus),
+            env.DB.prepare("UPDATE social_rooms SET status = 'closed', updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM social_parties WHERE id = ? AND owner_pet_id = ? AND status = ?)").bind(now,party.room_id,partyId,pet.id,nextStatus),
+            env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND EXISTS (SELECT 1 FROM social_parties WHERE id = ? AND owner_pet_id = ? AND status = ?)").bind(party.room_id,partyId,pet.id,nextStatus)
           ]);
+          if (!partyCloseResults[0]?.meta?.changes) return json({ error: "party_already_finished" }, 409);
           const roomStub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName(party.room_id));
           await roomStub.fetch("https://room.internal/moderate/close?room_id=" + encodeURIComponent(party.room_id), {
             method: "POST",
