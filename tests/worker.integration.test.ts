@@ -755,6 +755,13 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(accepted.response.status).toBe(200);
     const friends = await api(710020201, "/api/social/friends");
     expect(friends.data.friends).toHaveLength(1);
+    expect(friends.data.friends[0].is_online).toBe(1);
+    await env.DB.prepare("UPDATE social_pet_profiles SET updated_at = ? WHERE pet_id = ?").bind(Date.now()-120000,profileA.data.profile.pet_id).run();
+    const offline = await api(710020201, "/api/social/friends");
+    expect(offline.data.friends[0].is_online).toBe(0);
+    await api(710020101, "/api/social/profile");
+    const onlineAgain = await api(710020201, "/api/social/friends");
+    expect(onlineAgain.data.friends[0].is_online).toBe(1);
 
     const room = await api(710020101, "/api/social/rooms", "POST", { title: "Тестовая комната", theme_key: "cozy", visibility: "public" });
     expect(room.response.status).toBe(201);
