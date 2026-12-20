@@ -656,6 +656,185 @@ export default {
       ).bind(user.id).first<{ pair_id: string }>();
 
 
+
+      // Social identity is attached to the shared pet, not to an individual Telegram account.
+      if (membership && url.pathname.startsWith("/api/social/")) {
+        const pairId = membership.pair_id;
+        const now = Date.now();
+        const pet = await env.DB.prepare(
+          "SELECT id, species_key, total_points, stage_key, hatched_at FROM pets WHERE pair_id = ?"
+        ).bind(pairId).first<{id:string;species_key:string;total_points:number;stage_key:string;hatched_at:number|null}>();
+        if (!pet) return json({ error: "pet_not_created_yet" }, 409);
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO social_pet_profiles (pet_id, pair_id, public_handle, display_name, visibility, created_at, updated_at) VALUES (?, ?, ?, ?, 'public', ?, ?)"
+        ).bind(pet.id, pairId, "pet-"+pet.id.replace(/-/g,"").slice(0,10), "Питомец", now, now).run();
+
+        if (url.pathname === "/api/social/profile" && request.method === "GET") {
+          const profile = await env.DB.prepare(
+            "SELECT p.id AS pet_id, s.public_handle, s.display_name, s.bio, s.visibility, p.total_points, p.stage_key, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key, s.updated_at FROM pets p JOIN social_pet_profiles s ON s.pet_id = p.id WHERE p.id = ?"
+          ).bind(pet.id).first();
+          return json({ profile });
+        }
+
+        if (url.pathname === "/api/social/profile" && request.method === "PATCH") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const body = parsed.value as { display_name?: string; bio?: string; visibility?: string };
+          const displayName = typeof body.display_name === "string" ? body.display_name.trim() : null;
+          const bio = typeof body.bio === "string" ? body.bio.trim() : null;
+          const visibility = body.visibility;
+          if (displayName !== null && (displayName.length < 1 || displayName.length > 24)) return json({ error: "display_name_length_invalid" }, 400);
+          if (bio !== null && bio.length > 120) return json({ error: "bio_too_long" }, 400);
+          if (visibility !== undefined && !["public","friends","private"].includes(visibility)) return json({ error: "invalid_visibility" }, 400);
+          await env.DB.prepare(
+            "UPDATE social_pet_profiles SET display_name = COALESCE(?, display_name), bio = COALESCE(?, bio), visibility = COALESCE(?, visibility), updated_at = ? WHERE pet_id = ?"
+          ).bind(displayName, bio, visibility || null, now, pet.id).run();
+          return json({ ok: true });
+        }
+
+        if (url.pathname === "/api/social/friends" && request.method === "GET") {
+          const rows = await env.DB.prepare(
+            "SELECT f.id AS friendship_id, f.friend_pet_id AS pet_id, sp.public_handle, sp.display_name, p.species_key, p.stage_key, p.total_points, f.friendship_level, f.created_at, f.last_interaction_at FROM social_friendships f JOIN social_pet_profiles sp ON sp.pet_id = f.friend_pet_id JOIN pets p ON p.id = f.friend_pet_id WHERE f.pet_id = ? ORDER BY f.friendship_level DESC, f.last_interaction_at DESC LIMIT 100"
+          ).bind(pet.id).all();
+          const incoming = await env.DB.prepare(
+            "SELECT r.id, r.from_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.from_pet_id WHERE r.to_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
+          ).bind(pet.id).all();
+          const outgoing = await env.DB.prepare(
+            "SELECT r.id, r.to_pet_id, sp.public_handle, sp.display_name, r.created_at FROM social_friend_requests r JOIN social_pet_profiles sp ON sp.pet_id = r.to_pet_id WHERE r.from_pet_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
+          ).bind(pet.id).all();
+          return json({ friends: rows.results, incoming: incoming.results, outgoing: outgoing.results });
+        }
+
+        if (url.pathname === "/api/social/friends/request" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const targetId = parsed.value?.pet_id;
+          if (typeof targetId !== "string" || targetId.length > 64 || targetId === pet.id) return json({ error: "invalid_target_pet" }, 400);
+          const target = await env.DB.prepare(
+            "SELECT s.visibility FROM social_pet_profiles s WHERE s.pet_id = ?"
+          ).bind(targetId).first<{visibility:string}>();
+          if (!target || target.visibility === "private") return json({ error: "pet_not_found" }, 404);
+          const existing = await env.DB.prepare(
+            "SELECT id, status FROM social_friend_requests WHERE (from_pet_id = ? AND to_pet_id = ?) OR (from_pet_id = ? AND to_pet_id = ?) ORDER BY created_at DESC LIMIT 1"
+          ).bind(pet.id,targetId,targetId,pet.id).first<{id:string;status:string}>();
+          if (existing?.status === "accepted") return json({ error: "already_friends" }, 409);
+          if (existing?.status === "pending") return json({ error: "friend_request_exists" }, 409);
+          const requestId = crypto.randomUUID();
+          try {
+            await env.DB.prepare("INSERT INTO social_friend_requests (id, from_pet_id, to_pet_id, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)")
+              .bind(requestId, pet.id, targetId, now, now).run();
+          } catch { return json({ error: "friend_request_conflict" }, 409); }
+          return json({ ok: true, request_id: requestId }, 201);
+        }
+
+        if (url.pathname === "/api/social/friends/respond" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const requestId = parsed.value?.request_id;
+          const accept = parsed.value?.accept;
+          if (typeof requestId !== "string" || typeof accept !== "boolean") return json({ error: "request_id_and_accept_required" }, 400);
+          const req = await env.DB.prepare("SELECT id, from_pet_id, to_pet_id FROM social_friend_requests WHERE id = ? AND to_pet_id = ? AND status = 'pending'")
+            .bind(requestId, pet.id).first<{id:string;from_pet_id:string;to_pet_id:string}>();
+          if (!req) return json({ error: "pending_request_not_found" }, 404);
+          if (accept) {
+            const friendshipId = crypto.randomUUID();
+            const reciprocalId = crypto.randomUUID();
+            const result = await env.DB.batch([
+              env.DB.prepare("UPDATE social_friend_requests SET status = 'accepted', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending'").bind(now,requestId,pet.id),
+              env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at) SELECT ?, ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(friendshipId,req.from_pet_id,req.to_pet_id,now,now,requestId),
+              env.DB.prepare("INSERT OR IGNORE INTO social_friendships (id, pet_id, friend_pet_id, friendship_level, created_at, last_interaction_at) SELECT ?, ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM social_friend_requests WHERE id = ? AND status = 'accepted')").bind(reciprocalId,req.to_pet_id,req.from_pet_id,now,now,requestId)
+            ]);
+            if (!result[0]?.meta?.changes) return json({ error: "request_already_handled" }, 409);
+          } else {
+            await env.DB.prepare("UPDATE social_friend_requests SET status = 'declined', updated_at = ? WHERE id = ? AND to_pet_id = ? AND status = 'pending'").bind(now,requestId,pet.id).run();
+          }
+          return json({ ok: true, status: accept ? "accepted" : "declined" });
+        }
+
+        if (url.pathname === "/api/social/rooms" && request.method === "GET") {
+          const rooms = await env.DB.prepare(
+            "SELECT r.id, r.title, r.theme_key, r.visibility, r.capacity, r.owner_pet_id, sp.display_name AS host_name, (SELECT COUNT(*) FROM social_room_members m WHERE m.room_id = r.id AND m.last_seen_at > ?) AS occupants FROM social_rooms r JOIN social_pet_profiles sp ON sp.pet_id = r.owner_pet_id WHERE r.visibility = 'public' AND r.status = 'open' ORDER BY r.updated_at DESC LIMIT 40"
+          ).bind(now - 90000).all();
+          const mine = await env.DB.prepare(
+            "SELECT r.id, r.title, r.theme_key, r.visibility, r.invite_code FROM social_rooms r JOIN social_room_members m ON m.room_id = r.id WHERE m.pet_id = ? AND r.status = 'open' ORDER BY r.updated_at DESC LIMIT 20"
+          ).bind(pet.id).all();
+          return json({ public_rooms: rooms.results, my_rooms: mine.results });
+        }
+
+        if (url.pathname === "/api/social/rooms" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const body = parsed.value as { title?: string; theme_key?: string; visibility?: string; capacity?: number };
+          const title = typeof body.title === "string" ? body.title.trim() : "Уютная комната";
+          const theme = typeof body.theme_key === "string" ? body.theme_key : "cozy";
+          const visibility = body.visibility === "private" ? "private" : "public";
+          const capacity = Number(body.capacity || 8);
+          if (!title || title.length > 40 || !["cozy","beach","disco","space","forest","winter","halloween","birthday","picnic"].includes(theme) || !Number.isInteger(capacity) || capacity < 2 || capacity > 24) return json({ error: "invalid_room_settings" }, 400);
+          const active = await env.DB.prepare("SELECT 1 AS ok FROM pair_subscriptions WHERE pair_id = ? AND tier_key = 'plus' AND status = 'active' AND expires_at > ?").bind(pairId,now).first();
+          if (visibility === "private" && !active) return json({ error: "premium_required" }, 403);
+          const owned = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_rooms WHERE owner_pet_id = ? AND status = 'open'").bind(pet.id).first<{n:number}>();
+          if (Number(owned?.n || 0) >= (active ? 5 : 1)) return json({ error: "room_limit_reached" }, 403);
+          const id = crypto.randomUUID();
+          const inviteCode = crypto.randomUUID().replace(/-/g,"");
+          await env.DB.prepare("INSERT INTO social_rooms (id, owner_pet_id, title, theme_key, visibility, invite_code, capacity, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)")
+            .bind(id,pet.id,title,theme,visibility,inviteCode,capacity,now,now).run();
+          await env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) VALUES (?, ?, ?, 'idle', ?, ?)").bind(id,pet.id,pairId,now,now).run();
+          return json({ ok: true, room_id: id, invite_code: inviteCode, visibility }, 201);
+        }
+
+        if (url.pathname === "/api/social/rooms/join" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const roomId = parsed.value?.room_id;
+          const inviteCode = parsed.value?.invite_code;
+          if (typeof roomId !== "string" && typeof inviteCode !== "string") return json({ error: "room_or_invite_required" }, 400);
+          const room = await env.DB.prepare("SELECT id, visibility, invite_code, capacity FROM social_rooms WHERE status = 'open' AND (id = ? OR invite_code = ?) LIMIT 1")
+            .bind(typeof roomId === "string" ? roomId : "",typeof inviteCode === "string" ? inviteCode : "").first<{id:string;visibility:string;invite_code:string;capacity:number}>();
+          if (!room || (room.visibility === "private" && room.invite_code !== inviteCode)) return json({ error: "room_not_found" }, 404);
+          const activeCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM social_room_members WHERE room_id = ? AND last_seen_at > ?").bind(room.id,now-90000).first<{n:number}>();
+          if (Number(activeCount?.n || 0) >= room.capacity) return json({ error: "room_full" }, 409);
+          await env.DB.prepare("INSERT INTO social_room_members (room_id, pet_id, pair_id, presence_state, last_seen_at, joined_at) VALUES (?, ?, ?, 'idle', ?, ?) ON CONFLICT(room_id, pet_id) DO UPDATE SET last_seen_at = excluded.last_seen_at")
+            .bind(room.id,pet.id,pairId,now,now).run();
+          return json({ ok: true, room_id: room.id });
+        }
+
+        if (url.pathname === "/api/social/rooms/leave" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          if (typeof parsed.value?.room_id !== "string") return json({ error: "room_id_required" }, 400);
+          await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(parsed.value.room_id,pet.id).run();
+          return json({ ok: true });
+        }
+
+        if (url.pathname === "/api/social/rooms/action" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const roomId = parsed.value?.room_id;
+          const action = parsed.value?.action;
+          if (typeof roomId !== "string" || !["idle","wave","dance","sit","sleep","play","cheer"].includes(action)) return json({ error: "invalid_room_action" }, 400);
+          const member = await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(roomId,pet.id).first();
+          if (!member) return json({ error: "not_in_room" }, 403);
+          await env.DB.prepare("UPDATE social_room_members SET presence_state = ?, last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(action,now,roomId,pet.id).run();
+          await env.DB.prepare("INSERT INTO social_room_events (id, room_id, pet_id, event_type, payload_json, created_at) VALUES (?, ?, ?, 'emote', ?, ?)")
+            .bind(crypto.randomUUID(),roomId,pet.id,JSON.stringify({action}),now).run();
+          return json({ ok: true, action });
+        }
+
+        if (url.pathname.startsWith("/api/social/rooms/") && request.method === "GET") {
+          const roomId = url.pathname.split("/").pop() || "";
+          const room = await env.DB.prepare("SELECT id, title, theme_key, visibility, owner_pet_id FROM social_rooms WHERE id = ? AND status = 'open'").bind(roomId).first<any>();
+          if (!room) return json({ error: "room_not_found" }, 404);
+          const allowed = room.visibility === "public" || room.owner_pet_id === pet.id || await env.DB.prepare("SELECT 1 AS ok FROM social_room_members WHERE room_id = ? AND pet_id = ?").bind(roomId,pet.id).first();
+          if (!allowed) return json({ error: "room_private" }, 403);
+          await env.DB.prepare("UPDATE social_room_members SET last_seen_at = ? WHERE room_id = ? AND pet_id = ?").bind(now,roomId,pet.id).run();
+          const occupants = await env.DB.prepare(
+            "SELECT p.id AS pet_id, sp.display_name, sp.public_handle, p.species_key, p.stage_key, p.total_points, m.presence_state, m.last_seen_at FROM social_room_members m JOIN pets p ON p.id = m.pet_id JOIN social_pet_profiles sp ON sp.pet_id = p.id WHERE m.room_id = ? AND m.last_seen_at > ? ORDER BY m.joined_at LIMIT 24"
+          ).bind(roomId,now-90000).all();
+          const events = await env.DB.prepare("SELECT id, pet_id, event_type, payload_json, created_at FROM social_room_events WHERE room_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 30").bind(roomId,now-300000).all();
+          return json({ room, occupants: occupants.results, events: events.results });
+        }
+      }
+
       if (membership && url.pathname === "/api/pair/plus/invoice" && request.method === "POST") {
         const pair = await env.DB.prepare(
           "SELECT status FROM pairs WHERE id = ?"
