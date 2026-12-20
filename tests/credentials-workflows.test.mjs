@@ -84,6 +84,13 @@ test("diagnostic workflows are exact manual-only, main-only and read-only across
     assert.equal(j.if,"github.ref == 'refs/heads/main'");
     assert.deepEqual(refs(p.document,"secret").map(x=>x.name),["CF_OBSERVABILITY_READ_TOKEN"]);
     assert.deepEqual(refs(p.document,"var").map(x=>x.name),["CF_ACCOUNT_ID"]);
+    const credentialSteps = j.steps.filter(s => s.env && (Object.hasOwn(s.env,"CF_API_TOKEN") || Object.hasOwn(s.env,"CLOUDFLARE_API_TOKEN")));
+    assert.equal(credentialSteps.length,1,label+": exactly one credential-bearing step expected");
+    const env = credentialSteps[0].env;
+    const tokenEnvName = label === "audit" ? "CLOUDFLARE_API_TOKEN" : "CF_API_TOKEN";
+    const accountEnvName = label === "audit" ? "CLOUDFLARE_ACCOUNT_ID" : "CF_ACCOUNT_ID";
+    assert.equal(env[tokenEnvName], "${{ secrets.CF_OBSERVABILITY_READ_TOKEN }}");
+    assert.equal(env[accountEnvName], "${{ vars.CF_ACCOUNT_ID }}");
     assert.equal(p.source.includes("CF_PRODUCTION_DEPLOY_TOKEN"),false);
     noLegacy(p,label);
     const all=strings(p.document).map(x=>x.value).join("\n");
@@ -131,6 +138,28 @@ test("HMAC lookup exposes only original, trim and BOM diagnostic candidates",()=
   for(const bad of ["normalized_hmac_match","unicode_whitespace_removed_hmac_match","nfc_hmac_match","percent_decoded_once_hmac_match","percent_decoded_twice_hmac_match","base64_decoded_once_hmac_match","base64_decoded_twice_hmac_match","candidate_stage"]) assert.equal(source.includes(bad),false,bad);
   assert.doesNotMatch(source,/console\.log\([^\n]*(?:TOKEN|initData|receivedHash|calculatedHash)/i);
   assert.doesNotMatch(source,/console\.log\([^\n]*diagnostic\s*\)/i);
+});
+
+test("HMAC lookup never passes token or Telegram hash material to console output",()=>{
+  const j=getJob(files.hmac,"lookup-token-hmac","HMAC lookup");
+  const step=j.steps.find(s=>typeof s.run==="string" && s.run.includes("node --input-type=module <<'NODE'"));
+  assert.ok(step,"Node diagnostic script required");
+  const match=step.run.match(/node --input-type=module <<'NODE'\n([\\s\\S]*?)\nNODE/);
+  assert.ok(match,"heredoc script must be extractable");
+  const script=ts.createSourceFile("lookup-token-hmac.js",match[1],ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+  assert.equal(script.parseDiagnostics.length,0,"lookup script must parse as JavaScript");
+  const sensitive=new Set(["TOKEN","initData","receivedHash","calculatedHash","secretKey"]);
+  const visit=(node)=>{
+    if(ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+       ts.isIdentifier(node.expression.expression) && node.expression.expression.text==="console" &&
+       ["log","error","warn","info"].includes(node.expression.name.text)){
+      const output=node.arguments.map(arg=>arg.getText(script)).join(" ");
+      for(const name of sensitive) assert.equal(new RegExp("\\b"+name+"\\b").test(output),false,"sensitive identifier logged: "+name);
+    }
+    ts.forEachChild(node,visit);
+  };
+  visit(script);
+  assert.doesNotMatch(match[1],/\\b(?:initData|receivedHash|calculatedHash)\\b/);
 });
 
 test("diagnostic HMAC candidates never control authorization when PR #1 source is present",(t)=>{
