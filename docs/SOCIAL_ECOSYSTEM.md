@@ -164,3 +164,8 @@ The per-pet limit of five reports per rolling 24-hour window is enforced atomica
 ## Room action pacing
 
 To keep shared room feeds responsive and prevent event spam, each pet can publish at most one emote/action event per room per second. The write-side conditional insert enforces the cooldown atomically; rejected rapid repeats receive HTTP 429 and do not change the pet's presence state.
+
+
+## Blocked-player room access
+
+When a player blocks another pet, only the blocked pet is removed from rooms currently shared with the blocker. The blocker stays in those rooms and keeps their other room memberships. Room joining also enforces the two-way block condition in the write statement itself, so a concurrent block cannot slip between a separate pre-check and membership insert.
