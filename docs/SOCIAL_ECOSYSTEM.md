@@ -38,6 +38,8 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/social/clubs` | GET/POST | List public clubs and create a Premium club |
 | `/api/social/clubs/join` | POST | Join a public club |
 | `/api/social/clubs/leave` | POST | Leave a club unless you are its owner |
+| `/api/social/clubs/members?club_id=` | GET | List members and roles for club members |
+| `/api/social/clubs/moderate` | POST | Owner manages roles; owner/moderator can remove permitted members |
 | `/api/social/safety/blocks` | GET | List pets blocked by the current pet |
 | `/api/social/safety/block` and `/unblock` | POST | Block/unblock a pet; blocking removes reciprocal friendship and pending requests |
 | `/api/social/safety/mutes` | GET | List muted pets |
@@ -135,3 +137,8 @@ Premium room themes, furniture, emotes and accessory catalogue; Telegram Stars i
 ## Launch status
 
 Migration `0021_social_party_invitations.sql` adds explicit friend invitations and RSVP flow for parties. Party owners can invite accepted friends; invitees can accept and enter the private party room in one guarded D1 batch, or decline. Pending invitations are unique per party/guest and exposed in the Mini App inbox.\n\nThe source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migrations 0016–0021 have not been applied to production. The WebSocket/Durable Object source is implemented but not deployed; the room-session secret is not configured. External bot federation is not live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
+
+
+## Club moderation
+
+Club membership roles are enforced server-side. Owners can promote members to moderator, demote moderators to member, and remove non-owner members. Moderators can remove regular members only; they cannot change roles, remove other moderators, or affect the owner. Club member lists are visible only to current members. The owner role is protected from API moderation actions.
