@@ -653,8 +653,8 @@ async function reportSocialPet(petId){
 }
 async function loadSocial(){
  try{
-  const [profile,friends,rooms,parties,partyInvites,clubs,blocks,mutes,inventory]=await Promise.all([
-   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/party-invitations"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes"),api("/pair/inventory")
+  const [profile,friends,rooms,parties,partyInvites,clubs,blocks,mutes,inventory,giftHistory]=await Promise.all([
+   api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/party-invitations"),api("/social/clubs"),api("/social/safety/blocks"),api("/social/safety/mutes"),api("/pair/inventory"),api("/social/gifts")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
   $("socialDisplayName").value=profile.profile.display_name||"";
@@ -689,6 +689,10 @@ async function loadSocial(){
   ]));
   friends.incoming.forEach(x=>addItem(list,"Заявка от "+x.display_name,x.public_handle,[["Принять",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:true});loadSocial();}],["Отклонить",async()=>{await api("/social/friends/respond","POST",{request_id:x.id,accept:false});loadSocial();}]]));
   friends.outgoing.forEach(x=>addItem(list,"Ожидает ответа: "+x.display_name,x.public_handle));
+  if(giftHistory.gifts.length){
+   addItem(list,"История подарков","Последние отправленные и полученные предметы");
+   giftHistory.gifts.slice(0,8).forEach(gift=>addItem(list,(gift.sender_pet_id===profile.profile.pet_id?"Отправлен":"Получен")+" · "+gift.item_title,(gift.sender_pet_id===profile.profile.pet_id?"Для "+gift.recipient_name:"От "+gift.sender_name)+" · "+new Date(gift.created_at).toLocaleDateString("ru-RU")));
+  }
   const roomList=$("socialRooms");roomList.replaceChildren();
   rooms.public_rooms.forEach(x=>addItem(roomList,x.title,x.host_name+" · "+x.occupants+"/"+x.capacity+" питомцев",[["Войти",async()=>{try{await api("/social/rooms/join","POST",{room_id:x.id});await connectSocialRoom(x.id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}}]]));
   rooms.my_rooms.forEach(x=>addItem(roomList,"Моя: "+x.title,x.visibility==="private"?"Приватная":"Открытая",[["Открыть",()=>connectSocialRoom(x.id)],["Код приглашения",()=>{ $("socialInviteCode").value=x.invite_code||"";}]]));
