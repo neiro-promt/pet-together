@@ -191,7 +191,7 @@ jobs:
           }
 
           const allowed = [
-            'hmac_hash_match',
+            'hash_match',
             'hmac_hash_match_without_signature',
             'failure_stage',
             'worker_revision',
@@ -201,7 +201,7 @@ jobs:
             key => Object.prototype.hasOwnProperty.call(diagnostic, key)
           );
           const valuesSafe =
-            (typeof diagnostic.hmac_hash_match === 'boolean' || diagnostic.hmac_hash_match === null) &&
+            (typeof diagnostic.hash_match === 'boolean' || diagnostic.hash_match === null) &&
             (typeof diagnostic.hmac_hash_match_without_signature === 'boolean' || diagnostic.hmac_hash_match_without_signature === null) &&
             (typeof diagnostic.failure_stage === 'string' && diagnostic.failure_stage.length <= 100) &&
             (typeof diagnostic.worker_revision === 'string' && diagnostic.worker_revision.length <= 128) &&
@@ -213,7 +213,11 @@ jobs:
 
           status('FOUND');
           const result = {};
-          for (const key of allowed) result[key] = diagnostic[key];
+          result.hmac_hash_match = diagnostic.hash_match;
+          result.hmac_hash_match_without_signature = diagnostic.hmac_hash_match_without_signature;
+          result.failure_stage = diagnostic.failure_stage;
+          result.worker_revision = diagnostic.worker_revision;
+          result.request_id = diagnostic.request_id;
           console.log(JSON.stringify(result));
           }
           NODE
