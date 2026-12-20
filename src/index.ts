@@ -1187,8 +1187,8 @@ export default {
             "SELECT r.id, r.title, r.theme_key, r.visibility, r.capacity, r.owner_pet_id, sp.display_name AS host_name, (SELECT COUNT(*) FROM social_room_members m WHERE m.room_id = r.id AND m.last_seen_at > ?) AS occupants FROM social_rooms r JOIN social_pet_profiles sp ON sp.pet_id = r.owner_pet_id WHERE r.visibility = 'public' AND r.status = 'open' ORDER BY r.updated_at DESC LIMIT 40"
           ).bind(now - 90000).all();
           const mine = await env.DB.prepare(
-            "SELECT r.id, r.title, r.theme_key, r.visibility, r.invite_code, r.owner_pet_id FROM social_rooms r JOIN social_room_members m ON m.room_id = r.id WHERE m.pet_id = ? AND r.status = 'open' ORDER BY r.updated_at DESC LIMIT 20"
-          ).bind(pet.id).all();
+            "SELECT r.id, r.title, r.theme_key, r.visibility, CASE WHEN r.owner_pet_id = ? THEN r.invite_code ELSE NULL END AS invite_code, r.owner_pet_id FROM social_rooms r JOIN social_room_members m ON m.room_id = r.id WHERE m.pet_id = ? AND r.status = 'open' ORDER BY r.updated_at DESC LIMIT 20"
+          ).bind(pet.id,pet.id).all();
           return json({ public_rooms: rooms.results, my_rooms: mine.results });
         }
 
