@@ -1413,6 +1413,32 @@ export default {
           return json({ ok: true, status: "revoked" });
         }
 
+        if (url.pathname === "/api/social/parties/manage" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const partyId = parsed.value?.party_id;
+          const action = parsed.value?.action;
+          if (typeof partyId !== "string" || partyId.length > 100 || !["cancel","end"].includes(action)) return json({ error: "invalid_party_management" }, 400);
+          const party = await env.DB.prepare("SELECT id, room_id, status FROM social_parties WHERE id = ? AND owner_pet_id = ?")
+            .bind(partyId,pet.id).first<{id:string;room_id:string;status:string}>();
+          if (!party) return json({ error: "owned_party_not_found" }, 404);
+          if (!["scheduled","live"].includes(party.status)) return json({ error: "party_already_finished" }, 409);
+          const nextStatus = action === "cancel" ? "cancelled" : "ended";
+          await env.DB.batch([
+            env.DB.prepare("UPDATE social_parties SET status = ? WHERE id = ? AND owner_pet_id = ? AND status IN ('scheduled','live')").bind(nextStatus,partyId,pet.id),
+            env.DB.prepare("UPDATE social_party_invitations SET status = 'revoked', updated_at = ? WHERE party_id = ? AND status = 'pending'").bind(now,partyId),
+            env.DB.prepare("UPDATE social_rooms SET status = 'closed', updated_at = ? WHERE id = ?").bind(now,party.room_id),
+            env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ?").bind(party.room_id)
+          ]);
+          const roomStub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName(party.room_id));
+          await roomStub.fetch("https://room.internal/moderate/close?room_id=" + encodeURIComponent(party.room_id), {
+            method: "POST",
+            headers: { "x-room-session-secret": env.ROOM_SESSION_SECRET || "", "content-type": "application/json" },
+            body: "{}"
+          });
+          return json({ ok: true, party_id: partyId, status: nextStatus });
+        }
+
         if (url.pathname === "/api/social/parties/respond" && request.method === "POST") {
           const parsed = await readBoundedJson(request);
           if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
@@ -1586,7 +1612,7 @@ export default {
             await env.DB.prepare("DELETE FROM social_room_members WHERE room_id = ? AND pet_id = ? AND EXISTS (SELECT 1 FROM social_rooms WHERE id = ? AND owner_pet_id = ?)")
               .bind(roomId,targetId,roomId,pet.id).run();
             const stub = env.SOCIAL_ROOMS.get(env.SOCIAL_ROOMS.idFromName(roomId));
-            await stub.fetch("https://room.internal/moderate/kick", { method: "POST", headers: { "x-room-session-secret": env.ROOM_SESSION_SECRET || "", "content-type": "application/json" }, body: JSON.stringify({ pet_id: targetId }) });
+            await stub.fetch("https://room.internal/moderate/kick?room_id=" + encodeURIComponent(roomId), { method: "POST", headers: { "x-room-session-secret": env.ROOM_SESSION_SECRET || "", "content-type": "application/json" }, body: JSON.stringify({ pet_id: targetId }) });
             return json({ ok: true, kicked_pet_id: targetId });
           }
           if (action === "mute") {
