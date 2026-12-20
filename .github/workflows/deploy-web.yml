@@ -1,0 +1,40 @@
+name: Deploy Rinumi Mini App to Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "index.html"
+      - "src/site.ts"
+      - "wrangler.site.toml"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: rinumi-web-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy Mini App Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config wrangler.site.toml
+
+      - name: Verify the deployed diagnostic frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          html="$(curl --retry 5 --retry-delay 2 --retry-all-errors --fail --silent --show-error https://pet-together-web.yar-kry888.workers.dev/)"
+          printf '%s' "$html" | grep -F 'auth_diagnostics'
+          printf '%s' "$html" | grep -F 'Диагностика:'
