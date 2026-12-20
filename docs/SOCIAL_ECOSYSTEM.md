@@ -34,7 +34,7 @@ All Mini App routes require valid Telegram Mini App `initData` and an existing p
 | `/api/social/rooms/leave` | POST | Leave room |
 | `/api/social/rooms/action` | POST | Set an allow-listed emote/action |
 | `/api/social/rooms/{id}` | GET | Read room snapshot, occupants and recent events |
-| `/api/social/parties` | GET/POST | List and create Premium parties |
+| `/api/social/parties` | GET/POST | List and create Premium parties |\n| `/api/social/party-invitations` | GET | Read incoming and outgoing party invitations |\n| `/api/social/parties/invite` | POST | Invite an existing unblocked friend to an owned party |\n| `/api/social/parties/respond` | POST | Accept (joining the party room) or decline an invitation |
 | `/api/social/clubs` | GET/POST | List public clubs and create a Premium club |
 | `/api/social/clubs/join` | POST | Join a public club |
 | `/api/social/clubs/leave` | POST | Leave a club unless you are its owner |
@@ -67,7 +67,7 @@ Migration `0016_social_ecosystem.sql` adds:
 - `social_pet_profiles`: one stable public handle, name, bio and visibility per pet.
 - `social_friend_requests` and `social_friendships`: request state and reciprocal friendship edges.
 - `social_rooms`, `social_room_members`, `social_room_events`: room settings, expiring presence and allow-listed typed actions.
-- `social_parties`: party theme, room, schedule and lifecycle.
+- `social_parties`: party theme, room, schedule and lifecycle.\n- `social_party_invitations`: owner-issued, friend-only invitations with pending/accepted/declined/revoked states, unique pending invite per party and guest, inbox/outbox indexes, and atomic RSVP room entry.
 - `social_clubs`, `social_club_members`: community identity and membership roles.
 - `federation_apps`, `federation_authorization_codes`, `federation_access_tokens`: opt-in external bot authorization foundation.
 
@@ -134,4 +134,4 @@ Premium room themes, furniture, emotes and accessory catalogue; Telegram Stars i
 
 ## Launch status
 
-The source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migrations 0016–0019 have not been applied to production. The WebSocket/Durable Object source is implemented but not deployed; the room-session secret is not configured. External bot federation is not live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
+Migration `0021_social_party_invitations.sql` adds explicit friend invitations and RSVP flow for parties. Party owners can invite accepted friends; invitees can accept and enter the private party room in one guarded D1 batch, or decline. Pending invitations are unique per party/guest and exposed in the Mini App inbox.\n\nThe source code and migrations are in GitHub only. The Worker, D1 database, Telegram webhook and Pages app are not deployed. Migrations 0016–0021 have not been applied to production. The WebSocket/Durable Object source is implemented but not deployed; the room-session secret is not configured. External bot federation is not live. Do not collect production bot secrets or enable real payments until the owner explicitly approves deployment.
