@@ -18,6 +18,7 @@ export default defineConfig({
             APP_ENV: "test",
             PLUS_MONTHLY_STARS: "200",
             ROOM_SESSION_SECRET: "synthetic-room-session-secret-with-at-least-32-bytes",
+            MODERATION_API_TOKEN: "synthetic-moderation-token-at-least-32-bytes",
             TEST_MIGRATIONS: migrations
           }
         }
