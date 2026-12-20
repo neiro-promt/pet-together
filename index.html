@@ -586,7 +586,10 @@ async function connectSocialRoom(roomId,reconnect=false){
  $("socialLiveTitle").textContent="Общая комната";
  $("socialLiveStatus").textContent=reconnect?"Восстанавливаем соединение…":"Подключаем питомца…";
  try{
-  const roomSnapshot=await api("/social/rooms/"+roomId);\n  $("socialLiveTitle").textContent=roomSnapshot.room?.title||"Общая комната";\n  const stage=$("socialRoomStage");stage.className="social-room-stage theme-"+(roomSnapshot.room?.theme_key||"cozy");\n  const session=await api("/social/rooms/session","POST",{room_id:roomId});
+  const roomSnapshot=await api("/social/rooms/"+roomId);
+  $("socialLiveTitle").textContent=roomSnapshot.room?.title||"Общая комната";
+  const stage=$("socialRoomStage");stage.className="social-room-stage theme-"+(roomSnapshot.room?.theme_key||"cozy");
+  const session=await api("/social/rooms/session","POST",{room_id:roomId});
   if(activeSocialRoomId!==roomId)return;
   const socket=new WebSocket(session.websocket_url);socialRoomSocket=socket;
   socket.onopen=()=>{if(socialRoomReconnectTimer){clearTimeout(socialRoomReconnectTimer);socialRoomReconnectTimer=null;}socialRoomReconnectAttempts=0;$("socialLiveStatus").textContent="На связи · нажмите на комнату, чтобы переместить питомца.";
@@ -633,7 +636,9 @@ async function loadSocial(){
    api("/social/profile"),api("/social/friends"),api("/social/rooms"),api("/social/parties"),api("/social/clubs")
   ]);
   $("socialHandle").textContent="@"+profile.profile.public_handle+" · "+(profile.profile.species_key||"вид пока секретен");
-  $("socialDisplayName").value=profile.profile.display_name||"";\n  $("socialBio").value=profile.profile.bio||"";\n  $("socialVisibility").value=profile.profile.visibility||"public";
+  $("socialDisplayName").value=profile.profile.display_name||"";
+  $("socialBio").value=profile.profile.bio||"";
+  $("socialVisibility").value=profile.profile.visibility||"public";
   const list=$("socialFriends");list.replaceChildren();
   const addItem=(root,title,detail,buttons=[])=>{
    const el=document.createElement("div");el.className="pet-list-item";
