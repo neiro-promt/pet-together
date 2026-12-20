@@ -232,12 +232,12 @@ describe("Telegram token whitespace and encoding diagnostics", () => {
   });
 
   it.each([
-    ["LF", "synthetic-token-123\\n", "trimmed_hmac_match", { token_has_lf: true }],
-    ["CRLF", "synthetic-token-123\\r\\n", "trimmed_hmac_match", { token_has_cr: true, token_has_lf: true }],
-    ["BOM", "\\uFEFFsynthetic-token-123", "bom_stripped_hmac_match", { token_has_bom_prefix: true }],
-    ["TAB", "synthetic-token-123\\t", "trimmed_hmac_match", { token_has_tab: true }],
-    ["Unicode NBSP", "synthetic-token-123\\u00A0", "unicode_whitespace_removed_hmac_match", { token_has_unicode_whitespace: true }],
-    ["Unicode em space", "\\u2003synthetic-token-123", "unicode_whitespace_removed_hmac_match", { token_has_unicode_whitespace: true }]
+    ["LF", "synthetic-token-123\n", "trimmed_hmac_match", { token_has_lf: true }],
+    ["CRLF", "synthetic-token-123\r\n", "trimmed_hmac_match", { token_has_cr: true, token_has_lf: true }],
+    ["BOM", "\uFEFFsynthetic-token-123", "bom_stripped_hmac_match", { token_has_bom_prefix: true }],
+    ["TAB", "synthetic-token-123\t", "trimmed_hmac_match", { token_has_tab: true }],
+    ["Unicode NBSP", "synthetic-token-123\u00A0", "unicode_whitespace_removed_hmac_match", { token_has_unicode_whitespace: true }],
+    ["Unicode em space", "\u2003synthetic-token-123", "unicode_whitespace_removed_hmac_match", { token_has_unicode_whitespace: true }]
   ])("detects %s without changing the primary HMAC result", async (_label, noisyToken, matchingField, flags) => {
     const cleanToken = "synthetic-token-123";
     const hash = await hashForToken(cleanToken);
@@ -265,7 +265,7 @@ describe("Telegram token whitespace and encoding diagnostics", () => {
   it("keeps the original HMAC result authoritative even when a diagnostic copy would match", async () => {
     const cleanToken = "synthetic-token-123";
     const hash = await hashForToken(cleanToken);
-    const diagnostics = await inspectTelegramTokenCandidates(cleanToken + "\\n", dataCheckString, hash, false);
+    const diagnostics = await inspectTelegramTokenCandidates(cleanToken + "\n", dataCheckString, hash, false);
     expect(diagnostics.original_hmac_match).toBe(false);
     expect(diagnostics.trimmed_hmac_match).toBe(true);
     expect(diagnostics.candidate_stage).toBe("transformed_candidate_matches");
