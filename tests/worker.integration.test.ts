@@ -101,7 +101,8 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
     raw_plus_count: expect.any(Number), raw_percent_escape_count: expect.any(Number),
     raw_space_count: expect.any(Number), url_params_roundtrip_changed: false,
     has_signature: true, has_user: true, has_auth_date: true,
-    hmac_calculated: true, hash_match: false, ed25519_signature_valid: false,\n    ed25519_check_stage: "signature_invalid_for_configured_bot", failure_stage: "hash_mismatch"
+    hmac_calculated: true, hash_match: false, ed25519_signature_valid: false,
+    ed25519_check_stage: "signature_invalid_for_configured_bot", failure_stage: "hash_mismatch"
   });
   expect(data.auth_diagnostics.field_names).toContain("signature");
   expect(data.auth_diagnostics.raw_plus_count).toBeGreaterThan(0);
