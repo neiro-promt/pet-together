@@ -47,4 +47,4 @@ These features are committed to GitHub and covered by local CI. They are not liv
 
 ## Engineering checks
 
-Automated local Worker/D1 integration tests and migration checks are documented in [docs/TESTING.md](docs/TESTING.md). Current security controls and outstanding production gates are tracked in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+Automated local Worker/D1 integration tests and migration checks are documented in [docs/TESTING.md](docs/TESTING.md). Current security controls and outstanding production gates are tracked in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md). Subscription pricing, recurring Telegram Stars billing, cancellation and payment safety are specified in [docs/PLUS_PAYMENTS.md](docs/PLUS_PAYMENTS.md); live billing is not enabled.
