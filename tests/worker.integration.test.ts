@@ -183,11 +183,28 @@ describe("Pet Together Worker + local D1 integration", () => {
         "SELECT precheckout_approved_at FROM plus_invoice_intents WHERE pair_id = ?"
       ).bind(pairId).first<{precheckout_approved_at:number|null}>();
       expect(Number(approvedIntent?.precheckout_approved_at || 0)).toBeGreaterThan(0);
-      // A paid webhook must still reconcile if the Mini App revokes the local
-      // invoice after Telegram has already approved pre-checkout.
-      await env.DB.prepare(
-        "UPDATE plus_invoice_intents SET status = 'revoked', revoked_at = ?, expires_at = ? WHERE pair_id = ?"
-      ).bind(Date.now(), Date.now() - 1, pairId).run();
+
+      const revokeInFlight = await api(userA, "/api/pair/plus/invoice/revoke", "POST", {
+        intent_id: invoice.data.intent_id
+      });
+      expect(revokeInFlight.response.status).toBe(409);
+      expect(revokeInFlight.data.error).toBe("invoice_payment_in_progress");
+
+      const canceledBeforePayment = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009810,
+          subscription: { user: { id: userA }, invoice_payload: payload, state: "canceled" }
+        })
+      }));
+      expect(canceledBeforePayment.status).toBe(200);
+      const replacementInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(replacementInvoice.response.status).toBe(409);
+      expect(replacementInvoice.data.error).toBe("plus_invoice_already_exists");
 
       const paymentResponse = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
         method: "POST",
