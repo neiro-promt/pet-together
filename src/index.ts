@@ -1117,6 +1117,63 @@ export default {
         }
 
 
+        if (url.pathname === "/api/social/clubs/members" && request.method === "GET") {
+          const clubId = url.searchParams.get("club_id") || "";
+          if (!clubId) return json({ error: "club_id_required" }, 400);
+          const access = await env.DB.prepare(
+            "SELECT role FROM social_club_members WHERE club_id = ? AND pet_id = ?"
+          ).bind(clubId,pet.id).first<{role:string}>();
+          if (!access) return json({ error: "club_membership_required" }, 403);
+          const members = await env.DB.prepare(
+            "SELECT m.pet_id, m.role, m.joined_at, p.display_name, p.public_handle FROM social_club_members m JOIN social_pet_profiles p ON p.pet_id = m.pet_id WHERE m.club_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, m.joined_at LIMIT 100"
+          ).bind(clubId).all();
+          return json({ members: members.results, my_role: access.role });
+        }
+
+        if (url.pathname === "/api/social/clubs/moderate" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const clubId = parsed.value?.club_id;
+          const targetPetId = parsed.value?.target_pet_id;
+          const action = parsed.value?.action;
+          const role = parsed.value?.role;
+          if (typeof clubId !== "string" || typeof targetPetId !== "string" ||
+              !["set_role","remove"].includes(action)) {
+            return json({ error: "club_target_and_valid_action_required" }, 400);
+          }
+          if (targetPetId === pet.id) return json({ error: "cannot_moderate_self" }, 400);
+          const actor = await env.DB.prepare(
+            "SELECT role FROM social_club_members WHERE club_id = ? AND pet_id = ?"
+          ).bind(clubId,pet.id).first<{role:string}>();
+          if (!actor || !["owner","moderator"].includes(actor.role)) {
+            return json({ error: "club_moderator_required" }, 403);
+          }
+          const target = await env.DB.prepare(
+            "SELECT role FROM social_club_members WHERE club_id = ? AND pet_id = ?"
+          ).bind(clubId,targetPetId).first<{role:string}>();
+          if (!target) return json({ error: "club_member_not_found" }, 404);
+          if (target.role === "owner") return json({ error: "club_owner_is_protected" }, 403);
+
+          if (action === "set_role") {
+            if (actor.role !== "owner") return json({ error: "club_owner_required_for_role_changes" }, 403);
+            if (role !== "member" && role !== "moderator") return json({ error: "invalid_club_role" }, 400);
+            const changed = await env.DB.prepare(
+              "UPDATE social_club_members SET role = ? WHERE club_id = ? AND pet_id = ? AND role <> 'owner'"
+            ).bind(role,clubId,targetPetId).run();
+            if (!changed.meta.changes) return json({ error: "club_member_not_found" }, 404);
+            return json({ ok: true, target_pet_id: targetPetId, role });
+          }
+
+          if (actor.role !== "owner" && target.role !== "member") {
+            return json({ error: "moderators_can_remove_members_only" }, 403);
+          }
+          const removed = await env.DB.prepare(
+            "DELETE FROM social_club_members WHERE club_id = ? AND pet_id = ? AND role <> 'owner'"
+          ).bind(clubId,targetPetId).run();
+          if (!removed.meta.changes) return json({ error: "club_member_not_found" }, 404);
+          return json({ ok: true, removed: targetPetId });
+        }
+
         if (url.pathname === "/api/social/clubs/join" && request.method === "POST") {
           const parsed = await readBoundedJson(request);
           if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
