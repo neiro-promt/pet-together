@@ -447,6 +447,70 @@ describe("Pet Together Worker + local D1 integration", () => {
       ).bind(pairId, toHex(await crypto.subtle.digest("SHA-256", encoder.encode(payload)))).first<{status:string}>();
       expect(afterStaleActiveUpdate?.status).toBe("revoked");
 
+      const preemptiveInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
+      expect(preemptiveInvoice.response.status).toBe(200);
+      const preemptivePayload = invoicePayload;
+      const preemptiveCharge = "refund-before-success-charge-710009823";
+      const refundArrivesFirst = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009823,
+          message: {
+            message_id: 823,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            refunded_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: preemptivePayload,
+              telegram_payment_charge_id: preemptiveCharge
+            }
+          }
+        })
+      }));
+      expect(refundArrivesFirst.status).toBe(200);
+      const preemptiveRefundRow = await env.DB.prepare(
+        "SELECT status, payer_telegram_user_id FROM payment_transactions WHERE telegram_payment_charge_id = ?"
+      ).bind(preemptiveCharge).first<any>();
+      expect(preemptiveRefundRow?.status).toBe("refunded");
+      expect(preemptiveRefundRow?.payer_telegram_user_id).toBe(String(userA));
+
+      const delayedSuccessAfterRefund = await exports.default.fetch(new Request("https://pet-together.test/telegram/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+        },
+        body: JSON.stringify({
+          update_id: 710009824,
+          message: {
+            message_id: 824,
+            from: { id: userA, is_bot: false },
+            chat: { id: userA, type: "private" },
+            successful_payment: {
+              currency: "XTR",
+              total_amount: 200,
+              invoice_payload: preemptivePayload,
+              telegram_payment_charge_id: preemptiveCharge,
+              is_recurring: false,
+              is_first_recurring: true,
+              subscription_expiration_date: Math.floor(Date.now() / 1000) + 2592000
+            }
+          }
+        })
+      }));
+      expect(delayedSuccessAfterRefund.status).toBe(200);
+      const delayedSuccessResult = await delayedSuccessAfterRefund.json() as any;
+      expect(delayedSuccessResult.reason).toBe("charge_already_refunded");
+      const stillFreeAfterDelayedSuccess = await env.DB.prepare(
+        "SELECT tier_key, status FROM pair_subscriptions WHERE pair_id = ?"
+      ).bind(pairId).first<any>();
+      expect(stillFreeAfterDelayedSuccess?.tier_key).toBe("free");
+
       const repurchaseInvoice = await api(userA, "/api/pair/plus/invoice", "POST", {});
       expect(repurchaseInvoice.response.status).toBe(200);
       const replacementPayload = invoicePayload;
