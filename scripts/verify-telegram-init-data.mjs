@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 
 // Independent Node.js implementation of Telegram published bot-token HMAC example.
 // This does not import or call the Cloudflare Worker implementation.
@@ -22,4 +22,22 @@ const withSignature = dataCheckString + "\nsignature=synthetic-signature";
 const signedWithSignature = createHmac("sha256", secretKey).update(withSignature, "utf8").digest();
 const alteredSignature = createHmac("sha256", secretKey).update(dataCheckString + "\nsignature=altered-signature", "utf8").digest();
 assert.equal(timingSafeEqual(signedWithSignature, alteredSignature), false);
-console.log("Independent Telegram HMAC fixture: PASS; signature-field tampering: PASS.");
+// Independent verification of Telegram's published production Ed25519 sample.
+const telegramPublicKey = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
+const telegramSignature = "zL-ucjNyREiHDE8aihFwpfR9aggP2xiAo3NSpfe-p7IbCisNlDKlo7Kb6G4D0Ao2mBrSgEk4maLSdv6MLIlADQ";
+const ed25519DataCheckString = [
+  "7342037359:WebAppData",
+  "auth_date=1733584787",
+  "chat_instance=8134722200314281151",
+  "chat_type=private",
+  'user={"id":279058397,"first_name":"Vladislav + - ? \\/","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true,"allows_write_to_pm":true,"photo_url":"https:\\/\\/t.me\\/i\\/userpic\\/320\\/4FPEE4tmP3ATHa57u6MqTDih13LTOiMoKoLDRG4PnSA.svg"}'
+].join("\\n");
+const ed25519PublicKey = createPublicKey({
+  key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(telegramPublicKey, "hex")]),
+  format: "der",
+  type: "spki"
+});
+const signatureBytes = Buffer.from(telegramSignature.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+assert.equal(signatureBytes.length, 64);
+assert.equal(verify(null, Buffer.from(ed25519DataCheckString, "utf8"), ed25519PublicKey, signatureBytes), true);
+console.log("Independent Telegram HMAC fixture: PASS; signature tampering: PASS; Telegram Ed25519 sample: PASS.");
