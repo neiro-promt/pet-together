@@ -38,6 +38,17 @@ main{width:min(100%,560px);margin:auto}header{text-align:center;padding:12px 8px
 button.action{width:100%;border:0;border-radius:16px;padding:15px 14px;font:inherit;font-weight:900;font-size:15px;background:linear-gradient(100deg,#ffabd0,#ffd49d);color:#39243d;box-shadow:0 8px 22px #09071466;cursor:pointer}
 button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 .note{text-align:center;color:#aaa2bf;font-size:11px;line-height:1.45;margin:12px 14px 0}
+.app-dialog{width:min(92vw,440px);max-width:440px;border:1px solid #806caa;border-radius:20px;padding:0;background:#292541;color:var(--ink);box-shadow:0 24px 80px #080714aa}
+.app-dialog::backdrop{background:#090714bb;backdrop-filter:blur(4px)}
+.app-dialog-card{padding:18px}
+.app-dialog h2{font-size:19px;margin:0 0 7px}
+.app-dialog p{font-size:13px;line-height:1.5;color:var(--muted);margin:0 0 12px}
+.app-dialog label{display:block;font-size:12px;color:#e8dff1;margin:10px 0 5px}
+.app-dialog input,.app-dialog select,.app-dialog textarea{width:100%;border:1px solid #76658b;border-radius:12px;background:#17152b;color:var(--ink);padding:12px;font:inherit;font-size:14px}
+.app-dialog textarea{min-height:92px;resize:vertical}
+.app-dialog-actions{display:flex;gap:8px;margin-top:16px}
+.app-dialog-actions button{flex:1;min-height:44px;border-radius:12px;border:1px solid #78658d;background:#403652;color:#fff4e8;font:inherit;font-size:13px;font-weight:800}
+.app-dialog-actions button.primary{border:0;background:linear-gradient(100deg,#ffabd0,#ffd49d);color:#39243d}
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;background:#f8e9d8;color:#35243c;padding:12px 18px;border-radius:14px;font-size:13px;font-weight:800;transition:.25s;z-index:10;max-width:90%;text-align:center;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:360px){body{padding-left:10px;padding-right:10px}.grid{gap:8px}.egg-card{padding:7px}.art{height:124px}.label b{font-size:12px}.mystery{font-size:10px}}@media(min-width:480px){.art{height:160px}.egg{transform:scale(1.08)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
@@ -223,6 +234,13 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
  <div class="hatch-card"><span class="hatch-egg" id="hatchEgg">🥚</span><h2 class="hatch-title" id="hatchTitle">Что-то просыпается…</h2><p class="hatch-copy" id="hatchCopy">Ваша общая история открывает первую тайну.</p><span class="hatch-creature hidden" id="hatchCreature"></span><button class="hatch-close hidden" id="hatchClose">Познакомиться 💗</button></div>
 </div>
 </main>
+<dialog class="app-dialog" id="appDialog" aria-labelledby="appDialogTitle" aria-describedby="appDialogDescription">
+ <div class="app-dialog-card">
+  <h2 id="appDialogTitle">Действие</h2><p id="appDialogDescription"></p>
+  <div id="appDialogFields"></div>
+  <div class="app-dialog-actions"><button type="button" id="appDialogCancel">Отмена</button><button type="button" class="primary" id="appDialogConfirm">Продолжить</button></div>
+ </div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 <script>
 const tg=window.Telegram?.WebApp;
@@ -243,6 +261,46 @@ async function api(path,method="GET",body){
   throw new Error(apiErrors[data.error]||data.message||data.error||"Ошибка сервера");
  }
  return data;
+}
+async function showAppDialog({title,description="",fields=[],confirmText="Продолжить"}){
+ const dialog=$("appDialog"),root=$("appDialogFields");
+ $("appDialogTitle").textContent=title;
+ $("appDialogDescription").textContent=description;
+ $("appDialogConfirm").textContent=confirmText;
+ root.replaceChildren();
+ const controls=[];
+ fields.forEach(spec=>{
+  const label=document.createElement("label");label.textContent=spec.label;root.append(label);
+  let control;
+  if(spec.type==="select"){
+   control=document.createElement("select");
+   (spec.options||[]).forEach(option=>{const node=document.createElement("option");node.value=option.value;node.textContent=option.label;control.append(node);});
+   if(spec.value!==undefined)control.value=spec.value;
+  }else if(spec.type==="textarea"){
+   control=document.createElement("textarea");control.value=spec.value||"";control.maxLength=spec.maxLength||300;control.placeholder=spec.placeholder||"";
+  }else{
+   control=document.createElement("input");control.type="text";control.value=spec.value||"";control.maxLength=spec.maxLength||80;control.placeholder=spec.placeholder||"";
+  }
+  control.setAttribute("aria-label",spec.label);
+  if(spec.required)control.required=true;
+  root.append(control);controls.push(control);
+ });
+ return new Promise(resolve=>{
+  const cleanup=()=>{$("appDialogCancel").onclick=null;$("appDialogConfirm").onclick=null;dialog.removeEventListener("close",onClose);};
+  const onClose=()=>{
+   const accepted=dialog.returnValue==="confirm";
+   const values=accepted?Object.fromEntries(fields.map((field,index)=>[field.name,controls[index].value])):null;
+   cleanup();resolve(values);
+  };
+  $("appDialogCancel").onclick=()=>dialog.close("cancel");
+  $("appDialogConfirm").onclick=()=>{
+   const invalid=controls.find(control=>!control.reportValidity());
+   if(invalid){invalid.focus();return;}
+   dialog.close("confirm");
+  };
+  dialog.addEventListener("close",onClose,{once:true});
+  dialog.showModal();controls[0]?.focus();
+ });
 }
 function message(text,error=false){$("pairStatus").textContent=text;$("pairStatus").style.color=error?"#ffb4b4":"#d9d1e8";}
 function show(id,on){$(id).classList.toggle("hidden",!on);}
@@ -656,12 +714,12 @@ async function socialSafety(action,petId){
  $("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200);return result;
 }
 async function reportSocialPet(petId){
- const category=prompt("Причина жалобы: spam, harassment, inappropriate, impersonation или other","other");
- if(!category)return;
- const normalized=category.trim().toLowerCase();
- if(!["spam","harassment","inappropriate","impersonation","other"].includes(normalized)){ $("toast").textContent="Укажите одну из причин: spam, harassment, inappropriate, impersonation, other.";$("toast").classList.add("show");return; }
- const details=prompt("Краткое пояснение (необязательно, до 300 символов)","")||"";
- await api("/social/safety/report","POST",{pet_id:petId,category:normalized,details});
+ const form=await showAppDialog({title:"Пожаловаться на питомца",description:"Выберите причину. Пояснение необязательно.",confirmText:"Отправить жалобу",fields:[
+  {name:"category",label:"Причина",type:"select",value:"other",options:[{value:"spam",label:"Спам"},{value:"harassment",label:"Оскорбления или травля"},{value:"inappropriate",label:"Неподходящий контент"},{value:"impersonation",label:"Выдаёт себя за другого"},{value:"other",label:"Другое"}]},
+  {name:"details",label:"Пояснение (до 300 символов)",type:"textarea",maxLength:300}
+ ]});
+ if(!form)return;
+ await api("/social/safety/report","POST",{pet_id:petId,category:form.category,details:form.details});
  $("toast").textContent="Жалоба отправлена модерации.";$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2500);
 }
 async function loadSocial(){
@@ -689,11 +747,13 @@ async function loadSocial(){
    ["Подарить",async()=>{
     const giftableItems=inventory.items.filter(item=>item.giftable===1);
     if(!giftableItems.length){$("toast").textContent="Пока нет предметов, которые можно подарить.";$("toast").classList.add("show");return;}
-    const choice=prompt("Выберите предмет по номеру:\n"+giftableItems.map((item,index)=>(index+1)+". "+item.title).join("\n"),"1");
-    if(choice===null)return;
-    const index=Number(choice)-1;
-    if(!Number.isInteger(index)||index<0||index>=giftableItems.length){$("toast").textContent="Неверный номер предмета.";$("toast").classList.add("show");return;}
-    try{await api("/social/gifts","POST",{recipient_pet_id:x.pet_id,item_id:giftableItems[index].item_id,idempotency_key:crypto.randomUUID()});$("toast").textContent="Подарок отправлен!";$("toast").classList.add("show");loadSocial();}
+    const form=await showAppDialog({title:"Подарок для "+x.display_name,description:"Выберите один свободный косметический предмет из общего инвентаря пары.",confirmText:"Далее",fields:[{name:"item_id",label:"Предмет",type:"select",options:giftableItems.map(item=>({value:item.item_id,label:item.title+" · "+item.rarity}))}]});
+    if(!form)return;
+    const selected=giftableItems.find(item=>item.item_id===form.item_id);
+    if(!selected)return;
+    const approval=await showAppDialog({title:"Отправить подарок?",description:"Предмет «"+selected.title+"» сразу перейдёт в общий инвентарь пары вашего друга. Отменить перевод будет нельзя.",confirmText:"Отправить подарок"});
+    if(!approval)return;
+    try{await api("/social/gifts","POST",{recipient_pet_id:x.pet_id,item_id:selected.item_id,idempotency_key:crypto.randomUUID()});$("toast").textContent="Подарок отправлен!";$("toast").classList.add("show");loadSocial();}
     catch(error){$("toast").textContent=error.message;$("toast").classList.add("show");}
    }],
    ["Скрыть",async()=>{await socialSafety("mute",x.pet_id);loadSocial();}],
@@ -774,7 +834,7 @@ $("copySocialInvite").addEventListener("click",async()=>{
 });
 $("joinSocialRoom").addEventListener("click",async()=>{try{const r=await api("/social/rooms/join","POST",{invite_code:$("socialInviteCode").value.trim()});await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 $("createSocialParty").addEventListener("click",async()=>{try{const r=await api("/social/parties","POST",{title:"Вечеринка питомцев",theme_key:$("socialPartyTheme").value,capacity:16});$("socialInviteCode").value=r.invite_code;await connectSocialRoom(r.room_id);loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
-$("createSocialClub").addEventListener("click",async()=>{try{const title=prompt("Название клуба");if(!title)return;const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||("club-"+Date.now());await api("/social/clubs","POST",{title,slug,description:"Клуб питомцев Pet Together"});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
+$("createSocialClub").addEventListener("click",async()=>{try{const form=await showAppDialog({title:"Новый клуб",description:"Название должно содержать от 3 до 36 символов.",confirmText:"Создать клуб",fields:[{name:"title",label:"Название клуба",type:"text",maxLength:36,required:true,placeholder:"Например, Лесные друзья"}]});if(!form)return;const title=form.title.trim();if(title.length<3){$("toast").textContent="Название должно содержать не менее 3 символов.";$("toast").classList.add("show");return;}const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||("club-"+Date.now());await api("/social/clubs","POST",{title,slug,description:"Клуб питомцев Pet Together"});loadSocial();}catch(e){$("toast").textContent=e.message;$("toast").classList.add("show");}});
 
 
 $("refreshPet").addEventListener("click",loadPetDashboard);
