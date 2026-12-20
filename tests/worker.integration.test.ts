@@ -851,4 +851,27 @@ describe("Pet Together Worker + local D1 integration", () => {
     expect(removed.response.status).toBe(200);
   });
 
+  it("issues signed short-lived tickets and routes room sockets through the hibernatable session", async () => {
+    await createLinkedPair(710030301, 710030302, -100710030301);
+    await confirmSharedEgg(710030301, 710030302, "egg_02");
+    const profile = await api(710030301, "/api/social/profile");
+    expect(profile.response.status).toBe(200);
+    const created = await api(710030301, "/api/social/rooms", "POST", {
+      title: "Тестовая гостиная", theme_key: "cozy", visibility: "public", capacity: 8
+    });
+    expect(created.response.status).toBe(201);
+    const session = await api(710030301, "/api/social/rooms/session", "POST", { room_id: created.data.room_id });
+    expect(session.response.status).toBe(200);
+    expect(session.data.websocket_url).toMatch(/^wss:\/\//);
+    const socketResponse = await exports.default.fetch(new Request(session.data.websocket_url.replace(/^wss:/, "https:"), {
+      headers: { Upgrade: "websocket" }
+    }));
+    expect(socketResponse.status).toBe(101);
+    const url = new URL(session.data.websocket_url.replace(/^wss:/, "https:"));
+    const ticket = url.searchParams.get("ticket") || "";
+    url.searchParams.set("ticket", ticket.slice(0,-1) + (ticket.endsWith("A") ? "B" : "A"));
+    const tampered = await exports.default.fetch(new Request(url.toString(), { headers: { Upgrade: "websocket" } }));
+    expect(tampered.status).toBe(401);
+  });
+
 });
