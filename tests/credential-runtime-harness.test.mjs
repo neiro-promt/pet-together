@@ -35,11 +35,14 @@ globalThis.fetch = async () => {
   throw new Error("network disabled by test harness");
 };
 `);
-  writeFileSync(join(shim, "npx"), `#!/bin/sh
-printf '%s' "npx was attempted" > "$EXTERNAL_CALL_MARKER"
+  for (const command of ["curl", "wget", "wrangler", "npm", "npx"]) {
+    const executable = join(shim, command);
+    writeFileSync(executable, `#!/bin/sh
+printf '%s' "${command} was attempted" > "$EXTERNAL_CALL_MARKER"
 exit 86
 `);
-  chmodSync(join(shim, "npx"), 0o755);
+    chmodSync(executable, 0o755);
+  }
   return { root, shim, marker, preload };
 }
 
