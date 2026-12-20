@@ -169,3 +169,8 @@ To keep shared room feeds responsive and prevent event spam, each pet can publis
 ## Blocked-player room access
 
 When a player blocks another pet, only the blocked pet is removed from rooms currently shared with the blocker. The blocker stays in those rooms and keeps their other room memberships. Room joining also enforces the two-way block condition in the write statement itself, so a concurrent block cannot slip between a separate pre-check and membership insert.
+
+
+## Private room invite rotation
+
+`POST /api/social/rooms/invite/rotate` accepts `{ room_id }` from the owning pet of an open private room and returns a replacement invite code. The previous code is invalid immediately, so owners can revoke a leaked invitation without closing the room. Public rooms and rooms owned by another pet cannot be rotated.
