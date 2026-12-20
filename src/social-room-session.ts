@@ -66,6 +66,23 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/moderate/kick" && request.method === "POST") {
+      const expected = this.env.ROOM_SESSION_SECRET || "";
+      const supplied = request.headers.get("x-room-session-secret") || "";
+      if (expected.length < 32 || supplied !== expected) return new Response("Unauthorized", { status: 401 });
+      let body: any;
+      try { body = await request.json(); } catch { return new Response("Invalid JSON", { status: 400 }); }
+      if (typeof body?.pet_id !== "string" || body.pet_id.length > 64) return new Response("Invalid pet", { status: 400 });
+      for (const socket of this.ctx.getWebSockets("room:" + url.searchParams.get("room_id") || "")) {
+        const participant = socket.deserializeAttachment() as Participant | null;
+        if (participant?.pet_id === body.pet_id) {
+          safeSend(socket, { type: "error", error: "removed_by_room_host" });
+          try { socket.close(4403, "removed by room host"); } catch { /* already closed */ }
+        }
+      }
+      return new Response(null, { status: 204 });
+    }
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
@@ -78,7 +95,7 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     // between ticket issuance and the WebSocket upgrade. Re-check the live
     // authorization state before accepting the socket or broadcasting presence.
     const liveMembership = await this.env.DB.prepare(
-      "SELECT 1 AS ok FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id WHERE m.room_id = ? AND m.pet_id = ? AND m.pair_id = ? AND r.status = 'open'"
+      "SELECT 1 AS ok FROM social_room_members m JOIN social_rooms r ON r.id = m.room_id WHERE m.room_id = ? AND m.pet_id = ? AND m.pair_id = ? AND r.status = 'open' AND r.is_locked = 0"
     ).bind(claims.room_id,claims.pet_id,claims.pair_id).first();
     if (!liveMembership) return new Response("Room membership is no longer active", { status: 403 });
 
@@ -157,6 +174,15 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
     try { body = JSON.parse(raw); } catch {
       safeSend(socket, { type: "error", error: "invalid_message" });
       return;
+    }
+
+    if (body?.type !== "ping") {
+      const muted = await this.env.DB.prepare("SELECT 1 AS muted FROM social_room_mutes WHERE room_id = ? AND muted_pet_id = ? AND expires_at > ?")
+        .bind(participant.room_id,participant.pet_id,now).first();
+      if (muted) {
+        safeSend(socket, { type: "error", error: "room_muted" });
+        return;
+      }
     }
 
     let event: Record<string, unknown> | null = null;
