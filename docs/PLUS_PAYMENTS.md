@@ -33,6 +33,8 @@
 - Only one pending or active recurring Plus invoice intent is allowed per pair.
 - A new invoice cannot be created while the pair already has an unexpired Plus entitlement.
 - Replayed charge IDs do not create a second transaction or extend access.
+- A replayed successful-payment update for an already-refunded charge is acknowledged without restoring Plus. Refund notifications are matched against the stored payer (when present), XTR amount and invoice payload hash.
+- The first charge ID remains the cancellation root for renewals using the same invoice payload; a new invoice payload starts a new root charge.
 - A partner cannot cancel the payer's Telegram renewal.
 - API access still requires validated Telegram Mini App initData; webhook updates require the configured Telegram secret header.
 
