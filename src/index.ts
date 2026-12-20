@@ -545,6 +545,39 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/telegram/webhook" && request.method === "POST") return handleTelegramWebhook(request, env);
+    if (url.pathname === "/api/federation/token" && request.method === "POST") {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+      const body = parsed.value as { client_id?: string; client_secret?: string; code?: string; redirect_uri?: string };
+      if (!body.client_id || !body.client_secret || !body.code || !body.redirect_uri || body.client_id.length > 100 || body.client_secret.length > 200 || body.code.length > 200 || body.redirect_uri.length > 500) return json({ error: "invalid_token_exchange" }, 400);
+      const app = await env.DB.prepare("SELECT id, client_secret_hash, redirect_uri FROM federation_apps WHERE client_id = ? AND status = 'active'").bind(body.client_id).first<{id:string;client_secret_hash:string;redirect_uri:string}>();
+      if (!app || app.redirect_uri !== body.redirect_uri || await sha256Hex(body.client_secret) !== app.client_secret_hash) return json({ error: "invalid_client" }, 401);
+      const codeHash = await sha256Hex(body.code);
+      const tokenBytes = new Uint8Array(32); crypto.getRandomValues(tokenBytes);
+      const accessToken = btoa(String.fromCharCode(...tokenBytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+      const tokenHash = await sha256Hex(accessToken);
+      const now = Date.now();
+      const expiresAt = now + 30 * 86400000;
+      const batch = await env.DB.batch([
+        env.DB.prepare("UPDATE federation_authorization_codes SET used_at = ? WHERE code_hash = ? AND app_id = ? AND used_at IS NULL AND expires_at > ?").bind(now,codeHash,app.id,now),
+        env.DB.prepare("INSERT INTO federation_access_tokens (token_hash, app_id, pet_id, scopes, expires_at, created_at) SELECT ?, app_id, pet_id, scopes, ?, ? FROM federation_authorization_codes WHERE code_hash = ? AND app_id = ? AND used_at = ?").bind(tokenHash,expiresAt,now,codeHash,app.id,now)
+      ]);
+      if (!batch[0]?.meta?.changes || !batch[1]?.meta?.changes) return json({ error: "authorization_code_invalid_or_used" }, 400);
+      return json({ access_token: accessToken, token_type: "Bearer", expires_in: 2592000, scope: "granted" });
+    }
+
+    if (url.pathname === "/api/federation/pet" && request.method === "GET") {
+      const bearer = request.headers.get("authorization") || "";
+      const token = bearer.startsWith("Bearer ") ? bearer.slice(7) : "";
+      if (!token || token.length > 200) return json({ error: "unauthorized" }, 401);
+      const tokenHash = await sha256Hex(token);
+      const grant = await env.DB.prepare("SELECT t.pet_id, t.scopes FROM federation_access_tokens t JOIN federation_apps a ON a.id = t.app_id WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ? AND a.status = 'active'").bind(tokenHash,Date.now()).first<{pet_id:string;scopes:string}>();
+      if (!grant) return json({ error: "invalid_or_expired_token" }, 401);
+      if (!grant.scopes.split(" ").includes("pet.profile.read")) return json({ error: "insufficient_scope" }, 403);
+      const profile = await env.DB.prepare("SELECT s.public_handle, s.display_name, s.bio, p.stage_key, p.total_points, CASE WHEN p.hatched_at IS NOT NULL THEN p.species_key ELSE NULL END AS species_key FROM social_pet_profiles s JOIN pets p ON p.id = s.pet_id WHERE p.id = ?").bind(grant.pet_id).first();
+      return json({ pet: profile });
+    }
+
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
@@ -654,6 +687,38 @@ export default {
       const membership = await env.DB.prepare(
         "SELECT pair_id FROM pair_members WHERE telegram_user_id = ? ORDER BY joined_at DESC LIMIT 1"
       ).bind(user.id).first<{ pair_id: string }>();
+
+      if (membership && url.pathname === "/api/federation/authorize" && request.method === "POST") {
+        const parsed = await readBoundedJson(request);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.value as { client_id?: string; redirect_uri?: string; scopes?: string[]; state?: string; approve?: boolean };
+        if (body.approve !== true || !body.client_id || !body.redirect_uri || !Array.isArray(body.scopes) || body.scopes.length < 1 || body.scopes.length > 4) return json({ error: "explicit_approval_and_scopes_required" }, 400);
+        const scopes = [...new Set(body.scopes)];
+        if (scopes.some(scope => scope !== "pet.profile.read")) return json({ error: "unsupported_scope" }, 400);
+        const app = await env.DB.prepare("SELECT id, redirect_uri FROM federation_apps WHERE client_id = ? AND status = 'active'").bind(body.client_id).first<{id:string;redirect_uri:string}>();
+        if (!app || app.redirect_uri !== body.redirect_uri) return json({ error: "app_or_redirect_uri_invalid" }, 400);
+        const pet = await env.DB.prepare("SELECT id FROM pets WHERE pair_id = ?").bind(membership.pair_id).first<{id:string}>();
+        if (!pet) return json({ error: "pet_not_created_yet" }, 409);
+        const bytes = new Uint8Array(32); crypto.getRandomValues(bytes);
+        const code = btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+        const now = Date.now();
+        await env.DB.prepare("INSERT INTO federation_authorization_codes (code_hash, app_id, pet_id, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(await sha256Hex(code),app.id,pet.id,scopes.join(" "),now+300000,now).run();
+        const redirect = new URL(app.redirect_uri);
+        redirect.searchParams.set("code",code);
+        if (typeof body.state === "string" && body.state.length <= 128) redirect.searchParams.set("state",body.state);
+        return json({ ok: true, redirect_url: redirect.toString(), expires_in: 300, approved_scopes: scopes });
+      }
+
+      if (membership && url.pathname === "/api/federation/revoke" && request.method === "POST") {
+        const parsed = await readBoundedJson(request);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const clientId = parsed.value?.client_id;
+        if (typeof clientId !== "string" || clientId.length > 100) return json({ error: "client_id_required" }, 400);
+        const result = await env.DB.prepare("UPDATE federation_access_tokens SET revoked_at = ? WHERE app_id = (SELECT id FROM federation_apps WHERE client_id = ?) AND pet_id IN (SELECT id FROM pets WHERE pair_id = ?) AND revoked_at IS NULL")
+          .bind(Date.now(),clientId,membership.pair_id).run();
+        return json({ ok: true, revoked_tokens: result.meta.changes || 0 });
+      }
 
 
 
