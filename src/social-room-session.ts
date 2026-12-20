@@ -67,18 +67,20 @@ export class SocialRoomSession extends DurableObject<RoomEnv> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/moderate/kick" && request.method === "POST") {
+    if ((url.pathname === "/moderate/kick" || url.pathname === "/moderate/close") && request.method === "POST") {
       const expected = this.env.ROOM_SESSION_SECRET || "";
       const supplied = request.headers.get("x-room-session-secret") || "";
       if (expected.length < 32 || supplied !== expected) return new Response("Unauthorized", { status: 401 });
-      let body: any;
+      let body: any = {};
       try { body = await request.json(); } catch { return new Response("Invalid JSON", { status: 400 }); }
-      if (typeof body?.pet_id !== "string" || body.pet_id.length > 64) return new Response("Invalid pet", { status: 400 });
-      for (const socket of this.ctx.getWebSockets("room:" + url.searchParams.get("room_id") || "")) {
+      const roomId = url.searchParams.get("room_id") || "";
+      if (!roomId || roomId.length > 100) return new Response("Invalid room", { status: 400 });
+      if (url.pathname === "/moderate/kick" && (typeof body?.pet_id !== "string" || body.pet_id.length > 64)) return new Response("Invalid pet", { status: 400 });
+      for (const socket of this.ctx.getWebSockets("room:" + roomId)) {
         const participant = socket.deserializeAttachment() as Participant | null;
-        if (participant?.pet_id === body.pet_id) {
-          safeSend(socket, { type: "error", error: "removed_by_room_host" });
-          try { socket.close(4403, "removed by room host"); } catch { /* already closed */ }
+        if (url.pathname === "/moderate/close" || participant?.pet_id === body.pet_id) {
+          safeSend(socket, { type: "error", error: url.pathname === "/moderate/close" ? "room_closed" : "removed_by_room_host" });
+          try { socket.close(4403, url.pathname === "/moderate/close" ? "room closed" : "removed by room host"); } catch { /* already closed */ }
         }
       }
       return new Response(null, { status: 204 });
