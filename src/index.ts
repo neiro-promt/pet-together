@@ -1130,6 +1130,17 @@ export default {
           return json({ ok: true, request_id: requestId }, 201);
         }
 
+        if (url.pathname === "/api/social/friends/cancel" && request.method === "POST") {
+          const parsed = await readBoundedJson(request);
+          if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+          const requestId = parsed.value?.request_id;
+          if (typeof requestId !== "string" || requestId.length > 64) return json({ error: "invalid_request_id" }, 400);
+          const cancelled = await env.DB.prepare("UPDATE social_friend_requests SET status = 'cancelled', updated_at = ? WHERE id = ? AND from_pet_id = ? AND status = 'pending' AND expires_at > ?")
+            .bind(now,requestId,pet.id,now).run();
+          if (!cancelled.meta.changes) return json({ error: "pending_request_not_found" }, 404);
+          return json({ ok: true, status: "cancelled" });
+        }
+
         if (url.pathname === "/api/social/friends/respond" && request.method === "POST") {
           const parsed = await readBoundedJson(request);
           if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
