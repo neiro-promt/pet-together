@@ -87,6 +87,14 @@ Party invitations expire seven days after the scheduled start (and never sooner 
 Private room owners can rotate the room invite code through the authenticated room invite-rotation endpoint. Rotation replaces the previous unique code immediately; a former code can no longer join the room. Only the owning pet can rotate an open private room's code. Integration coverage verifies old-code rejection, new-code acceptance, and non-owner denial.
 
 
-## Live room socket revocation\n\nDurable Object room sessions re-check D1 membership before every broadcast and close sockets whose membership was removed or whose room is no longer open. A 30-second alarm also sweeps quiet rooms, so block/leave/room-close revocation does not depend on the disconnected player sending another message. Incoming messages independently re-check membership before processing.\n\n## Authenticated API rate limits\n\nAll authenticated `/api/*` Mini App requests are counted atomically in per-user fixed-minute D1 buckets: 120 GET requests and 60 non-GET requests per minute. Over-limit requests return HTTP 429 with a `Retry-After` header. Read and write buckets are independent. This is an application abuse-control layer, not a global rate limit for unauthenticated webhook/federation routes or for each Telegram user across multiple accounts.\n\n## Private room invite-code visibility
+## Live room socket revocation
+
+Durable Object room sessions re-check D1 membership before every broadcast and close sockets whose membership was removed or whose room is no longer open. A 30-second alarm also sweeps quiet rooms, so block/leave/room-close revocation does not depend on the disconnected player sending another message. Incoming messages independently re-check membership before processing.
+
+## Authenticated API rate limits
+
+All authenticated `/api/*` Mini App requests are counted atomically in per-user fixed-minute D1 buckets: 120 GET requests and 60 non-GET requests per minute. Over-limit requests return HTTP 429 with a `Retry-After` header. Read and write buckets are independent. This is an application abuse-control layer, not a global rate limit for unauthenticated webhook/federation routes or for each Telegram user across multiple accounts.
+
+## Private room invite-code visibility
 
 The current private-room invite code is returned in the authenticated room list only to the room owner. Other members can use their existing membership but cannot retrieve or redistribute the owner's invitation code through the room-list API. The Mini App hides invite-code controls when no code is returned; the owner can still rotate the code to revoke a leaked invitation.
