@@ -9,13 +9,16 @@ function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
 
-async function signInitData(userId: number): Promise<string> {
+async function signInitData(userId: number, includeSignature = false): Promise<string> {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
     query_id: `test-${userId}`,
     user: JSON.stringify({ id: userId, first_name: "Test" })
   });
-  const dataCheckString = [...params.entries()]
+  if (includeSignature) params.set("signature", "synthetic-ed25519-signature");
+  const checkParams = new URLSearchParams(params);
+  checkParams.delete("signature");
+  const dataCheckString = [...checkParams.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
@@ -32,18 +35,23 @@ async function signInitData(userId: number): Promise<string> {
   return params.toString();
 }
 
-it("matches a fixed Telegram Mini App HMAC-SHA256 vector", async () => {
-  const dataCheckString = 'auth_date=1662771648\nquery_id=test-known-vector\nuser={"id":123456789,"first_name":"Rinumi Test"}';
+it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
+  const token = "5768337691:AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8";
+  const dataCheckString = [
+    "auth_date=1662771648",
+    "query_id=AAHdF6IQAAAAAN0XohDhrOrc",
+    'user={"id":279058397,"first_name":"Vladislav","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true}'
+  ].join("\n");
   const webAppDataKey = await crypto.subtle.importKey(
     "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
-  const secretKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(BOT_TOKEN));
-  expect(toHex(secretKey)).toBe("944a87a5723eaef0216d0325f8640d2bf047c4ee11eb1259c95ca63ba259a38d");
+  const secretKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
+  expect(toHex(secretKey)).toBe("a5c609aa52f63cb5e6d8ceb6e4138726ea82bbc36bb786d64482d445ea38ee5f");
   const signingKey = await crypto.subtle.importKey(
     "raw", secretKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const hash = await crypto.subtle.sign("HMAC", signingKey, encoder.encode(dataCheckString));
-  expect(toHex(hash)).toBe("028d89c284b2cf22daf18a217d31757e26bfbc78842051f370ededcf986fa70b");
+  expect(toHex(hash)).toBe("c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2");
 });
 
 async function api(userId: number, path: string, method = "GET", body?: unknown) {
@@ -58,6 +66,11 @@ async function api(userId: number, path: string, method = "GET", body?: unknown)
   }));
   return { response, data: await response.json() as any };
 }
+
+it("accepts valid initData containing Telegram's separate Ed25519 signature field", async () => {
+  const { response } = await api(987654321, "/api/pair/create", "POST", {}, true);
+  expect(response.status).toBe(201);
+});
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
   const initData = await signInitData(userId);
