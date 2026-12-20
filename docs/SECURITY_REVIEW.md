@@ -26,9 +26,13 @@ This document records the current security controls and the remaining production
 - Premium-only private rooms, parties and club creation check the active pair subscription in D1.
 - Federation uses owner-approved short-lived authorization codes, exact registered redirect URI matching, client-secret hash verification, hashed 30-day bearer tokens, a narrow profile-read scope and owner token revocation.
 
+- Social room WebSocket upgrades are proxied only through the Worker route. The Worker verifies HMAC-signed 60-second tickets and consumes a nonce from the D1 ledger; tickets are bound to room + pet and are single-use.
+- The room Durable Object verifies the signature again, stores participant identity in hibernation-safe WebSocket attachments, caps frames at 1 KiB, allow-lists actions/emotes, validates movement bounds and applies a per-connection message rate limit.
+- Social room joins use a conditional D1 INSERT with an active-occupant capacity check, avoiding a count-then-insert race. Room presence is refreshed by an authenticated heartbeat.
+
 ## Remaining production work
 
-1. Configure Cloudflare secrets for the bot token and webhook secret. Never commit these values to Git.
+1. Configure Cloudflare secrets for the bot token, webhook secret and `ROOM_SESSION_SECRET` (at least 32 random bytes). Never commit these values to Git.
 2. Replace the placeholder D1 database ID, create the production D1 database, and apply migrations in order.
 3. Deploy the Worker and Pages app, configure the correct API origin, and register the Telegram webhook.
 4. Configure an operational rate limit for authenticated API routes and webhook traffic. No application-level rate limiter is currently configured. Cloudflare's built-in Workers Rate Limiting binding is approximate and location-local, so it should be treated as an abuse-control layer rather than a globally exact game-economy counter.
@@ -36,13 +40,13 @@ This document records the current security controls and the remaining production
 6. Review CORS origins when the final Pages and Worker hostnames are known. The current wildcard origin is paired with explicit Telegram initData authentication and no cookie credentials, but should be narrowed once deployment domains are fixed.
 7. Perform a production smoke test with a private test group before inviting real users.
 8. Add abuse controls before enabling broad social discovery: rate limits, blocking, reporting, room host moderation, invite expiry/revocation, friendship abuse prevention and party/club moderation.
-9. Implement Cloudflare Durable Object room coordinators with hibernatable WebSockets, short-lived room tickets, authoritative movement validation and reconnect snapshots. Current rooms use REST snapshots and a 90-second presence window only.
+9. Load-test and smoke-test the implemented Cloudflare Durable Object room coordinators, hibernatable WebSockets, one-use signed tickets, movement validation, heartbeat and reconnect snapshots.
 10. Complete third-party developer registration/onboarding and partner security review. Federation app records are operator-provisioned; only profile-read scope is currently implemented.
 
 ## Explicitly not active
 
 - Production deployment and production migrations.
-- Durable Object/WebSocket real-time room service.
+- Durable Object/WebSocket real-time room source code is implemented but not deployed; `ROOM_SESSION_SECRET` is not configured.
 - Third-party app self-service registration and production partner federation.
 - Telegram webhook registration.
 - Live Telegram Stars charges, refunds, or subscription fulfillment. The invoice, webhook and cancellation code exists but is not activated against a deployed production bot.
