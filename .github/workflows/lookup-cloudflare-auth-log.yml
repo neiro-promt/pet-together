@@ -19,8 +19,8 @@ jobs:
       - name: Query Cloudflare Workers Observability (read-only)
         shell: bash
         env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_OBSERVABILITY_READ_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
         run: |
           set +x
           node --input-type=module <<'NODE'
