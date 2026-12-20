@@ -84,6 +84,8 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(data.auth_diagnostics).toMatchObject({
     worker_revision: "auth-diagnostics-2026-12-20-01",
     init_data_present: true, has_hash: true, hash_length: 64, hash_is_hex: true,
+    raw_plus_count: expect.any(Number), raw_percent_escape_count: expect.any(Number),
+    raw_space_count: expect.any(Number), url_params_roundtrip_changed: false,
     has_signature: true, has_user: true, has_auth_date: true,
     hmac_calculated: true, hash_match: false, failure_stage: "hash_mismatch"
   });
