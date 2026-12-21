@@ -122,6 +122,15 @@ test("refunds release only the currently entitled Plus invoice", () => {
 });
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const publicHtml = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+test("Mini App forwards raw Telegram initData unchanged to the Worker auth header", () => {
+  assert.equal(html, publicHtml);
+  assert.match(html, /const getInitData=\(\)=>window\.Telegram\?\.WebApp\?\.initData\|\|""/);
+  assert.match(html, /"X-Telegram-Init-Data":initData/);
+  assert.match(source, /request\.headers\.get\("X-Telegram-Init-Data"\)/);
+  assert.match(source, /verifyTelegramInitData\(initData, env\.TELEGRAM_BOT_TOKEN, env\.TELEGRAM_BOT_ID \|\| ""\)/);
+});
+
 test("Mini App layout accounts for Telegram safe areas and narrow screens", () => {
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.match(html, /min-height:100dvh/);
