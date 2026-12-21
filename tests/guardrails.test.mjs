@@ -123,6 +123,16 @@ test("refunds release only the currently entitled Plus invoice", () => {
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const publicHtml = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const diagnosticWorkflow = readFileSync(new URL("../.github/workflows/diagnostic-tests.yml", import.meta.url), "utf8");
+test("auth diagnostics do not expose token candidate or token-shape oracle fields", () => {
+  assert.doesNotMatch(source, /inspectTelegramTokenWhitespaceHmac|token_whitespace_hmac|trimmed_hmac_match|bom_stripped_hmac_match/);
+  assert.match(source, /hmac_check_stage/);
+  assert.match(source, /ed25519_check_stage/);
+});
+test("diagnostic workflow always typechecks the Worker source", () => {
+  assert.match(diagnosticWorkflow, /name: Typecheck Worker source and imported modules\s+run: npx tsc/);
+  assert.doesNotMatch(diagnosticWorkflow, /hashFiles\(['"]src\/telegram-token-diagnostics\.ts/);
+});
 test("Mini App forwards raw Telegram initData unchanged to the Worker auth header", () => {
   assert.equal(html, publicHtml);
   assert.match(html, /const getInitData=\(\)=>window\.Telegram\?\.WebApp\?\.initData\|\|""/);
