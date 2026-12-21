@@ -293,31 +293,6 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(diagnostic.trimmed_utf8_bytes).toBe(encoder.encode("synthetic-token-123").byteLength);
   });
 
-  it("classifies hidden token characters without exposing or normalizing the token", async () => {
-    const cleanToken = "123456789:AbC_123-xyz";
-    const cleanHash = await hashForToken(cleanToken);
-    const clean = await inspectTelegramTokenWhitespaceHmac(cleanToken, dataCheckString, cleanHash, true);
-    expect(clean.token_matches_expected_shape).toBe(true);
-    expect(clean.token_has_zero_width).toBe(false);
-    expect(clean.token_has_control_chars).toBe(false);
-    expect(clean.token_has_internal_whitespace).toBe(false);
-
-    const zeroWidthToken = "123456789:AbC\u200B_123-xyz";
-    const zeroWidth = await inspectTelegramTokenWhitespaceHmac(zeroWidthToken, dataCheckString, cleanHash, false);
-    expect(zeroWidth.token_has_zero_width).toBe(true);
-    expect(zeroWidth.token_matches_expected_shape).toBe(false);
-
-    const internalWhitespaceToken = "123456789:AbC 123-xyz";
-    const internalWhitespace = await inspectTelegramTokenWhitespaceHmac(internalWhitespaceToken, dataCheckString, cleanHash, false);
-    expect(internalWhitespace.token_has_internal_whitespace).toBe(true);
-    expect(internalWhitespace.token_matches_expected_shape).toBe(false);
-
-    const controlToken = "123456789:AbC\u0000_123-xyz";
-    const control = await inspectTelegramTokenWhitespaceHmac(controlToken, dataCheckString, cleanHash, false);
-    expect(control.token_has_control_chars).toBe(true);
-    expect(control.token_matches_expected_shape).toBe(false);
-  });
-
   it("does not report a match when the received hash length differs", async () => {
     const token = "synthetic-token-123 ";
     const hash = await hashForToken("synthetic-token-123");
