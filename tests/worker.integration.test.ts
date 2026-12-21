@@ -118,7 +118,7 @@ it("rejects initData if the separately supplied Ed25519 signature field is alter
   const data = await response.json() as any;
   expect(response.status).toBe(401);
   expect(data.auth_reason).toBe("hash_mismatch");
-  expect(data.auth_diagnostics.has_signature).toBe(true);
+  expect(data.auth_diagnostics.ed25519_check_stage).toBe("signature_invalid_length");
   expect(data.auth_diagnostics.hash_match).toBe(false);
 });
 
@@ -248,7 +248,7 @@ describe("Telegram initData strict validation and independent crypto checks", ()
     expect(result.diagnostics.ed25519_signature_valid).toBe(edValid);
     // The published Telegram fixture has an old auth_date; freshness is intentionally
     // evaluated after both independent cryptographic checks.
-    expect(result.reason).toBe("auth_data_expired");
+    expect(result.reason).toBe(hmacValid ? "auth_data_expired" : "hash_mismatch");
   });
 
   it("classifies missing initData, token, hash and auth_date as input failures", async () => {
