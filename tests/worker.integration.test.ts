@@ -285,7 +285,7 @@ async function resignFixtureHmac(params: URLSearchParams, token = BOT_TOKEN): Pr
   params.delete("hash");
   const check = [...params.entries()]
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-    .map(([key, value]) => key + "=" + value).join("\\n");
+    .map(([key, value]) => key + "=" + value).join("\n");
   const root = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const derived = await crypto.subtle.sign("HMAC", root, encoder.encode(token));
   const key = await crypto.subtle.importKey("raw", derived, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
