@@ -85,7 +85,7 @@ The Worker-runtime suite covers:
 - Mini App CORS preflight for content-type and x-telegram-init-data before authenticated routes;
 - redaction of positive HMAC outcomes from both failed-auth responses and logs, including a valid-HMAC but expired-auth_date request.
 
-The full Worker/D1 suite retains existing business-flow regression coverage. On the current PR #2 head 68b5ac36daac260224406ea0d29cd8a9b3dcbf9, both CI workflows passed: diagnostic run 50767818277 and guardrails run 50767818156. The Worker/D1 suite passed 60/60, the unconditional TypeScript check passed, the independent Telegram HMAC/Ed25519 vectors passed, the offline credential harness passed, and static regression checks passed. The same head includes the gated manual-check procedure.
+The full Worker/D1 suite retains existing business-flow regression coverage. On the current PR #2 head 68b5ac36daac260224406ea0d29cd8a9b3dcbf9, both CI workflows passed: diagnostic run 50768282668 and guardrails run 50768282673. The Worker/D1 suite passed 60/60, the unconditional TypeScript check passed, the independent Telegram HMAC/Ed25519 vectors passed, the offline credential harness passed, and static regression checks passed. The same head includes the gated manual-check procedure.
 
 A local checkout/test run could not be completed because the execution environment could not resolve github.com during checkout. No local npm/Vitest success is claimed.
 
@@ -129,7 +129,7 @@ The fetch guard is installed from the Vitest setup file before test modules and 
 
 ### Follow-up review
 
-The code changes are committed to PR #2. Intermediate CI runs on 02b2d178e441cf96407baaef01ac939d10d606a0 and c8ec567f9f91a40713966bfe6773bf2f6b237393 failed only on stale test assertions; the assertions were corrected in later commits. The current PR #2 head 4d58bf286abb4d865359945cea1325cefb4118ce passed both CI workflows (diagnostic 50767818277 and guardrails 50767818156), with 60/60 Worker/D1 tests and the unconditional TypeScript check successful. The earlier failed runs remain documented rather than hidden.
+The code changes are committed to PR #2. Intermediate CI runs on 02b2d178e441cf96407baaef01ac939d10d606a0 and c8ec567f9f91a40713966bfe6773bf2f6b237393 failed only on stale test assertions; the assertions were corrected in later commits. The current PR #2 head e5950798fa0ee150db366b94199e23551c7fe65b passed both CI workflows (diagnostic 50768282668 and guardrails 50768282673), with 60/60 Worker/D1 tests and the unconditional TypeScript check successful. The earlier failed runs remain documented rather than hidden.
 
 
 
@@ -142,7 +142,10 @@ The first matrix implementation had a test-design flaw: the Ed25519-only failure
 - Ed25519 only fails: flip one signature bit, then recompute HMAC over the altered signature using the correct synthetic test Bot Token;
 - both fail: tamper a signed user field while retaining both original authenticators.
 
-The test asserts the two booleans and the Ed25519 stage for each row. The re-signing helper uses only a synthetic test token and never prints or logs key material. Both CI workflows passed on PR #2 SHA `4d58bf286abb4d865359945cea1325cefb4118ce`: diagnostic run `50767818277` and guardrails run `50767818156`. The Worker/D1 integration suite passed 60/60, and the unconditional TypeScript check, official Telegram vectors, offline credential harness, static guardrails and D1 migration validation passed.
+The test asserts the two booleans and the Ed25519 stage for each row. The re-signing helper uses only a synthetic test token and never prints or logs key material. Both CI workflows passed on PR #2 SHA `e5950798fa0ee150db366b94199e23551c7fe65b`: diagnostic run `50768282668` and guardrails run `50768282673`. The Worker/D1 integration suite passed 60/60, and the unconditional TypeScript check, official Telegram vectors, offline credential harness, static guardrails and D1 migration validation passed.
+
+
+The Ed25519 signature parser was also tightened to reject non-canonical base64url encodings (including non-zero unused trailing bits), rather than accepting multiple textual encodings for the same signature bytes. A regression test constructs such a non-canonical encoding and verifies it is classified as malformed. A separate Worker-level safe-diagnostics fixture now uses a canonical base64url string of 63 bytes to continue exercising the distinct wrong-length stage. The first CI attempt after this change exposed that stale fixture assumption; the fixture was corrected and the final exact-head CI passed.
 
 Network guard coverage was also extended. The test module captures and invokes the deny-by-default fetch installed by Vitest `setupFiles` at module-evaluation time (before Worker test module imports), then an `afterAll` assertion invokes the guard after all per-test mocks and teardown. Per-test `beforeEach`/`afterEach` still reinstall the guard. This proves global-fetch denial at those lifecycle points, not isolation of non-fetch transports, Node native sockets, or any code that deliberately replaces the global fetch outside the guarded hooks.
 
