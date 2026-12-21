@@ -190,6 +190,8 @@ it("rejects initData if the separately supplied Ed25519 signature field is alter
 it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", async () => {
   const userId = 987654322;
   const initData = new URLSearchParams(await signInitData(userId, true));
+  // Canonical base64url for 63 bytes: valid encoding, deliberately wrong Ed25519 length.
+  initData.set("signature", "A".repeat(84));
   initData.set("hash", "0".repeat(64));
   const authLogSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
