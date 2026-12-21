@@ -8,6 +8,10 @@ export type TelegramTokenWhitespaceHmac = {
   token_has_trailing_unicode_whitespace: boolean;
   token_has_unicode_whitespace: boolean;
   token_has_non_ascii: boolean;
+  token_has_zero_width: boolean;
+  token_has_control_chars: boolean;
+  token_has_internal_whitespace: boolean;
+  token_matches_expected_shape: boolean;
   original_utf8_bytes: number;
   trimmed_utf8_bytes: number;
   original_code_units: number;
