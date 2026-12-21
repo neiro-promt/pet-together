@@ -133,6 +133,13 @@ test("diagnostic workflow always typechecks the Worker source", () => {
   assert.match(diagnosticWorkflow, /name: Typecheck Worker source and imported modules\s+run: npx tsc/);
   assert.doesNotMatch(diagnosticWorkflow, /hashFiles\(['"]src\/telegram-token-diagnostics\.ts/);
 });
+test("Mini App API CORS preflight allows the Telegram initData header before auth", () => {
+  const optionsIndex = source.indexOf('if (request.method === "OPTIONS")');
+  const authIndex = source.indexOf('if (url.pathname.startsWith("/api/"))', optionsIndex);
+  assert.ok(optionsIndex >= 0 && authIndex > optionsIndex);
+  assert.match(source, /access-control-allow-headers": "content-type, x-telegram-init-data"/);
+  assert.match(html, /https:\/\/telegram\.org\/js\/telegram-web-app\.js/);
+});
 test("Mini App forwards raw Telegram initData unchanged to the Worker auth header", () => {
   assert.equal(html, publicHtml);
   assert.match(html, /const getInitData=\(\)=>window\.Telegram\?\.WebApp\?\.initData\|\|""/);
