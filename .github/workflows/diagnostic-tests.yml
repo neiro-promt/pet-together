@@ -45,12 +45,7 @@ jobs:
       - name: Run offline missing-credential runtime harness
         run: node --test tests/credential-runtime-harness.test.mjs
       - name: Typecheck Worker source and imported modules
-        if: hashFiles('src/telegram-token-diagnostics.ts') != ''
         run: npx tsc --noEmit --skipLibCheck --strictNullChecks --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,DOM,DOM.Iterable --types @cloudflare/workers-types src/index.ts
-      - name: Explain TypeScript check skip
-        if: hashFiles('src/telegram-token-diagnostics.ts') == ''
-        run: |
-          echo "Skipped intentionally: this branch does not contain src/telegram-token-diagnostics.ts; PR #1's Worker source check is required when that helper is introduced."
       - name: Verify official Telegram HMAC and Ed25519 vectors
         run: node tests/telegram-auth-stand.mjs
       - name: Run Worker and D1 integration tests
