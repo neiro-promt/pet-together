@@ -85,7 +85,7 @@ The Worker-runtime suite covers:
 - Mini App CORS preflight for content-type and x-telegram-init-data before authenticated routes;
 - redaction of positive HMAC outcomes from both failed-auth responses and logs, including a valid-HMAC but expired-auth_date request.
 
-The full Worker/D1 suite retains existing business-flow regression coverage. On the final PR #2 head d45302359c59c54d1a5fa9c9f28b06515e722553, both CI workflows passed: diagnostic run 50764337286 and guardrails run 50764337287. The Worker/D1 suite passed 57/57, the unconditional TypeScript check passed, the independent Telegram HMAC/Ed25519 vectors passed, the offline credential harness passed, and static regression checks passed. The current head's guardrails and diagnostic workflows are both green.
+The full Worker/D1 suite retains existing business-flow regression coverage. On the PR #2 code/test head 5320ab6ec61e790fef93ccb4ddebfca37f867516, both CI workflows passed: diagnostic run 50765415361 and guardrails run 50765415362. The Worker/D1 suite passed 59/59, the unconditional TypeScript check passed, the independent Telegram HMAC/Ed25519 vectors passed, the offline credential harness passed, and static regression checks passed. The current PR #2 branch head 68b5ac36daac260224406ea0d29cd8a9b3dcbf9f adds only the gated manual-check documentation.
 
 A local checkout/test run could not be completed because the execution environment could not resolve github.com during checkout. No local npm/Vitest success is claimed.
 
