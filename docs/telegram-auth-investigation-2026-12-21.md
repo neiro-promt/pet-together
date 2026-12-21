@@ -1,0 +1,105 @@
+# Telegram Mini App authentication investigation
+
+Date: 2026-12-21
+
+## Scope and safety
+
+This investigation is confined to GitHub source and synthetic tests. No Production Worker, Cloudflare setting, secret, GitHub Environment, Telegram bot, webhook, or D1 resource was changed. No deployment or `workflow_dispatch` was run. The report contains no initData, Bot Token, HMAC value, signature, or user data.
+
+## Source comparison
+
+Compared `main` with `deployment-gate/manual-production-only`.
+
+- `main` uses the HMAC countercheck revision and does not import the token-whitespace diagnostic helper.
+- The diagnostic branch imports `src/telegram-token-diagnostics.ts` and uses revision `auth-token-whitespace-hmac-2026-12-20-09`.
+- Both branches use the same Telegram HMAC derivation and the same Ed25519 verification construction.
+- Both branches configure `TELEGRAM_BOT_ID=9005472389`; the user independently confirmed that this is their bot ID.
+- The diagnostic branch only checks the original token for authorization. `trim()` and initial-BOM-stripped HMAC candidates are diagnostic-only; they cannot authorize a request.
+
+## Algorithm review
+
+### HMAC
+
+The implementation follows Telegram's documented two-stage HMAC:
+
+1. `secret_key = HMAC_SHA256(key="WebAppData", message=bot_token)`
+2. `calculated_hash = HMAC_SHA256(key=secret_key, message=data_check_string)`
+
+The WebCrypto wrapper imports the first argument as the HMAC key and signs the second argument as the message. The current call order is therefore correct.
+
+The HMAC data-check-string is built from all URLSearchParams entries except `hash`, sorted lexicographically by parameter name, rendered as `key=value`, and joined with LF. `signature` is intentionally included for the HMAC path. Values are decoded by URLSearchParams and then encoded as UTF-8 by TextEncoder. No Unicode normalization is applied (correct: normalization would change signed bytes).
+
+### Ed25519
+
+The Ed25519 data-check-string is `<bot_id>:WebAppData\\n` followed by sorted fields excluding both `hash` and `signature`. The signature is decoded as Base64URL and checked against Telegram's published production public key. The Bot ID is part of the signed message, so a wrong ID makes this check fail independently of HMAC.
+
+### Serialization
+
+URLSearchParams correctly decodes percent-encoded UTF-8 and re-encodes values when serialized. A raw unescaped plus sign in form-style query data is interpreted as a space; callers must preserve Telegram's original URL-encoded initData rather than decode/re-encode it incorrectly before passing it to the Worker. Existing event evidence reported zero raw plus signs, no duplicate parameter names, and `url_params_roundtrip_changed=false`; this reduces, but does not eliminate, serialization hypotheses.
+
+## What the real Production event proves
+
+For request `100d431f-9ea4-47d8-b73f-1207ad368bdb` the logged event reported:
+
+- 5 fields: `auth_date`, `hash`, `query_id`, `signature`, `user`
+- no duplicate names
+- no raw plus signs or spaces
+- 60 percent-escapes
+- URLSearchParams round-trip unchanged
+- HMAC calculated, but hash mismatch
+- Ed25519 invalid for the configured Bot ID
+- Bot ID configured
+- fresh auth_date
+
+This does **not** prove one root cause. Both checks failing can result from:
+- initData being signed by a different bot (Ed25519 ID mismatch and HMAC token mismatch);
+- the initData being modified or reconstructed before reaching the Worker (both signatures cover overlapping fields);
+- the configured Worker Bot Token not being the token belonging to the bot that issued the initData;
+- a mismatch in the actual deployed source/configuration versus the source inspected in GitHub.
+
+The user's Bot ID confirmation rules out only the simple hypothesis that the configured ID `9005472389` is numerically wrong. It does not prove that the current Mini App is opened by that exact bot or that the deployed token belongs to it.
+
+## Token normalization review
+
+The diagnostic helper checks original token, JavaScript trim-only token, and initial-BOM-stripped token. It also reports safe metadata for CR, LF, TAB, Unicode whitespace, BOM, non-ASCII, UTF-8 byte length, and code-unit length. It never logs or returns token contents, derived keys, or HMAC values.
+
+No additional normalization is recommended for authorization. Removing zero-width characters, internal whitespace, or other bytes could silently turn a wrong secret into a different secret and mask configuration errors. A token must be used exactly as provisioned; normalization candidates, if ever added, must remain diagnostic-only.
+
+## Tests and runtime
+
+The repository's `vitest.config.ts` uses `@cloudflare/vitest-plugin` and Miniflare, so Worker integration tests execute against a Cloudflare Workers-compatible runtime rather than only Node.js. The standalone `tests/telegram-auth-stand.mjs` is an independent Node crypto cross-check and should not be treated as proof of Workers runtime behavior.
+
+Added Worker-runtime regression cases cover:
+- wrong Bot Token versus wrong Bot ID as separate failure dimensions;
+- tampering that makes HMAC and Ed25519 both fail;
+- UTF-8 text and URLSearchParams encoding of plus, percent, and non-ASCII values;
+- HMAC inclusion of `signature` and Ed25519 exclusion of `signature`.
+
+These tests use synthetic credentials only. CI result for the new commit is pending at the time this report was written.
+
+## Logging review
+
+The auth diagnostics are metadata-only: field names, lengths, booleans, byte counts, stage labels, and safe token-shape flags. Existing tests assert that auth diagnostics and auth log output do not contain synthetic token, hash, signature, or user-data markers. The new tests add further negative-path coverage. This is source/test review, not a live Production log audit.
+
+## Minimal remediation
+
+Do not change the HMAC algorithm or strip signature from the HMAC data string: both would be unjustified and could break valid Telegram verification.
+
+The next safe discriminator is a diagnostic run on a verified deployment of the diagnostic source, followed by checking only booleans and metadata:
+- if Ed25519 passes and HMAC fails, focus on Bot Token binding/identity;
+- if HMAC passes and Ed25519 fails, focus on Bot ID and Ed25519 input construction;
+- if both fail, first verify the Mini App is opened from the same bot whose ID/token are configured, then investigate data mutation or a deployed-source mismatch;
+- if both pass, auth is sound and investigate downstream request handling.
+
+A diagnostic run against the current Production Worker was intentionally not performed because Production activity is prohibited.
+
+## Remaining unknowns
+
+- Whether the current Cloudflare Worker secret is the new token and belongs to Bot ID `9005472389` (secret values are intentionally inaccessible).
+- Whether the live Mini App is currently launched by that same bot.
+- Whether the Production Worker source matches the GitHub branch inspected here.
+- Whether initData is forwarded byte-for-byte from Telegram WebApp `initData` into `X-Telegram-Init-Data`.
+
+## Safety boundary
+
+This work stops before Production. No main merge, deployment, workflow_dispatch, Cloudflare mutation, secret/variable change, Telegram request, webhook change, or D1 operation was performed.
