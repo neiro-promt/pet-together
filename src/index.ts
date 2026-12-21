@@ -102,8 +102,6 @@ export async function verifyTelegramInitData(initData: string, botToken: string,
   const format = classifyRawInitData(initData);
   diagnostics.input_format_stage = format;
   if (format !== "ok") return fail(format);
-  if (!botToken) return fail("missing_bot_token");
-
   const params = new URLSearchParams(initData);
   const entries = [...params.entries()];
   const counts = new Map<string, number>();
@@ -117,6 +115,7 @@ export async function verifyTelegramInitData(initData: string, botToken: string,
   const ed25519 = await verifyTelegramEd25519(params, botId);
   diagnostics.ed25519_signature_valid = ed25519.valid;
   diagnostics.ed25519_check_stage = ed25519.stage;
+  if (!botToken) { diagnostics.hmac_check_stage = "bot_token_not_configured"; return fail("missing_bot_token"); }
 
   params.delete("hash");
   const dataCheckString = [...params.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
