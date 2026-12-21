@@ -57,7 +57,7 @@ it("does not expose a positive HMAC result in failed-auth responses or logs", as
     }));
     expect(response.status).toBe(401);
     const data = await response.json() as any;
-    expect(data.auth_reason).toBe("auth_data_expired");
+    expect(data.auth_reason).toBe("authentication_failed");
     expect(data.auth_diagnostics.hash_match).toBeNull();
     expect(data.auth_diagnostics.hmac_check_stage).toBe("not_disclosed");
     const logPayload = logSpy.mock.calls.map(call => call.map(String).join(" ")).join("\\n");
@@ -162,10 +162,10 @@ it("rejects initData if the separately supplied Ed25519 signature field is alter
   }));
   const data = await response.json() as any;
   expect(response.status).toBe(401);
-  expect(data.auth_reason).toBe("hash_mismatch");
+  expect(data.auth_reason).toBe("authentication_failed");
   expect(data.auth_diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
   expect(data.auth_diagnostics.hash_match).toBeNull();
-  expect(data.auth_diagnostics.hmac_check_stage).toBe("hash_mismatch");
+  expect(data.auth_diagnostics.hmac_check_stage).toBe("not_disclosed");
 });
 
 it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", async () => {
@@ -183,8 +183,8 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(data.auth_reason).toBe("hash_mismatch");
   expect(data.auth_diagnostics).toMatchObject({
     worker_revision: "telegram-auth-strict-input-matrix-2026-12-21-10",
-    hash_match: null, hmac_check_stage: "hash_mismatch", ed25519_signature_valid: null,
-    ed25519_check_stage: "signature_invalid_length", failure_stage: "hash_mismatch"
+    hash_match: null, hmac_check_stage: "not_disclosed", ed25519_signature_valid: null,
+    ed25519_check_stage: "signature_invalid_length", failure_stage: "authentication_failed"
   });
   expect(data.auth_diagnostics).not.toHaveProperty("field_names");
   expect(data.auth_diagnostics).not.toHaveProperty("init_data");
