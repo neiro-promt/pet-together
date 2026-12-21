@@ -180,7 +180,7 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   authLogSpy.mockRestore();
   const data = await response.json() as any;
   expect(response.status).toBe(401);
-  expect(data.auth_reason).toBe("hash_mismatch");
+  expect(data.auth_reason).toBe("authentication_failed");
   expect(data.auth_diagnostics).toMatchObject({
     worker_revision: "telegram-auth-strict-input-matrix-2026-12-21-10",
     hash_match: null, hmac_check_stage: "not_disclosed", ed25519_signature_valid: null,
