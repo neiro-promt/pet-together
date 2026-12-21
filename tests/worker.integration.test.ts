@@ -1,11 +1,30 @@
 import { verifyTelegramInitData } from "../src/index";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BOT_TOKEN = "synthetic-test-bot-token";
 const WEBHOOK_SECRET = "synthetic-test-webhook-secret";
 
 const encoder = new TextEncoder();
+
+// Capture the setupFiles guard at test-module evaluation time. This verifies that
+// the deny-by-default fetch stub was installed before this module was imported.
+const fetchAtModuleEvaluation = globalThis.fetch;
+it("has the deny-by-default fetch guard before test module evaluation", async () => {
+  expect(vi.isMockFunction(fetchAtModuleEvaluation)).toBe(true);
+  const response = await fetchAtModuleEvaluation("https://api.telegram.org/botSYNTHETIC/getMe");
+  expect(response.status).toBe(503);
+  expect(await response.text()).toContain("Outbound network disabled in tests");
+});
+
+// afterEach reinstalls the guard. This final assertion runs after the last test,
+// checking the guard is still active after all explicit per-test fetch mocks.
+afterAll(async () => {
+  expect(vi.isMockFunction(globalThis.fetch)).toBe(true);
+  const response = await fetch("https://api.telegram.org/botSYNTHETIC/getMe");
+  expect(response.status).toBe(503);
+});
+
 
 // Prevent any real outbound Telegram/third-party request from the Worker test runtime.
 // Individual tests may install explicit synthetic fetch mocks for the API methods they exercise.
