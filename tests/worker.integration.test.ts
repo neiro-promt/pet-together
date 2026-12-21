@@ -1,6 +1,6 @@
 import { verifyTelegramInitData } from "../src/index";
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BOT_TOKEN = "synthetic-test-bot-token";
 const WEBHOOK_SECRET = "synthetic-test-webhook-secret";
@@ -9,20 +9,20 @@ const encoder = new TextEncoder();
 
 // Prevent any real outbound Telegram/third-party request from the Worker test runtime.
 // Individual tests may install explicit synthetic fetch mocks for the API methods they exercise.
-beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(
-    JSON.stringify({ ok: false, description: "Outbound network disabled in tests" }),
-    { status: 503, headers: { "content-type": "application/json" } }
-  )));
-});
+const installDenyFetch = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(
+  JSON.stringify({ ok: false, description: "Outbound network disabled in tests" }),
+  { status: 503, headers: { "content-type": "application/json" } }
+)));
+beforeEach(installDenyFetch);
+afterEach(installDenyFetch);
 
 function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
 
-async function signInitData(userId: number, includeSignature = false, token = BOT_TOKEN): Promise<string> {
+async function signInitData(userId: number, includeSignature = false, token = BOT_TOKEN, authDate = String(Math.floor(Date.now() / 1000))): Promise<string> {
   const params = new URLSearchParams({
-    auth_date: String(Math.floor(Date.now() / 1000)),
+    auth_date: authDate,
     query_id: `test-${userId}`,
     user: JSON.stringify({ id: userId, first_name: "Test + % café 🐾" })
   });
@@ -118,7 +118,7 @@ it("rejects initData if the separately supplied Ed25519 signature field is alter
   const data = await response.json() as any;
   expect(response.status).toBe(401);
   expect(data.auth_reason).toBe("hash_mismatch");
-  expect(data.auth_diagnostics.ed25519_check_stage).toBe("signature_invalid_length");
+  expect(data.auth_diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
   expect(data.auth_diagnostics.hash_match).toBe(false);
 });
 
@@ -299,6 +299,26 @@ describe("Telegram initData strict validation and independent crypto checks", ()
       expect(result.diagnostics.ed25519_signature_valid).toBeNull();
       expect(result.diagnostics.ed25519_check_stage).toBe("crypto_import_failed");
     } finally { spy.mockRestore(); }
+  });
+
+  it("classifies malformed and future auth_date values after HMAC verification", async () => {
+    const malformed = await verifyTelegramInitData(await signInitData(987650099, false, BOT_TOKEN, "not-a-date"), BOT_TOKEN, "9005472389");
+    expect(malformed.reason).toBe("invalid_auth_date");
+    expect(malformed.diagnostics.hash_match).toBe(true);
+    const futureDate = String(Math.floor(Date.now() / 1000) + 3600);
+    const future = await verifyTelegramInitData(await signInitData(987650098, false, BOT_TOKEN, futureDate), BOT_TOKEN, "9005472389");
+    expect(future.reason).toBe("auth_date_in_future");
+    expect(future.diagnostics.hash_match).toBe(true);
+  });
+
+  it("preserves UTF-8 and URLSearchParams form encoding in the HMAC check string", async () => {
+    const raw = await signInitData(987650097);
+    expect(raw).toContain("%2B");
+    expect(raw).toContain("%25");
+    expect(raw).toContain("%C3%A9");
+    const result = await verifyTelegramInitData(raw, BOT_TOKEN, "9005472389");
+    expect(result.reason).toBe("ok");
+    expect(result.diagnostics.hash_match).toBe(true);
   });
 
   it("rejects malformed HMAC hash formats before cryptographic classification", async () => {
