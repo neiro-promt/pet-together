@@ -251,6 +251,23 @@ describe("Telegram initData strict validation and independent crypto checks", ()
     expect(result.reason).toBe("auth_data_expired");
   });
 
+  it("classifies missing initData, token, hash and auth_date as input failures", async () => {
+    expect((await verifyTelegramInitData("", BOT_TOKEN, "9005472389")).reason).toBe("missing_init_data");
+    const valid = new URLSearchParams(await signInitData(987650100));
+    expect((await verifyTelegramInitData(valid.toString(), "", "9005472389")).reason).toBe("missing_bot_token");
+    const noHash = new URLSearchParams(valid); noHash.delete("hash");
+    expect((await verifyTelegramInitData(noHash.toString(), BOT_TOKEN, "9005472389")).reason).toBe("missing_hash");
+    const noDate = new URLSearchParams(valid); noDate.delete("auth_date");
+    expect((await verifyTelegramInitData(noDate.toString(), BOT_TOKEN, "9005472389")).reason).toBe("missing_auth_date");
+  });
+
+  it("installs the outbound fetch deny stub before Worker tests and returns only its local 503", async () => {
+    expect(vi.isMockFunction(fetch)).toBe(true);
+    const response = await fetch("https://network-disabled.invalid/test");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ description: "Outbound network disabled in tests" });
+  });
+
   it("rejects malformed HMAC hash formats before cryptographic classification", async () => {
     const valid = new URLSearchParams(await signInitData(987650101));
     valid.set("hash", "g".repeat(64));
