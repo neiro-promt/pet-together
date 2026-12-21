@@ -45,6 +45,21 @@ async function signInitData(userId: number, includeSignature = false, token = BO
   return params.toString();
 }
 
+it("allows CORS preflight for the Mini App Telegram auth header before authentication", async () => {
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://pet-together-web.yar-kry888.workers.dev",
+      "access-control-request-method": "GET",
+      "access-control-request-headers": "content-type,x-telegram-init-data"
+    }
+  }));
+  expect(response.status).toBe(204);
+  expect(response.headers.get("access-control-allow-origin")).toBe("*");
+  expect(response.headers.get("access-control-allow-methods")).toContain("GET");
+  expect(response.headers.get("access-control-allow-headers")).toContain("x-telegram-init-data");
+});
+
 it("verifies Telegram's published production Ed25519 initData example", async () => {
   const publicKeyHex = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
   const publicKeyBytes = Uint8Array.from(publicKeyHex.match(/.{2}/g) || [], byte => parseInt(byte, 16));
