@@ -10,11 +10,10 @@ This investigation is confined to GitHub source and synthetic tests. No Producti
 
 Compared `main` with `deployment-gate/manual-production-only`.
 
-- `main` uses the HMAC countercheck revision and does not import the token-whitespace diagnostic helper.
-- The diagnostic branch imports `src/telegram-token-diagnostics.ts` and uses revision `auth-token-whitespace-hmac-2026-12-20-09`.
-- Both branches use the same Telegram HMAC derivation and the same Ed25519 verification construction. The diagnostic branch exports `verifyTelegramInitData` for direct Worker-runtime tests and wraps HMAC calculation failures in a non-secret `hmac_calculation_failed` stage; neither changes the verification algorithm.
-- Both branches configure `TELEGRAM_BOT_ID=9005472389`; the user independently confirmed that this is their bot ID.
-- The diagnostic branch only checks the original token for authorization. `trim()` and initial-BOM-stripped HMAC candidates are diagnostic-only; they cannot authorize a request.
+- The working branch no longer imports or contains src/telegram-token-diagnostics.ts; the token-shape helper and counterfactual HMAC candidate comparisons were deleted.
+- The current working branch revision string is telegram-auth-strict-input-matrix-2026-12-21-10 (a source-defined label, not a Cloudflare deployment/version ID).
+- The HMAC derivation and Ed25519 construction remain unchanged. The verifier validates raw query encoding before URLSearchParams, rejects duplicate names and malformed hash formats, and distinguishes Ed25519 input failures from WebCrypto import/verify exceptions.
+- The working branch configures TELEGRAM_BOT_ID=9005472389; this is source configuration, not proof of the live runtime binding.
 
 ## Algorithm review
 
@@ -59,27 +58,44 @@ This does **not** prove one root cause. Both checks failing can result from:
 
 The user's Bot ID confirmation rules out only the simple hypothesis that the intended ID `9005472389` is numerically wrong. It does not prove that the running Mini App is opened by that bot, that the runtime binding has the expected value, or that the Worker token belongs to it. A wrong Bot ID by itself explains Ed25519 failure, not HMAC failure. A wrong token by itself explains HMAC failure, not Ed25519 failure. Both checks failing therefore require two independent configuration mismatches or a shared cause such as a different issuing bot, altered/reconstructed initData, or source/runtime drift.
 
-## Token normalization review
+## Token diagnostic minimization
 
-The diagnostic helper checks exactly three HMAC candidates: the original token (the only authorization candidate), JavaScript `trim()` and removal of one initial U+FEFF BOM. It separately reports safe shape metadata for CR, LF, TAB, Unicode whitespace, BOM anywhere, non-ASCII, UTF-8 byte length and UTF-16 code-unit length. It does not test every imaginable transformation (for example NFC/NFD Unicode normalization, percent/base64 decoding, removal of zero-width characters, or internal whitespace rewriting); those transformations are intentionally not applied because a Bot API token is an opaque secret and rewriting it could mask a wrong credential. There is no evidence supporting any such normalization. No token contents, derived keys or HMAC values are logged or returned.
+The token-shape helper and all counterfactual HMAC checks (original/trimmed/BOM-stripped match booleans) have been removed from the working branch. Authentication uses only the exact configured token; no token normalization is attempted. Auth diagnostics now contain only a source revision label, request ID, coarse failure stage, HMAC result/stage, Ed25519 result/stage, and raw-input format classification. They contain no token shape, token bytes, hash values, signature values, initData, user fields, derived keys, or candidate-match oracle. The remaining HMAC boolean is false on failed authentication; successful HMAC requests proceed and are not logged as authentication failures.
 
-No additional normalization is recommended for authorization. Removing zero-width characters, internal whitespace, or other bytes could silently turn a wrong secret into a different secret and mask configuration errors. A token must be used exactly as provisioned; normalization candidates, if ever added, must remain diagnostic-only.
+TELEGRAM_BOT_TOKEN remains an opaque secret. No token value or transformed token is read, returned, or logged by this code path.
+
 
 ## Tests and runtime
 
-The repository's `vitest.config.ts` uses `@cloudflare/vitest-plugin` and Miniflare, so Worker integration tests execute against a Cloudflare Workers-compatible runtime rather than only Node.js. The standalone `tests/telegram-auth-stand.mjs` is an independent Node crypto cross-check and should not be treated as proof of Workers runtime behavior.
+The repository's vitest.config.ts uses @cloudflare/vitest-plugin and Miniflare, so Worker integration tests execute in a Cloudflare Workers-compatible runtime. The standalone tests/telegram-auth-stand.mjs remains an independent Node crypto cross-check, not proof of Workers runtime behavior.
 
-Added Worker-runtime regression cases cover:
-- wrong Bot Token versus wrong Bot ID as separate failure dimensions;
-- tampering that makes HMAC and Ed25519 both fail;
-- UTF-8 text and URLSearchParams encoding of plus, percent, and non-ASCII values;
-- HMAC inclusion of `signature` and Ed25519 exclusion of `signature`.
+The new Worker-runtime suite covers:
+- all four HMAC/Ed25519 outcomes using Telegram's published valid Ed25519 signature fixture, with independent correct/wrong token and Bot ID inputs;
+- altered data causing simultaneous failure;
+- missing, malformed, non-hex, and wrong-length HMAC hash values;
+- duplicate hash and user parameters;
+- malformed percent escapes versus valid percent syntax carrying invalid UTF-8;
+- missing initData, token, hash, and auth_date;
+- missing, malformed, and wrong-length Ed25519 signatures;
+- a mocked WebCrypto verification exception distinct from a cryptographically invalid signature;
+- absence of token shape, candidate-HMAC, hash, signature, initData, and user values in diagnostics;
+- UTF-8 and URLSearchParams serialization semantics.
 
-These tests use synthetic credentials only. A local checkout/test run was attempted but could not start because this execution environment could not resolve github.com; therefore local npm/Vitest execution is not claimed. GitHub Actions provides the completed Worker-compatible test evidence below. The first run exposed one test-construction issue: the test joined fields with a literal backslash-n instead of LF. That regression test was corrected; the corrected run passed the full Worker/D1 suite (56/56). After adding the outbound-network guard, both the diagnostic workflow and guardrails workflow passed on commit `d87bcccc48c6d5bd410bce06a76187973860c84e`; the Worker/D1 suite again passed 56/56. The final branch head `f7074f0e76964ec6e4264b860438ff6fe810e50c` also passed both workflows (diagnostic run `50761324448`, guardrails run `50761324348`); the Worker-compatible integration suite and TypeScript check passed.
+The full Worker/D1 integration suite also retains existing business-flow regression coverage. The first run of the strict-validation changes (intermediate commit 02b2d178e441cf96407baaef01ac939d10d606a0) exposed three test assertion mismatches: one test still expected a removed diagnostic field, and two matrix cases expected stale-date precedence rather than the implemented HMAC-failure precedence. Those assertions were corrected in subsequent commits; two additional tests for missing inputs and the fetch deny stub were added after that run. The latest PR #2 head at the time of this report is c1ecb19777bd6e749defff43c939187052b45691; a fresh CI run on that exact SHA has not yet been observed. The earlier failed run is not presented as passing evidence.
 
-## Logging review
+A local checkout/test run could not be completed because the execution environment could not resolve github.com during checkout. No local npm/Vitest success is claimed.
 
-The auth diagnostics are metadata-only: field names, lengths, booleans, byte counts, stage labels, and safe token-shape flags. Existing tests assert that auth diagnostics and auth log output do not contain synthetic token, hash, signature, or user-data markers. The new tests add further negative-path coverage. This is source/test review, not a live Production log audit. Important test-harness issue: before the network guard was added, Worker/D1 CI integration tests made outbound Telegram API calls using only the synthetic test token; four pre-guard CI jobs each contained 60 `telegram_send_message_failed 404` entries (240 attempted requests in total). This was an unintended test side effect and violated the intended no-Telegram-request boundary, although it did not use the Production token or change bot configuration. A global synthetic `fetch` stub has now been added before each Worker test. The follow-up CI logs show 503 responses from the local stub and no outbound Telegram API calls; both workflows passed.
+
+## Logging and network-isolation review
+
+The current auth diagnostics no longer include token-shape flags or counterfactual HMAC match booleans. Source review confirms no token, initData, hash, signature, user payload, or derived key is placed in the auth diagnostic object. This is a source/test review, not a live Production log audit.
+
+The test harness installs a deny-by-default global fetch stub in tests/apply-migrations.ts, before Worker test modules are evaluated, and reinstalls it in each test's beforeEach. A regression test asserts that global fetch is mocked and returns the synthetic local 503 response. Purpose-built Telegram mocks are restored in finally blocks, and subsequent tests reinstall the deny stub. Vitest has fileParallelism=false. This prevents normal Worker global-fetch calls in the suite from reaching Telegram or third parties, including calls during test setup after the stub is installed.
+
+This is not an absolute process-wide network sandbox: the guard intercepts global fetch, not every possible transport (for example raw sockets or a separately imported networking client). Tests can call vi.unstubAllGlobals(); the per-test hook reinstalls the fetch guard before the next test, but it does not prove that no asynchronous operation could escape during the same test after a deliberate un-stub. The CI offline credential harness separately blocks fetch and shims common command-line network tools. The report makes no broader isolation claim.
+
+Historical side-effect disclosure remains important: before the fetch guard was added, four CI jobs each attempted 60 Telegram API calls with a synthetic invalid test token (240 total); those returned HTTP 404. This was an unintended earlier test side effect. Later CI logs showed local stubbed 503 responses, not successful outbound Telegram requests. The current strict-validation CI run also showed the local stub's 503 responses; no Production token or bot configuration was used.
+
 
 ## Exact diagnostic interpretation and limits
 
@@ -91,36 +107,26 @@ The auth diagnostics are metadata-only: field names, lengths, booleans, byte cou
 The current production event proves only that both checks failed for that request. It cannot distinguish these causes without another safe observation from the running deployment. The synthetic Worker regression tests demonstrate the failure combinations and guard the expected algorithm boundaries, but they cannot prove the live Cloudflare secret, bot-launch origin, or deployed source.
 
 
-## Adversarial review findings (current diagnostic branch)
+## Adversarial review and remediation status
 
-The review found several classification gaps. These are not evidence that the HMAC or Ed25519 cryptographic primitives are wrong, but they prevent the current diagnostics from assigning every failure to a unique cause:
+The initial adversarial review identified six defects/gaps. The current PR #2 working branch has source changes and regression coverage for each:
 
-1. **Malformed HMAC hash is not rejected as a format error.** `hash_is_hex` is recorded, but the verifier proceeds to compare the calculated hexadecimal digest with any non-empty string. A 64-character non-hex value is reported as `hash_mismatch`, and a wrong-length value as `hash_length_mismatch`. This can be mistaken for a token mismatch if the caller ignores the format flag.
-2. **Duplicate parameter names are recorded but not rejected.** `URLSearchParams.get('hash')` selects the first hash, then `params.delete('hash')` removes all hash entries from the signed string. Duplicate `user` or `signature` values also have ambiguous downstream semantics. A diagnostic that reports duplicates without making the input invalid is incomplete.
-3. **Ed25519 error stages are coarse.** Missing and malformed signatures are combined into `signature_missing_or_malformed`. A `crypto.subtle.verify` exception is caught and reported as `signature_invalid_for_configured_bot` rather than a crypto/runtime failure. The code therefore can mislabel malformed signature length or runtime verification exceptions as an identity/data mismatch.
-4. **Early returns hide the second check.** Missing hash, invalid/future/expired `auth_date`, and missing token return before both checks or before a complete result is available. The resulting `null` values must not be interpreted as cryptographic failures.
-5. **Percent-encoding errors are observed, not classified.** `URLSearchParams` is intentionally tolerant: malformed percent escapes and invalid UTF-8 sequences may be preserved or decoded with replacement characters. `url_params_roundtrip_changed` is only a signal; it is not a reliable validator and does not identify which field was altered.
-6. **The test matrix is incomplete.** Existing tests cover a tampered `user` causing both checks to fail and separate token/Bot-ID dimensions, but they do not exercise all four boolean combinations with valid production-format Ed25519 signatures, absent/malformed signatures, malformed hash encodings, duplicate fields, or malformed percent/UTF-8 input. The test called “distinguishes a wrong Bot Token from a Bot ID mismatch” uses a synthetic non-Ed25519 signature, so its Ed25519=false result does not prove a wrong-token-only case with a valid Ed25519 signature.
+1. HMAC hash format: rejects any value that is not exactly 64 hexadecimal characters as malformed_hash before comparing digests. Both non-hex and wrong-length values are covered.
+2. Duplicate parameters: rejects any repeated decoded parameter name as duplicate_parameters before cryptographic checks. This includes duplicate hash, user, and signature fields.
+3. Ed25519 classification: distinguishes missing signature, malformed Base64URL, wrong signature byte length, unconfigured Bot ID, public-key import failure, verification API exception, and a completed verification returning false. A thrown crypto.subtle.verify is no longer reported as a signature mismatch.
+4. Missing/invalid data: missing initData, token, hash, and auth_date have explicit input failure reasons. HMAC and Ed25519 results use null/stage labels when checks were not run; null is not treated as a negative cryptographic result. Auth-date validation occurs after available crypto checks, and HMAC mismatch is reported before stale-date classification.
+5. Percent-encoding and UTF-8: raw query components are strictly decoded before URLSearchParams. Malformed percent escapes and invalid UTF-8 have separate failure stages.
+6. Independent test matrix: all four HMAC/Ed25519 combinations use a valid Telegram production Ed25519 fixture; wrong-token-only and wrong-Bot-ID-only cases are independent. Additional negative cases cover malformed input and a WebCrypto verification exception.
 
-### Token diagnostic metadata
+The token-candidate HMAC oracle and token-shape metadata were removed entirely rather than gated. The HMAC algorithm, signature inclusion for HMAC, and signature exclusion for Ed25519 were not changed.
 
-The helper returns a fixed set of shape flags, byte/code-unit lengths, and three candidate-match booleans. These fields do not contain token substrings, hashes, or derived keys, and no direct reconstruction path was found in the helper. However, the candidate booleans are a limited HMAC-verification oracle over attacker-supplied `initData`/`hash` data, and repeated logs reveal stable token-shape metadata. They are not sufficient by themselves to recover a high-entropy Bot Token, but they are more information than is necessary for routine auth logs. Treat access to these logs as sensitive; prefer removing the counterfactual candidate checks after the current investigation or restricting them to a short-lived, explicitly gated diagnostic mode. This is a source review, not a proof against every side channel or privileged log-access scenario.
+### Network mock boundary
 
-### Fetch-mock boundary
+The fetch guard is installed from the Vitest setup file before test modules and reinstalled before each test. It is intentionally described as a global-fetch guard, not a universal network sandbox. fileParallelism=false reduces cross-file interference; tests using vi.unstubAllGlobals() do so in finally, and the next test reinstalls the deny stub. The explicit test confirms the guard's synthetic 503 behavior.
 
-The suite-level `beforeEach` stub replaces global `fetch` for each test. The tests that install purpose-built Telegram mocks restore globals in `finally` blocks, and the current Vitest config sets `fileParallelism: false`. This is good coverage for Worker code that uses global `fetch`, but it is not an absolute process-wide network sandbox: the mock is installed after setup/module initialization, tests can call `vi.unstubAllGlobals()`, and non-fetch transports are not intercepted by this hook. The report therefore does not claim that every possible network transport is blocked. The offline credential harness separately blocks `fetch` and shims common command-line network tools.
+### Follow-up review
 
-## Minimal remediation
-
-Do not change the HMAC algorithm or strip signature from the HMAC data string: both would be unjustified and could break valid Telegram verification. Before treating PR #2 diagnostics as complete, add explicit input-format rejection for malformed/duplicate parameters, distinguish Ed25519 malformed-input and runtime-error stages, and add Worker-runtime tests for the missing matrix cases. Reduce or gate the token-candidate HMAC oracle once it is no longer needed.
-
-The next safe discriminator is a diagnostic run on a verified deployment of the diagnostic source, followed by checking only booleans and metadata:
-- if Ed25519 passes and HMAC fails, focus on Bot Token binding/identity;
-- if HMAC passes and Ed25519 fails, focus on Bot ID and Ed25519 input construction;
-- if both fail, first verify the Mini App is opened from the same bot whose ID/token are configured, then investigate data mutation or a deployed-source mismatch;
-- if both pass, auth is sound and investigate downstream request handling.
-
-A diagnostic run against the current Production Worker was intentionally not performed because Production activity is prohibited.
+The code changes are committed to PR #2. The latest observed CI run on intermediate SHA 02b2d178e441cf96407baaef01ac939d10d606a0 failed three tests due to stale assertions, not a cryptographic-vector failure: the removed has_signature field was still expected, and two matrix cases expected expired-date precedence despite the new HMAC-first failure classification. Those assertions were corrected; the current PR #2 head is c1ecb19777bd6e749defff43c939187052b45691. No passing CI evidence for that exact SHA is available yet, so the implementation must not yet be described as fully validated.
 
 ## Remaining unknowns
 
