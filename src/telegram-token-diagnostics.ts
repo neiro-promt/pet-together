@@ -8,10 +8,6 @@ export type TelegramTokenWhitespaceHmac = {
   token_has_trailing_unicode_whitespace: boolean;
   token_has_unicode_whitespace: boolean;
   token_has_non_ascii: boolean;
-    token_has_zero_width: /[\u200B-\u200D\u2060\uFEFF]/u.test(originalToken),
-    token_has_control_chars: /[\u0000-\u001F\u007F-\u009F]/u.test(originalToken),
-    token_has_internal_whitespace: /\S\p{White_Space}+\S/u.test(originalToken),
-    token_matches_expected_shape: /^[0-9]+:[A-Za-z0-9_-]+$/.test(originalToken),
   token_has_zero_width: boolean;
   token_has_control_chars: boolean;
   token_has_internal_whitespace: boolean;
@@ -98,6 +94,10 @@ export async function inspectTelegramTokenWhitespaceHmac(
     token_has_trailing_unicode_whitespace: /\p{White_Space}$/u.test(originalToken),
     token_has_unicode_whitespace: unicodeWhitespace,
     token_has_non_ascii: /[^\x00-\x7F]/u.test(originalToken),
+    token_has_zero_width: /[\u200B-\u200D\u2060\uFEFF]/u.test(originalToken),
+    token_has_control_chars: /[\u0000-\u001F\u007F-\u009F]/u.test(originalToken),
+    token_has_internal_whitespace: /\S\p{White_Space}+\S/u.test(originalToken),
+    token_matches_expected_shape: /^[0-9]+:[A-Za-z0-9_-]+$/.test(originalToken),
     original_utf8_bytes: encoder.encode(originalToken).byteLength,
     trimmed_utf8_bytes: encoder.encode(trimmedToken).byteLength,
     original_code_units: originalToken.length,
