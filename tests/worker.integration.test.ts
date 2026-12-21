@@ -316,6 +316,89 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(result.user?.id).toBe("987650002");
     expect(result.diagnostics.hash_match).toBe(true);
   });
+
+  it("distinguishes a wrong Bot Token from a Bot ID mismatch", async () => {
+    const token = "synthetic-token-diagnostic-1";
+    const initData = await signInitData(987650003, true, token);
+    const wrongToken = await verifyTelegramInitData(initData, "synthetic-token-diagnostic-2", "9005472389");
+    expect(wrongToken.reason).toBe("hash_mismatch");
+    expect(wrongToken.diagnostics.hash_match).toBe(false);
+    // The test signature is deliberately synthetic, so Ed25519 is independently false.
+    expect(wrongToken.diagnostics.ed25519_signature_valid).toBe(false);
+
+    const correctTokenWrongBotId = await verifyTelegramInitData(initData, token, "900000001");
+    expect(correctTokenWrongBotId.reason).toBe("ok");
+    expect(correctTokenWrongBotId.diagnostics.hash_match).toBe(true);
+    expect(correctTokenWrongBotId.diagnostics.ed25519_check_stage).toBe("signature_invalid_for_configured_bot");
+  });
+
+  it("rejects data tampering when both independent Telegram checks fail", async () => {
+    const token = "synthetic-token-diagnostic-3";
+    const initData = new URLSearchParams(await signInitData(987650004, true, token));
+    initData.set("user", JSON.stringify({ id: 987650004, first_name: "changed + café 🐾" }));
+    const result = await verifyTelegramInitData(initData.toString(), token, "9005472389");
+    expect(result.reason).toBe("hash_mismatch");
+    expect(result.user).toBeNull();
+    expect(result.diagnostics.hash_match).toBe(false);
+    expect(result.diagnostics.ed25519_signature_valid).toBe(false);
+    expect(result.diagnostics.failure_stage).toBe("hash_mismatch");
+  });
+
+  it("preserves UTF-8 and URLSearchParams-decoded values in the HMAC data-check-string", async () => {
+    const token = "synthetic-token-utf8-4";
+    const params = new URLSearchParams({
+      auth_date: String(Math.floor(Date.now() / 1000)),
+      query_id: "query+percent% café 🐾",
+      user: JSON.stringify({ id: 987650005, first_name: "A + B % café 🐾" })
+    });
+    const dataCheckString = [...params.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, value]) => key + "=" + value)
+      .join("\\n");
+    const webAppDataKey = await crypto.subtle.importKey(
+      "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    );
+    const derivedKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
+    const signingKey = await crypto.subtle.importKey(
+      "raw", derivedKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    );
+    params.set("signature", "synthetic-signature");
+    const signedString = [...params.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, value]) => key + "=" + value)
+      .join("\\n");
+    params.set("hash", toHex(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(signedString))));
+    const raw = params.toString();
+    expect(raw).toContain("%2B");
+    expect(raw).toContain("%25");
+    expect(raw).toContain("%C3%A9");
+    const result = await verifyTelegramInitData(raw, token, "9005472389");
+    expect(result.reason).toBe("ok");
+    expect(result.diagnostics.url_params_roundtrip_changed).toBe(false);
+    expect(result.diagnostics.hash_match).toBe(true);
+    expect(result.diagnostics.data_check_string_bytes).toBe(encoder.encode(signedString).byteLength);
+  });
+
+  it("keeps the signature in HMAC input but excludes it from Ed25519 input", async () => {
+    const params = new URLSearchParams({
+      auth_date: "1760000000",
+      query_id: "synthetic-query",
+      signature: "signature-value",
+      user: JSON.stringify({ id: 987650006 })
+    });
+    const hmacWithSignature = [...params.entries()].sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => key + "=" + value).join("\\n");
+    const hmacWithoutSignature = [...params.entries()].filter(([key]) => key !== "signature")
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => key + "=" + value).join("\\n");
+    const ed25519Fields = [...params.entries()].filter(([key]) => key !== "signature")
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => key + "=" + value).join("\\n");
+    expect(hmacWithSignature).toContain("signature=signature-value");
+    expect(hmacWithoutSignature).not.toContain("signature=");
+    expect(ed25519Fields).toBe(hmacWithoutSignature);
+  });
+
 });
 
 describe("Pet Together Worker + local D1 integration", () => {
