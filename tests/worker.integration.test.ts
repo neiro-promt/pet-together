@@ -281,17 +281,43 @@ async function officialTelegramFixture(token = BOT_TOKEN): Promise<string> {
   return params.toString();
 }
 
+async function resignFixtureHmac(params: URLSearchParams, token = BOT_TOKEN): Promise<string> {
+  params.delete("hash");
+  const check = [...params.entries()]
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => key + "=" + value).join("\\n");
+  const root = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const derived = await crypto.subtle.sign("HMAC", root, encoder.encode(token));
+  const key = await crypto.subtle.importKey("raw", derived, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  params.set("hash", toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(check))));
+  return params.toString();
+}
+
 describe("Telegram initData strict validation and independent crypto checks", () => {
   it.each([
-    ["both pass", BOT_TOKEN, "7342037359", true, true],
-    ["HMAC only fails", "synthetic-wrong-token", "7342037359", false, true],
-    ["Ed25519 only fails", BOT_TOKEN, "9005472389", true, false],
-    ["both fail", "synthetic-wrong-token", "9005472389", false, false]
-  ])("classifies independent HMAC/Ed25519 matrix: %s", async (_label, token, botId, hmacValid, edValid) => {
-    const raw = await officialTelegramFixture(BOT_TOKEN);
-    const result = await verifyTelegramInitData(raw, token as string, botId as string);
+    ["both pass", "valid", BOT_TOKEN, true, true],
+    ["HMAC only fails", "wrong-token", "synthetic-wrong-token", false, true],
+    ["Ed25519 only fails", "alter-signature", BOT_TOKEN, true, false],
+    ["both fail", "tamper-fields", BOT_TOKEN, false, false]
+  ])("classifies independent HMAC/Ed25519 matrix: %s", async (_label, mutation, token, hmacValid, edValid) => {
+    const params = new URLSearchParams(await officialTelegramFixture(BOT_TOKEN));
+    if (mutation === "alter-signature") {
+      const encoded = params.get("signature") || "";
+      const normalized = encoded.replaceAll("-", "+").replaceAll("_", "/");
+      const bytes = Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));
+      bytes[0] ^= 1;
+      const altered = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      params.set("signature", altered);
+      // Recompute HMAC over the altered signature: only Ed25519 should fail.
+      await resignFixtureHmac(params, BOT_TOKEN);
+    } else if (mutation === "tamper-fields") {
+      params.set("user", '{"id":279058397,"first_name":"tampered"}');
+      // Keep the original HMAC and Ed25519 signature: both must now fail.
+    }
+    const result = await verifyTelegramInitData(params.toString(), token as string, "7342037359");
     expect(result.diagnostics.hash_match).toBe(hmacValid);
     expect(result.diagnostics.ed25519_signature_valid).toBe(edValid);
+    expect(result.diagnostics.ed25519_check_stage).toBe(edValid ? "verified" : "signature_invalid_for_configured_bot");
     // The published Telegram fixture has an old auth_date; freshness is intentionally
     // evaluated after both independent cryptographic checks.
     expect(result.reason).toBe(hmacValid ? "auth_data_expired" : "hash_mismatch");
