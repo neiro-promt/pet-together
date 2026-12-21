@@ -455,6 +455,17 @@ describe("Telegram initData strict validation and independent crypto checks", ()
     base.set("signature", "%%%");
     result = await verifyTelegramInitData(base.toString(), BOT_TOKEN, "9005472389");
     expect(result.diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
+
+    // Non-zero unused trailing bits can decode to the same bytes in permissive
+    // base64 decoders. Require the unique canonical base64url representation.
+    const validSignature = (await officialTelegramFixture(BOT_TOKEN) && new URLSearchParams(await officialTelegramFixture(BOT_TOKEN)).get("signature")) || "";
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const lastIndex = alphabet.indexOf(validSignature.at(-1) || "");
+    const nonCanonicalLast = (lastIndex & 0b110000) | ((lastIndex + 1) & 0b001111);
+    base.set("signature", validSignature.slice(0, -1) + alphabet[nonCanonicalLast]);
+    result = await verifyTelegramInitData(base.toString(), BOT_TOKEN, "9005472389");
+    expect(result.diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
+
     base.set("signature", "AQID");
     result = await verifyTelegramInitData(base.toString(), BOT_TOKEN, "9005472389");
     expect(result.diagnostics.ed25519_check_stage).toBe("signature_invalid_length");
