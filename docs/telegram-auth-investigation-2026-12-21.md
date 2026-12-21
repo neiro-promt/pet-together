@@ -131,6 +131,21 @@ The fetch guard is installed from the Vitest setup file before test modules and 
 
 The code changes are committed to PR #2. Intermediate CI runs on 02b2d178e441cf96407baaef01ac939d10d606a0 and c8ec567f9f91a40713966bfe6773bf2f6b237393 failed only on stale test assertions; the assertions were corrected in later commits. The current PR #2 head 68b5ac36daac260224406ea0d29cd8a9b3dcbf9 passed both CI workflows (diagnostic 50765504242 and guardrails 50765504225), with 59/59 Worker/D1 tests and the unconditional TypeScript check successful. The earlier failed runs remain documented rather than hidden.
 
+
+
+### Follow-up regression strengthening (2026-12-21)
+
+The first matrix implementation had a test-design flaw: the Ed25519-only failure case used a different configured Bot ID against a fixture signature that was already synthetic/invalid for the intended identity. That did not prove that a valid HMAC can coexist with a genuinely invalid Ed25519 signature. The matrix was corrected using Telegram's published valid Ed25519 fixture and a test-only HMAC re-signing helper:
+
+- both pass: untouched published fixture;
+- HMAC only fails: valid published Ed25519 signature, deliberately wrong synthetic Bot Token;
+- Ed25519 only fails: flip one signature bit, then recompute HMAC over the altered signature using the correct synthetic test Bot Token;
+- both fail: tamper a signed user field while retaining both original authenticators.
+
+The test asserts the two booleans and the Ed25519 stage for each row. The re-signing helper uses only a synthetic test token and never prints or logs key material. Current CI on PR #2 SHA `4d58bf286abb4d865359945cea1325cefb4118ce` is running; results will be added after completion.
+
+Network guard coverage was also extended. The test module captures and invokes the deny-by-default fetch installed by Vitest `setupFiles` at module-evaluation time (before Worker test module imports), then an `afterAll` assertion invokes the guard after all per-test mocks and teardown. Per-test `beforeEach`/`afterEach` still reinstall the guard. This proves global-fetch denial at those lifecycle points, not isolation of non-fetch transports, Node native sockets, or any code that deliberately replaces the global fetch outside the guarded hooks.
+
 ## Remaining unknowns
 
 - Whether the current Cloudflare Worker secret is the new token and belongs to Bot ID `9005472389` (secret values are intentionally inaccessible).
