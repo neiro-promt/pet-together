@@ -75,11 +75,11 @@ Added Worker-runtime regression cases cover:
 - UTF-8 text and URLSearchParams encoding of plus, percent, and non-ASCII values;
 - HMAC inclusion of `signature` and Ed25519 exclusion of `signature`.
 
-These tests use synthetic credentials only. CI result for the new commit is pending at the time this report was written.
+These tests use synthetic credentials only. The first run exposed one test-construction issue: the test joined fields with a literal backslash-n instead of LF. That regression test was corrected and the rerun passed the full Worker/D1 suite (56/56). The follow-up run after adding the network guard is still running at the time of this report.
 
 ## Logging review
 
-The auth diagnostics are metadata-only: field names, lengths, booleans, byte counts, stage labels, and safe token-shape flags. Existing tests assert that auth diagnostics and auth log output do not contain synthetic token, hash, signature, or user-data markers. The new tests add further negative-path coverage. This is source/test review, not a live Production log audit.
+The auth diagnostics are metadata-only: field names, lengths, booleans, byte counts, stage labels, and safe token-shape flags. Existing tests assert that auth diagnostics and auth log output do not contain synthetic token, hash, signature, or user-data markers. The new tests add further negative-path coverage. This is source/test review, not a live Production log audit. Important test-harness issue: before the network guard was added, Worker/D1 CI integration tests made outbound Telegram API calls using only the synthetic test token; the logs contained 60 `telegram_send_message_failed 404` entries. This was an unintended test side effect and violated the intended no-Telegram-request boundary, although it did not use the Production token or change bot configuration. A global synthetic `fetch` stub has now been added before each Worker test to block all outbound requests; the follow-up CI run is verifying that patch.
 
 ## Minimal remediation
 
