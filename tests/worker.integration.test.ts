@@ -121,7 +121,7 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
     headers: { "X-Telegram-Init-Data": initData.toString() }
   }));
-  const authLogPayload = authLogSpy.mock.calls.map(call => call.map(String).join(" ")).join("\\n");
+  const authLogPayload = authLogSpy.mock.calls.map(call => call.map(String).join(" ")).join("\n");
   authLogSpy.mockRestore();
   const data = await response.json() as any;
   expect(response.status).toBe(401);
@@ -354,7 +354,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     const dataCheckString = [...params.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => key + "=" + value)
-      .join("\\n");
+      .join("\n");
     const webAppDataKey = await crypto.subtle.importKey(
       "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
     );
@@ -366,7 +366,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     const signedString = [...params.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => key + "=" + value)
-      .join("\\n");
+      .join("\n");
     params.set("hash", toHex(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(signedString))));
     const raw = params.toString();
     expect(raw).toContain("%2B");
@@ -387,13 +387,13 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
       user: JSON.stringify({ id: 987650006 })
     });
     const hmacWithSignature = [...params.entries()].sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, value]) => key + "=" + value).join("\\n");
+      .map(([key, value]) => key + "=" + value).join("\n");
     const hmacWithoutSignature = [...params.entries()].filter(([key]) => key !== "signature")
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, value]) => key + "=" + value).join("\\n");
+      .map(([key, value]) => key + "=" + value).join("\n");
     const ed25519Fields = [...params.entries()].filter(([key]) => key !== "signature")
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, value]) => key + "=" + value).join("\\n");
+      .map(([key, value]) => key + "=" + value).join("\n");
     expect(hmacWithSignature).toContain("signature=signature-value");
     expect(hmacWithoutSignature).not.toContain("signature=");
     expect(ed25519Fields).toBe(hmacWithoutSignature);
