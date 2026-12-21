@@ -302,7 +302,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(clean.token_has_control_chars).toBe(false);
     expect(clean.token_has_internal_whitespace).toBe(false);
 
-    const zeroWidthToken = "123456789:AbC\\u200B_123-xyz";
+    const zeroWidthToken = "123456789:AbC\u200B_123-xyz";
     const zeroWidth = await inspectTelegramTokenWhitespaceHmac(zeroWidthToken, dataCheckString, cleanHash, false);
     expect(zeroWidth.token_has_zero_width).toBe(true);
     expect(zeroWidth.token_matches_expected_shape).toBe(false);
@@ -312,7 +312,7 @@ describe("Telegram token whitespace HMAC diagnostics", () => {
     expect(internalWhitespace.token_has_internal_whitespace).toBe(true);
     expect(internalWhitespace.token_matches_expected_shape).toBe(false);
 
-    const controlToken = "123456789:AbC\\u0000_123-xyz";
+    const controlToken = "123456789:AbC\u0000_123-xyz";
     const control = await inspectTelegramTokenWhitespaceHmac(controlToken, dataCheckString, cleanHash, false);
     expect(control.token_has_control_chars).toBe(true);
     expect(control.token_matches_expected_shape).toBe(false);
