@@ -51,10 +51,15 @@ type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnos
 const TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
 
 function decodeBase64Url(value: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
-  try { const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
-    return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), c => c.charCodeAt(0)); }
-  catch { return null; }
+  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return null;
+  try {
+    const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+    const bytes = Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), c => c.charCodeAt(0));
+    // Reject non-canonical trailing bits rather than accepting multiple text
+    // encodings for the same Ed25519 signature bytes.
+    const canonical = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    return canonical === value ? bytes : null;
+  } catch { return null; }
 }
 
 async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Promise<{ valid: boolean | null; stage: string }> {
