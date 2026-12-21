@@ -67,24 +67,25 @@ TELEGRAM_BOT_TOKEN remains an opaque secret. No token value or transformed token
 
 ## Tests and runtime
 
-The repository's vitest.config.ts uses @cloudflare/vitest-plugin and Miniflare, so Worker integration tests execute in a Cloudflare Workers-compatible runtime. The standalone tests/telegram-auth-stand.mjs remains an independent Node crypto cross-check, not proof of Workers runtime behavior.
+The repository's vitest.config.ts uses @cloudflare/vitest-plugin and Miniflare, so Worker integration tests execute in a Cloudflare Workers-compatible runtime. The standalone tests/telegram-auth-stand.mjs is an independent Node crypto cross-check, not proof of Workers runtime behavior.
 
-The new Worker-runtime suite covers:
+The Worker-runtime suite covers:
 - all four HMAC/Ed25519 outcomes using Telegram's published valid Ed25519 signature fixture, with independent correct/wrong token and Bot ID inputs;
-- altered data causing simultaneous failure;
+- simultaneous HMAC and Ed25519 failure after tampering with a validly signed user field;
 - missing, malformed, non-hex, and wrong-length HMAC hash values;
 - duplicate hash and user parameters;
 - malformed percent escapes versus valid percent syntax carrying invalid UTF-8;
 - missing initData, token, hash, and auth_date;
+- malformed and future auth_date values;
 - missing, malformed, and wrong-length Ed25519 signatures;
-- a mocked WebCrypto verification exception distinct from a cryptographically invalid signature;
+- a missing Bot Token while independently verifying a valid Ed25519 signature;
+- mocked WebCrypto public-key import and signature-verification exceptions, distinct from a cryptographically invalid signature;
 - absence of token shape, candidate-HMAC, hash, signature, initData, and user values in diagnostics;
 - UTF-8 and URLSearchParams serialization semantics.
 
-The full Worker/D1 integration suite also retains existing business-flow regression coverage. The first run of the strict-validation changes (intermediate commit 02b2d178e441cf96407baaef01ac939d10d606a0) exposed three test assertion mismatches: one test still expected a removed diagnostic field, and two matrix cases expected stale-date precedence rather than the implemented HMAC-failure precedence. Those assertions were corrected in subsequent commits; two additional tests for missing inputs and the fetch deny stub were added after that run. The latest PR #2 head at the time of this report is c1ecb19777bd6e749defff43c939187052b45691; a fresh CI run on that exact SHA has not yet been observed. The earlier failed run is not presented as passing evidence.
+The full Worker/D1 suite retains existing business-flow regression coverage. On the final PR #2 head d45302359c59c54d1a5fa9c9f28b06515e722553, both CI workflows passed: diagnostic run 50764337286 and guardrails run 50764337287. The Worker/D1 suite passed 57/57, the unconditional TypeScript check passed, the independent Telegram HMAC/Ed25519 vectors passed, the offline credential harness passed, and static regression checks passed. The current head's guardrails and diagnostic workflows are both green.
 
 A local checkout/test run could not be completed because the execution environment could not resolve github.com during checkout. No local npm/Vitest success is claimed.
-
 
 ## Logging and network-isolation review
 
@@ -99,13 +100,12 @@ Historical side-effect disclosure remains important: before the fetch guard was 
 
 ## Exact diagnostic interpretation and limits
 
-- `hash_match=false`, `ed25519_signature_valid=true` is only evidence that the Ed25519 check passed while the HMAC comparison did not. It does **not** isolate the token until `hash_is_hex`, hash length, duplicate fields, and input-format checks are also known to be valid.
-- `hash_match=true`, `ed25519_signature_valid=false` means the HMAC check passed but Ed25519 did not. Inspect `ed25519_check_stage`: a missing/malformed signature, invalid Bot ID, unavailable crypto implementation, and a well-formed signature that verifies false are materially different causes. The current code does not distinguish all of these reliably (see adversarial findings below).
-- both false: this is not enough to name a unique cause. Check same-bot launch identity first, then whether initData was altered in transit and whether the live Worker source matches the inspected branch. A token mismatch plus an independent Bot ID mismatch also produces this pattern.
-- `hash_match=null` or `ed25519_signature_valid=null` is not a negative cryptographic result. It can mean the check was not reached, the field was absent/malformed, or verification was unavailable; inspect the corresponding stage and early-return reason.
+- HMAC false with Ed25519 true means the HMAC check failed while the Ed25519 signature and configured Bot ID validated. After strict hash-format, duplicate-field, percent-encoding, and UTF-8 validation, this narrows investigation toward the configured Bot Token or an HMAC data-string mismatch; it is not proof of a token typo.
+- HMAC true with Ed25519 false means the HMAC check passed. Inspect ed25519_check_stage: signature_missing, signature_malformed_base64url, signature_invalid_length, bot_id_not_configured, crypto_import_failed, crypto_verify_failed, and signature_invalid_for_configured_bot are distinct outcomes. A completed invalid signature is not the same as an unavailable crypto environment.
+- Both false means both independent checks failed. It remains consistent with a different issuing bot, changed/reconstructed initData, a token mismatch plus a Bot ID mismatch, or deployed-source/configuration drift. It does not identify a unique cause.
+- hash_match=null or ed25519_signature_valid=null is not a negative cryptographic result. The corresponding hmac_check_stage or ed25519_check_stage explains whether the check was not reached, input was absent/malformed, configuration was missing, or crypto failed.
 
-The current production event proves only that both checks failed for that request. It cannot distinguish these causes without another safe observation from the running deployment. The synthetic Worker regression tests demonstrate the failure combinations and guard the expected algorithm boundaries, but they cannot prove the live Cloudflare secret, bot-launch origin, or deployed source.
-
+HMAC is the authorization check in the current implementation; Ed25519 remains an independent verification signal and is not an additional authorization requirement. The historical Production event only proves that both checks failed in the then-running Worker. The synthetic Worker tests now cover the full four-way matrix, but they cannot prove the live Cloudflare secret, bot-launch origin, or deployed source.
 
 ## Adversarial review and remediation status
 
@@ -126,16 +126,16 @@ The fetch guard is installed from the Vitest setup file before test modules and 
 
 ### Follow-up review
 
-The code changes are committed to PR #2. The latest observed CI run on intermediate SHA 02b2d178e441cf96407baaef01ac939d10d606a0 failed three tests due to stale assertions, not a cryptographic-vector failure: the removed has_signature field was still expected, and two matrix cases expected expired-date precedence despite the new HMAC-first failure classification. Those assertions were corrected; the current PR #2 head is c1ecb19777bd6e749defff43c939187052b45691. No passing CI evidence for that exact SHA is available yet, so the implementation must not yet be described as fully validated.
+The code changes are committed to PR #2. Intermediate CI runs on 02b2d178e441cf96407baaef01ac939d10d606a0 and c8ec567f9f91a40713966bfe6773bf2f6b237393 failed only on stale test assertions; the assertions were corrected in later commits. The final PR #2 head d45302359c59c54d1a5fa9c9f28b06515e722553 passed both current CI workflows (50764337286 and 50764337287), with 57/57 Worker/D1 tests and TypeScript check success. The earlier failed runs remain documented rather than hidden.
 
 ## Remaining unknowns
 
 - Whether the current Cloudflare Worker secret is the new token and belongs to Bot ID `9005472389` (secret values are intentionally inaccessible).
 - Whether the live Mini App is currently launched by that same bot.
 - Whether the Production Worker source matches the GitHub branch inspected here.
-- Whether initData is forwarded byte-for-byte from Telegram WebApp `initData` into `X-Telegram-Init-Data`.
+- Source review and a static regression test confirm that the Mini App reads Telegram.WebApp.initData and places that exact string into X-Telegram-Init-Data without decode/re-encode; actual live Telegram-to-Worker transmission remains unverified until a manual login check.
 - Whether the current live Worker has the diagnostic source revision; the `worker_revision` string is source-defined metadata, not a Cloudflare deployment/version identifier.
 
 ## Safety boundary
 
-This work stops before Production. No main merge, deployment, workflow_dispatch, Cloudflare mutation, secret/variable change, Telegram request, webhook change, or D1 operation was performed.
+This work stops before Production. No main merge, deployment, workflow_dispatch, Cloudflare mutation, secret/variable change, webhook change, or Production D1 operation was performed. Historical pre-guard CI had 240 outbound Telegram API attempts using only a synthetic invalid test token; current CI runs show local stubbed 503 responses from the deny-by-default fetch mock.
