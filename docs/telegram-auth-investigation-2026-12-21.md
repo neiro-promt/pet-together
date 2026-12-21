@@ -129,7 +129,7 @@ The fetch guard is installed from the Vitest setup file before test modules and 
 
 ### Follow-up review
 
-The code changes are committed to PR #2. Intermediate CI runs on 02b2d178e441cf96407baaef01ac939d10d606a0 and c8ec567f9f91a40713966bfe6773bf2f6b237393 failed only on stale test assertions; the assertions were corrected in later commits. The final PR #2 head d45302359c59c54d1a5fa9c9f28b06515e722553 passed both current CI workflows (50764337286 and 50764337287), with 57/57 Worker/D1 tests and TypeScript check success. The earlier failed runs remain documented rather than hidden.
+The code changes are committed to PR #2. Intermediate CI runs on 02b2d178e441cf96407baaef01ac939d10d606a0 and c8ec567f9f91a40713966bfe6773bf2f6b237393 failed only on stale test assertions; the assertions were corrected in later commits. The PR #2 code/test head 5320ab6ec61e790fef93ccb4ddebfca37f867516 passed both current CI workflows (diagnostic 50765415361 and guardrails 50765415362), with 59/59 Worker/D1 tests and the unconditional TypeScript check successful. The current PR #2 branch head 68b5ac36daac260224406ea0d29cd8a9b3dcbf9f adds only the gated manual-check document. The earlier failed runs remain documented rather than hidden.
 
 ## Remaining unknowns
 
