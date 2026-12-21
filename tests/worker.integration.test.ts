@@ -118,8 +118,17 @@ async function api(userId: number, path: string, method = "GET", body?: unknown,
   return { response, data: await response.json() as any };
 }
 
-it("accepts valid initData containing Telegram's separate Ed25519 signature field", async () => {
-  const { response } = await api(987654321, "/api/pair/create", "POST", {}, true);
+it("accepts HMAC-valid initData containing a separately supplied signature field", async () => {
+  const initData = await signInitData(987654321, true);
+  const auth = await verifyTelegramInitData(initData, BOT_TOKEN, "9005472389");
+  expect(auth.reason).toBe("ok");
+  expect(auth.diagnostics.hash_match).toBe(true);
+  expect(auth.diagnostics.ed25519_signature_valid).toBeNull();
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/create", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": initData, "content-type": "application/json" },
+    body: "{}"
+  }));
   expect(response.status).toBe(201);
 });
 
