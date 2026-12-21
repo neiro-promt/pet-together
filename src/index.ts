@@ -975,17 +975,18 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const auth = await authenticate(request, env);
       if (!auth.user) {
-        // Never expose a positive HMAC result on a failed request: otherwise an
-        // expired/malformed request could become a token-verification oracle.
+        // Keep every failed-auth response and log HMAC-agnostic. Otherwise a
+        // correct HMAC paired with an expired auth_date could reveal a token match.
         const failureDiagnostics = {
           ...auth.diagnostics,
+          failure_stage: "authentication_failed",
           hash_match: null,
-          hmac_check_stage: auth.diagnostics.hash_match === false ? "hash_mismatch" :
-            auth.diagnostics.hmac_check_stage === "crypto_calculation_failed" ? "crypto_calculation_failed" : "not_disclosed"
+          hmac_check_stage: auth.diagnostics.hmac_check_stage === "crypto_calculation_failed"
+            ? "crypto_calculation_failed" : "not_disclosed"
         };
         console.warn("telegram_webapp_auth_failed", JSON.stringify(failureDiagnostics));
         return json({
-          error: "unauthorized", auth_reason: auth.reason,
+          error: "unauthorized", auth_reason: "authentication_failed",
           auth_diagnostics: failureDiagnostics,
           message: "Telegram session is missing, invalid, or expired."
         }, 401);
