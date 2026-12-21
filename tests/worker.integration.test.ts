@@ -141,7 +141,7 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
     ed25519_check_stage: "signature_invalid_length", failure_stage: "hash_mismatch"
   });
   expect(data.auth_diagnostics).not.toHaveProperty("field_names");
-    expect(data.auth_diagnostics).not.toHaveProperty("init_data");
+  expect(data.auth_diagnostics).not.toHaveProperty("init_data");
   expect(data.auth_diagnostics).not.toHaveProperty("received_hash");
   expect(data.auth_diagnostics).not.toHaveProperty("calculated_hash");
   expect(data.auth_diagnostics).not.toHaveProperty("bot_token");
@@ -151,8 +151,8 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(data.auth_diagnostics).not.toHaveProperty("token_whitespace_hmac");
   const safeDiagnosticJson = JSON.stringify(data.auth_diagnostics);
   expect(safeDiagnosticJson).not.toContain(BOT_TOKEN);
-    expect(authLogPayload).not.toContain(BOT_TOKEN);
-    expect(authLogPayload).not.toContain("synthetic-ed25519-signature");
+  expect(authLogPayload).not.toContain(BOT_TOKEN);
+  expect(authLogPayload).not.toContain("synthetic-ed25519-signature");
   expect(authLogPayload).not.toContain("Test + % café");
 });
 
@@ -227,7 +227,7 @@ async function officialTelegramFixture(token = BOT_TOKEN): Promise<string> {
   params.set("chat_type", "private");
   params.set("user", '{"id":279058397,"first_name":"Vladislav + - ? \\/","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true,"allows_write_to_pm":true,"photo_url":"https:\\/\\/t.me\\/i\\/userpic\\/320\\/4FPEE4tmP3ATHa57u6MqTDih13LTOiMoKoLDRG4PnSA.svg"}');
   params.set("signature", "zL-ucjNyREiHDE8aihFwpfR9aggP2xiAo3NSpfe-p7IbCisNlDKlo7Kb6G4D0Ao2mBrSgEk4maLSdv6MLIlADQ");
-  const check = [...params.entries()].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([k,v]) => k+"="+v).join("\\n");
+  const check = [...params.entries()].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([k,v]) => k+"="+v).join("\n");
   const root = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
   const derived = await crypto.subtle.sign("HMAC", root, encoder.encode(token));
   const key = await crypto.subtle.importKey("raw", derived, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
@@ -272,7 +272,7 @@ describe("Telegram initData strict validation and independent crypto checks", ()
   it("distinguishes malformed percent escapes from invalid UTF-8", async () => {
     const base = await signInitData(987650103);
     expect((await verifyTelegramInitData(base + "&extra=%ZZ", BOT_TOKEN, "9005472389")).reason).toBe("malformed_percent_encoding");
-    expect((await verifyTelegramInitData(base + "&extra=%E0%A4%A", BOT_TOKEN, "9005472389")).reason).toBe("invalid_utf8");
+    expect((await verifyTelegramInitData(base + "&extra=%E0%A4", BOT_TOKEN, "9005472389")).reason).toBe("invalid_utf8");
   });
 
   it("classifies missing, malformed and wrong-length Ed25519 signatures without mislabelling crypto failures", async () => {
