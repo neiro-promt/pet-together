@@ -261,6 +261,15 @@ describe("Telegram initData strict validation and independent crypto checks", ()
     expect((await verifyTelegramInitData(noDate.toString(), BOT_TOKEN, "9005472389")).reason).toBe("missing_auth_date");
   });
 
+  it("still runs independent Ed25519 verification when the Bot Token is absent", async () => {
+    const result = await verifyTelegramInitData(await officialTelegramFixture(BOT_TOKEN), "", "7342037359");
+    expect(result.reason).toBe("missing_bot_token");
+    expect(result.diagnostics.ed25519_signature_valid).toBe(true);
+    expect(result.diagnostics.ed25519_check_stage).toBe("verified");
+    expect(result.diagnostics.hash_match).toBeNull();
+    expect(result.diagnostics.hmac_check_stage).toBe("bot_token_not_configured");
+  });
+
   it("installs the outbound fetch deny stub before Worker tests and returns only its local 503", async () => {
     expect(vi.isMockFunction(fetch)).toBe(true);
     const response = await fetch("https://network-disabled.invalid/test");
