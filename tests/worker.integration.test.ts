@@ -458,7 +458,7 @@ describe("Telegram initData strict validation and independent crypto checks", ()
 
     // Non-zero unused trailing bits can decode to the same bytes in permissive
     // base64 decoders. Require the unique canonical base64url representation.
-    const validSignature = (await officialTelegramFixture(BOT_TOKEN) && new URLSearchParams(await officialTelegramFixture(BOT_TOKEN)).get("signature")) || "";
+    const validSignature = new URLSearchParams(await officialTelegramFixture(BOT_TOKEN)).get("signature") || "";
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     const lastIndex = alphabet.indexOf(validSignature.at(-1) || "");
     const nonCanonicalLast = (lastIndex & 0b110000) | ((lastIndex + 1) & 0b001111);
