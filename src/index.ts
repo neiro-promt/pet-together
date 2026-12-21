@@ -1,229 +1,156 @@
 export { SocialRoomSession } from "./social-room-session";
 const WARDROBE_ITEM_SLOTS: Record<string, string> = {
-  acc_star_crown: "head",
-  acc_navy_cap: "head",
-  acc_scarf_sky: "neck",
-  acc_red_tee: "body",
-  acc_blue_jeans: "legs",
-  acc_white_sneakers: "feet",
-  acc_travel_pack: "back",
-  acc_sky_wings: "back",
-  acc_round_glasses: "face",
-  acc_headphones: "ears",
-  fx_fireflies: "effect"
+  acc_star_crown: "head", acc_navy_cap: "head", acc_scarf_sky: "neck",
+  acc_red_tee: "body", acc_blue_jeans: "legs", acc_white_sneakers: "feet",
+  acc_travel_pack: "back", acc_sky_wings: "back", acc_round_glasses: "face",
+  acc_headphones: "ears", fx_fireflies: "effect"
 };
 
 interface Env {
-  DB: D1Database;
-  TELEGRAM_BOT_TOKEN: string;
-  APP_ENV?: string;
-  PLUS_MONTHLY_STARS?: string;
-  TELEGRAM_WEBHOOK_SECRET?: string;
-  ROOM_SESSION_SECRET?: string;
-  MODERATION_API_TOKEN?: string;
-  OWNER_TELEGRAM_ID?: string;
-  TELEGRAM_BOT_USERNAME?: string;
-  TELEGRAM_BOT_ID?: string;
+  DB: D1Database; TELEGRAM_BOT_TOKEN: string; APP_ENV?: string; PLUS_MONTHLY_STARS?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string; ROOM_SESSION_SECRET?: string; MODERATION_API_TOKEN?: string;
+  OWNER_TELEGRAM_ID?: string; TELEGRAM_BOT_USERNAME?: string; TELEGRAM_BOT_ID?: string;
   SOCIAL_ROOMS: DurableObjectNamespace;
 }
 
 const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" }
-  });
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" } });
 
-type BoundedJsonResult =
-  | { ok: true; value: any }
-  | { ok: false; status: 400 | 413; error: "invalid_json" | "request_body_too_large" };
-
+type BoundedJsonResult = { ok: true; value: any } | { ok: false; status: 400 | 413; error: "invalid_json" | "request_body_too_large" };
 async function readBoundedJson(request: Request, maxBytes = 8192): Promise<BoundedJsonResult> {
   const declaredLength = Number(request.headers.get("content-length") || "0");
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    return { ok: false, status: 413, error: "request_body_too_large" };
-  }
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return { ok: false, status: 413, error: "request_body_too_large" };
   if (!request.body) return { ok: false, status: 400, error: "invalid_json" };
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
+  const reader = request.body.getReader(); const chunks: Uint8Array[] = []; let totalBytes = 0;
   try {
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      totalBytes += part.value.byteLength;
-      if (totalBytes > maxBytes) {
-        await reader.cancel();
-        return { ok: false, status: 413, error: "request_body_too_large" };
-      }
-      chunks.push(part.value);
-    }
-  } catch {
-    return { ok: false, status: 400, error: "invalid_json" };
-  }
-
-  const bytes = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
-  } catch {
-    return { ok: false, status: 400, error: "invalid_json" };
-  }
+    while (true) { const part = await reader.read(); if (part.done) break; totalBytes += part.value.byteLength;
+      if (totalBytes > maxBytes) { await reader.cancel(); return { ok: false, status: 413, error: "request_body_too_large" }; }
+      chunks.push(part.value); }
+  } catch { return { ok: false, status: 400, error: "invalid_json" }; }
+  const bytes = new Uint8Array(totalBytes); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) }; }
+  catch { return { ok: false, status: 400, error: "invalid_json" }; }
 }
 
-function hex(buffer: ArrayBuffer): string {
-  return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
+function hex(buffer: ArrayBuffer): string { return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, "0")).join(""); }
 async function hmac(key: ArrayBuffer | string, message: string): Promise<ArrayBuffer> {
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    typeof key === "string" ? new TextEncoder().encode(key) : key,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
+  const cryptoKey = await crypto.subtle.importKey("raw", typeof key === "string" ? new TextEncoder().encode(key) : key,
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message));
 }
 
-const WORKER_REVISION = "auth-hmac-signature-countercheck-2026-12-20-03";
-
+const WORKER_REVISION = "telegram-auth-strict-input-matrix-2026-12-21-10";
 type TelegramAuthDiagnostics = {
-  worker_revision: string; request_id: string; init_data_present: boolean; init_data_bytes: number;
-  parameter_count: number; field_names: string[]; duplicate_field_names: string[];
-  has_hash: boolean; hash_length: number; hash_is_hex: boolean; has_signature: boolean;
-  has_user: boolean; has_auth_date: boolean; has_query_id: boolean;
-  data_check_string_bytes: number | null; hmac_calculated: boolean; hash_match: boolean | null;
-  auth_date_age_seconds: number | null; bot_token_configured: boolean; telegram_bot_id_configured: boolean;
-  ed25519_signature_valid: boolean | null; ed25519_check_stage: string;
-  hmac_hash_match_without_signature: boolean | null; failure_stage: string;
+  worker_revision: string; request_id: string; failure_stage: string;
+  hmac_check_stage: string; hash_match: boolean | null;
+  ed25519_check_stage: string; ed25519_signature_valid: boolean | null;
+  input_format_stage: string;
 };
 type TelegramAuthResult = { user: { id: string } | null; reason: string; diagnostics: TelegramAuthDiagnostics };
-
 const TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
 
 function decodeBase64Url(value: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return null;
   try {
     const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
-    const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-    return Uint8Array.from(binary, char => char.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), c => c.charCodeAt(0));
+    // Reject non-canonical trailing bits rather than accepting multiple text
+    // encodings for the same Ed25519 signature bytes.
+    const canonical = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    return canonical === value ? bytes : null;
   } catch { return null; }
 }
 
 async function verifyTelegramEd25519(params: URLSearchParams, botId: string): Promise<{ valid: boolean | null; stage: string }> {
+  if (!params.has("signature")) return { valid: null, stage: "signature_missing" };
   const signature = decodeBase64Url(params.get("signature") || "");
-  if (!signature) return { valid: null, stage: "signature_missing_or_malformed" };
+  if (!signature) return { valid: null, stage: "signature_malformed_base64url" };
+  if (signature.byteLength !== 64) return { valid: null, stage: "signature_invalid_length" };
   if (!/^[0-9]+$/.test(botId)) return { valid: null, stage: "bot_id_not_configured" };
+  const fields = [...params.entries()].filter(([key]) => key !== "hash" && key !== "signature")
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, value]) => key + "=" + value).join("\n");
+  const data = botId + ":WebAppData\n" + fields;
+  let publicKey: CryptoKey;
   try {
-    const publicKeyBytes = Uint8Array.from(TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY.match(/.{2}/g) || [], byte => parseInt(byte, 16));
-    const fields = [...params.entries()]
-      .filter(([key]) => key !== "hash" && key !== "signature")
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, value]) => key + "=" + value)
-      .join("\n");
-    const dataCheckString = botId + ":WebAppData\n" + fields;
-    let publicKey: CryptoKey;
-    try {
-      publicKey = await crypto.subtle.importKey("raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]);
-    } catch {
-      return { valid: null, stage: "verification_unavailable" };
-    }
-    try {
-      const valid = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, signature, new TextEncoder().encode(dataCheckString));
-      return { valid, stage: valid ? "verified" : "signature_invalid_for_configured_bot" };
-    } catch {
-      return { valid: false, stage: "signature_invalid_for_configured_bot" };
-    }
-  } catch {
-    return { valid: null, stage: "verification_unavailable" };
-  }
+    const keyBytes = Uint8Array.from(TELEGRAM_PRODUCTION_ED25519_PUBLIC_KEY.match(/.{2}/g) || [], byte => parseInt(byte, 16));
+    publicKey = await crypto.subtle.importKey("raw", keyBytes, { name: "Ed25519" }, false, ["verify"]);
+  } catch { return { valid: null, stage: "crypto_import_failed" }; }
+  try {
+    const valid = await crypto.subtle.verify({ name: "Ed25519" }, publicKey, signature, new TextEncoder().encode(data));
+    return { valid, stage: valid ? "verified" : "signature_invalid_for_configured_bot" };
+  } catch { return { valid: null, stage: "crypto_verify_failed" }; }
 }
 
-async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
-  const requestId = crypto.randomUUID();
+function classifyRawInitData(raw: string): "ok" | "malformed_percent_encoding" | "invalid_utf8" {
+  if (/%(?![0-9a-fA-F]{2})/.test(raw)) return "malformed_percent_encoding";
+  try {
+    for (const segment of raw.split("&")) {
+      const separator = segment.indexOf("=");
+      const key = separator < 0 ? segment : segment.slice(0, separator);
+      const value = separator < 0 ? "" : segment.slice(separator + 1);
+      decodeURIComponent(key.replace(/\+/g, " "));
+      decodeURIComponent(value.replace(/\+/g, " "));
+    }
+    return "ok";
+  } catch { return "invalid_utf8"; }
+}
+
+export async function verifyTelegramInitData(initData: string, botToken: string, botId: string): Promise<TelegramAuthResult> {
+  const diagnostics: TelegramAuthDiagnostics = {
+    worker_revision: WORKER_REVISION, request_id: crypto.randomUUID(), failure_stage: "input",
+    hmac_check_stage: "not_checked", hash_match: null,
+    ed25519_check_stage: "not_checked", ed25519_signature_valid: null, input_format_stage: "not_checked"
+  };
+  const fail = (reason: string): TelegramAuthResult => { diagnostics.failure_stage = reason; return { user: null, reason, diagnostics }; };
+  if (!initData) return fail("missing_init_data");
+  const format = classifyRawInitData(initData);
+  diagnostics.input_format_stage = format;
+  if (format !== "ok") return fail(format);
   const params = new URLSearchParams(initData);
   const entries = [...params.entries()];
   const counts = new Map<string, number>();
   for (const [key] of entries) counts.set(key, (counts.get(key) || 0) + 1);
-  const fieldNames = [...new Set(entries.map(([key]) => key))].filter(key => /^[a-zA-Z0-9_]{1,40}$/.test(key)).sort();
-  const duplicateFieldNames = [...counts.entries()].filter(([, count]) => count > 1).map(([key]) => key).filter(key => /^[a-zA-Z0-9_]{1,40}$/.test(key)).sort();
+  if ([...counts.values()].some(count => count > 1)) return fail("duplicate_parameters");
+  if (!params.has("hash")) return fail("missing_hash");
   const receivedHash = params.get("hash") || "";
-  const authDateRaw = params.get("auth_date") || "";
-  const authDate = /^[0-9]+$/.test(authDateRaw) ? Number(authDateRaw) : null;
-  const now = Math.floor(Date.now() / 1000);
-  const diagnostics: TelegramAuthDiagnostics = {
-    worker_revision: WORKER_REVISION, request_id: requestId,
-    init_data_present: initData.length > 0, init_data_bytes: new TextEncoder().encode(initData).byteLength,
-    raw_plus_count: (initData.match(/\+/g) || []).length,
-    raw_percent_escape_count: (initData.match(/%[0-9a-fA-F]{2}/g) || []).length,
-    raw_space_count: (initData.match(/ /g) || []).length,
-    url_params_roundtrip_changed: params.toString() !== initData,
-    parameter_count: entries.length, field_names: fieldNames, duplicate_field_names: duplicateFieldNames,
-    has_hash: Boolean(receivedHash), hash_length: receivedHash.length,
-    hash_is_hex: /^[a-fA-F0-9]{64}$/.test(receivedHash), has_signature: params.has("signature"),
-    has_user: params.has("user"), has_auth_date: Boolean(authDateRaw), has_query_id: params.has("query_id"),
-    data_check_string_bytes: null, hmac_calculated: false, hash_match: null,
-    auth_date_age_seconds: authDate === null ? null : now - authDate,
-    bot_token_configured: Boolean(botToken), telegram_bot_id_configured: Boolean(botId),
-    ed25519_signature_valid: null, ed25519_check_stage: "not_checked",
-    hmac_hash_match_without_signature: null, failure_stage: "input"
-  };
-  const fail = (reason: string): TelegramAuthResult => {
-    diagnostics.failure_stage = reason;
-    return { user: null, reason, diagnostics };
-  };
-  if (!initData) return fail("missing_init_data");
-  if (!botToken) return fail("missing_bot_token");
-  if (!receivedHash) return fail("missing_hash");
-  if (!authDateRaw || authDate === null) return fail("invalid_auth_date");
-  if (authDate > now + 60) return fail("auth_date_in_future");
-  if (now - authDate > 86400) return fail("auth_data_expired");
+  if (!/^[a-fA-F0-9]{64}$/.test(receivedHash)) return fail("malformed_hash");
+  if (!params.has("auth_date")) return fail("missing_auth_date");
 
   const ed25519 = await verifyTelegramEd25519(params, botId);
   diagnostics.ed25519_signature_valid = ed25519.valid;
   diagnostics.ed25519_check_stage = ed25519.stage;
+  if (!botToken) { diagnostics.hmac_check_stage = "bot_token_not_configured"; return fail("missing_bot_token"); }
 
-  // Keep the existing Telegram bot-token HMAC behavior unchanged during diagnosis.
   params.delete("hash");
-  const dataCheckString = [...params.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => key + "=" + value)
-    .join("\n");
-  diagnostics.data_check_string_bytes = new TextEncoder().encode(dataCheckString).byteLength;
-  const secretKey = await hmac("WebAppData", botToken);
-  const calculatedHash = hex(await hmac(secretKey, dataCheckString));
-  // Diagnostic-only counterfactual: calculate HMAC with signature omitted.
-  // This result is never used to authorize a request.
-  const withoutSignature = [...params.entries()]
-    .filter(([key]) => key !== "signature")
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => key + "=" + value)
-    .join("\n");
-  const alternateHash = hex(await hmac(secretKey, withoutSignature));
-  diagnostics.hmac_hash_match_without_signature = alternateHash.length === receivedHash.length
-    && alternateHash === receivedHash;
-  diagnostics.hmac_calculated = true;
-  if (calculatedHash.length !== receivedHash.length) {
-    diagnostics.failure_stage = "hash_length_mismatch"; diagnostics.hash_match = false;
-    return { user: null, reason: "hash_length_mismatch", diagnostics };
-  }
-  const a = new TextEncoder().encode(calculatedHash);
-  const b = new TextEncoder().encode(receivedHash);
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
-  diagnostics.hash_match = mismatch === 0;
-  if (mismatch !== 0) {
-    diagnostics.failure_stage = "hash_mismatch";
-    return { user: null, reason: "hash_mismatch", diagnostics };
-  }
+  const dataCheckString = [...params.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => key + "=" + value).join("\n");
+  let calculatedHash: string;
+  try {
+    const secretKey = await hmac("WebAppData", botToken);
+    calculatedHash = hex(await hmac(secretKey, dataCheckString));
+    diagnostics.hmac_check_stage = "calculated";
+  } catch { diagnostics.hmac_check_stage = "crypto_calculation_failed"; return fail("hmac_calculation_failed"); }
+  const expected = new TextEncoder().encode(calculatedHash);
+  const received = new TextEncoder().encode(receivedHash.toLowerCase());
+  let difference = expected.length ^ received.length;
+  for (let i = 0; i < Math.min(expected.length, received.length); i++) difference |= expected[i] ^ received[i];
+  diagnostics.hash_match = difference === 0;
+  diagnostics.hmac_check_stage = diagnostics.hash_match ? "verified" : "hash_mismatch";
+
+  if (!diagnostics.hash_match) return fail("hash_mismatch");
+
+  const authDateRaw = params.get("auth_date") || "";
+  const authDate = /^[0-9]+$/.test(authDateRaw) ? Number(authDateRaw) : NaN;
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(authDate)) return fail("invalid_auth_date");
+  if (authDate > now + 60) return fail("auth_date_in_future");
+  if (now - authDate > 86400) return fail("auth_data_expired");
+  if (!diagnostics.hash_match) return fail("hash_mismatch");
+
   try {
     const user = JSON.parse(params.get("user") || "null");
-    if (!user || (typeof user.id !== "number" && typeof user.id !== "string")) return fail("missing_user");
+    if (!user || (typeof user.id !== "number" && typeof user.id !== "string")) return fail("missing_or_invalid_user");
     diagnostics.failure_stage = "ok";
     return { user: { id: String(user.id) }, reason: "ok", diagnostics };
   } catch { return fail("invalid_user"); }
@@ -1053,10 +980,19 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const auth = await authenticate(request, env);
       if (!auth.user) {
-        console.warn("telegram_webapp_auth_failed", JSON.stringify(auth.diagnostics));
+        // Keep every failed-auth response and log HMAC-agnostic. Otherwise a
+        // correct HMAC paired with an expired auth_date could reveal a token match.
+        const failureDiagnostics = {
+          ...auth.diagnostics,
+          failure_stage: "authentication_failed",
+          hash_match: null,
+          hmac_check_stage: auth.diagnostics.hmac_check_stage === "crypto_calculation_failed"
+            ? "crypto_calculation_failed" : "not_disclosed"
+        };
+        console.warn("telegram_webapp_auth_failed", JSON.stringify(failureDiagnostics));
         return json({
-          error: "unauthorized", auth_reason: auth.reason,
-          auth_diagnostics: auth.diagnostics,
+          error: "unauthorized", auth_reason: "authentication_failed",
+          auth_diagnostics: failureDiagnostics,
           message: "Telegram session is missing, invalid, or expired."
         }, 401);
       }
@@ -1180,7 +1116,7 @@ export default {
         const code=typeof parsed.value?.code==="string"?parsed.value.code:"";
         if(code.length<20||code.length>100)return json({error:"invalid_premium_invite_code"},400);
         const hash=await sha256Hex(code),now=Date.now(),claimId=crypto.randomUUID();
-        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first();
+        const invite=await env.DB.prepare("SELECT duration_key FROM premium_invites WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses").bind(hash,now).first<{ duration_key: string }>();
         if(!invite)return json({error:"premium_invite_unavailable"},404);
         const days=PREMIUM_DURATIONS[invite.duration_key],expires=days===null?null:now+days*86400000,grantId=crypto.randomUUID();
         try {

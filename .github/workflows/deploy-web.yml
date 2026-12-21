@@ -1,14 +1,6 @@
 name: Deploy Rinumi Mini App to Cloudflare
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "public/**"
-      - "index.html"
-      - "src/site.ts"
-      - "wrangler.site.toml"
-      - ".github/workflows/deploy-web.yml"
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +9,8 @@ concurrency:
 
 jobs:
   deploy-web:
+    if: github.ref == 'refs/heads/main'
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -27,8 +21,8 @@ jobs:
       - name: Deploy Mini App Worker
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.CF_PRODUCTION_DEPLOY_TOKEN }}
+          accountId: ${{ vars.CF_ACCOUNT_ID }}
           command: deploy --config wrangler.site.toml
 
       - name: Verify the deployed diagnostic frontend

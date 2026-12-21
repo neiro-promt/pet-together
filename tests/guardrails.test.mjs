@@ -122,6 +122,32 @@ test("refunds release only the currently entitled Plus invoice", () => {
 });
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const publicHtml = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const diagnosticWorkflow = readFileSync(new URL("../.github/workflows/diagnostic-tests.yml", import.meta.url), "utf8");
+test("auth diagnostics do not expose token candidate or token-shape oracle fields", () => {
+  assert.doesNotMatch(source, /inspectTelegramTokenWhitespaceHmac|token_whitespace_hmac|trimmed_hmac_match|bom_stripped_hmac_match/);
+  assert.match(source, /hmac_check_stage/);
+  assert.match(source, /ed25519_check_stage/);
+});
+test("diagnostic workflow always typechecks the Worker source", () => {
+  assert.match(diagnosticWorkflow, /name: Typecheck Worker source and imported modules\s+run: npx tsc/);
+  assert.doesNotMatch(diagnosticWorkflow, /hashFiles\(['"]src\/telegram-token-diagnostics\.ts/);
+});
+test("Mini App API CORS preflight allows the Telegram initData header before auth", () => {
+  const optionsIndex = source.indexOf('if (request.method === "OPTIONS")');
+  const authIndex = source.indexOf('if (url.pathname.startsWith("/api/"))', optionsIndex);
+  assert.ok(optionsIndex >= 0 && authIndex > optionsIndex);
+  assert.match(source, /access-control-allow-headers": "content-type, x-telegram-init-data"/);
+  assert.match(html, /https:\/\/telegram\.org\/js\/telegram-web-app\.js/);
+});
+test("Mini App forwards raw Telegram initData unchanged to the Worker auth header", () => {
+  assert.equal(html, publicHtml);
+  assert.match(html, /const getInitData=\(\)=>window\.Telegram\?\.WebApp\?\.initData\|\|""/);
+  assert.match(html, /"X-Telegram-Init-Data":initData/);
+  assert.match(source, /request\.headers\.get\("X-Telegram-Init-Data"\)/);
+  assert.match(source, /verifyTelegramInitData\(initData, env\.TELEGRAM_BOT_TOKEN, env\.TELEGRAM_BOT_ID \|\| ""\)/);
+});
+
 test("Mini App layout accounts for Telegram safe areas and narrow screens", () => {
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.match(html, /min-height:100dvh/);

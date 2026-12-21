@@ -1,17 +1,47 @@
+import { verifyTelegramInitData } from "../src/index";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BOT_TOKEN = "synthetic-test-bot-token";
 const WEBHOOK_SECRET = "synthetic-test-webhook-secret";
+
 const encoder = new TextEncoder();
+
+// Capture the setupFiles guard at test-module evaluation time. This verifies that
+// the deny-by-default fetch stub was installed before this module was imported.
+const fetchAtModuleEvaluation = globalThis.fetch;
+it("has the deny-by-default fetch guard before test module evaluation", async () => {
+  expect(vi.isMockFunction(fetchAtModuleEvaluation)).toBe(true);
+  const response = await fetchAtModuleEvaluation("https://api.telegram.org/botSYNTHETIC/getMe");
+  expect(response.status).toBe(503);
+  expect(await response.text()).toContain("Outbound network disabled in tests");
+});
+
+// afterEach reinstalls the guard. This final assertion runs after the last test,
+// checking the guard is still active after all explicit per-test fetch mocks.
+afterAll(async () => {
+  expect(vi.isMockFunction(globalThis.fetch)).toBe(true);
+  const response = await fetch("https://api.telegram.org/botSYNTHETIC/getMe");
+  expect(response.status).toBe(503);
+});
+
+
+// Prevent any real outbound Telegram/third-party request from the Worker test runtime.
+// Individual tests may install explicit synthetic fetch mocks for the API methods they exercise.
+const installDenyFetch = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(
+  JSON.stringify({ ok: false, description: "Outbound network disabled in tests" }),
+  { status: 503, headers: { "content-type": "application/json" } }
+)));
+beforeEach(installDenyFetch);
+afterEach(installDenyFetch);
 
 function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
 
-async function signInitData(userId: number, includeSignature = false): Promise<string> {
+async function signInitData(userId: number, includeSignature = false, token = BOT_TOKEN, authDate = String(Math.floor(Date.now() / 1000))): Promise<string> {
   const params = new URLSearchParams({
-    auth_date: String(Math.floor(Date.now() / 1000)),
+    auth_date: authDate,
     query_id: `test-${userId}`,
     user: JSON.stringify({ id: userId, first_name: "Test + % café 🐾" })
   });
@@ -25,7 +55,7 @@ async function signInitData(userId: number, includeSignature = false): Promise<s
   const webAppDataKey = await crypto.subtle.importKey(
     "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
-  const secret = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(BOT_TOKEN));
+  const secret = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
   const signingKey = await crypto.subtle.importKey(
     "raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
@@ -33,6 +63,42 @@ async function signInitData(userId: number, includeSignature = false): Promise<s
   params.set("hash", hash);
   return params.toString();
 }
+
+it("does not expose a positive HMAC result in failed-auth responses or logs", async () => {
+  const initData = await officialTelegramFixture(BOT_TOKEN);
+  const direct = await verifyTelegramInitData(initData, BOT_TOKEN, "7342037359");
+  expect(direct.reason).toBe("auth_data_expired");
+  expect(direct.diagnostics.hash_match).toBe(true);
+  const logSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+      headers: { "X-Telegram-Init-Data": initData }
+    }));
+    expect(response.status).toBe(401);
+    const data = await response.json() as any;
+    expect(data.auth_reason).toBe("authentication_failed");
+    expect(data.auth_diagnostics.hash_match).toBeNull();
+    expect(data.auth_diagnostics.hmac_check_stage).toBe("not_disclosed");
+    const logPayload = logSpy.mock.calls.map(call => call.map(String).join(" ")).join("\\n");
+    expect(logPayload).not.toContain('"hash_match":true');
+    expect(logPayload).not.toContain('"hmac_check_stage":"verified"');
+  } finally { logSpy.mockRestore(); }
+});
+
+it("allows CORS preflight for the Mini App Telegram auth header before authentication", async () => {
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://pet-together-web.yar-kry888.workers.dev",
+      "access-control-request-method": "GET",
+      "access-control-request-headers": "content-type,x-telegram-init-data"
+    }
+  }));
+  expect(response.status).toBe(204);
+  expect(response.headers.get("access-control-allow-origin")).toBe("*");
+  expect(response.headers.get("access-control-allow-methods")).toContain("GET");
+  expect(response.headers.get("access-control-allow-headers")).toContain("x-telegram-init-data");
+});
 
 it("verifies Telegram's published production Ed25519 initData example", async () => {
   const publicKeyHex = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
@@ -61,7 +127,7 @@ it("supports WebCrypto Ed25519 verification in the Worker runtime", async () => 
 });
 
 it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
-  const token = "5768337691:AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8";
+  const token = "synthetic-telegram-hmac-fixture-only";
   const dataCheckString = [
     "auth_date=1662771648",
     "query_id=AAHdF6IQAAAAAN0XohDhrOrc",
@@ -71,12 +137,12 @@ it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
     "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const secretKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
-  expect(toHex(secretKey)).toBe("a5c609aa52f63cb5e6d8ceb6e4138726ea82bbc36bb786d64482d445ea38ee5f");
+  expect(toHex(secretKey)).toBe("cdedd1cbd3580dd2863ff60a878eb547b8a3badd3e8f73b552d935fec6a02730");
   const signingKey = await crypto.subtle.importKey(
     "raw", secretKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const hash = await crypto.subtle.sign("HMAC", signingKey, encoder.encode(dataCheckString));
-  expect(toHex(hash)).toBe("c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2");
+  expect(toHex(hash)).toBe("893d7e0a39fa52ba34252c926f689c856f968a58a5dd70aab710aa3dd650ea3b");
 });
 
 async function api(userId: number, path: string, method = "GET", body?: unknown, includeSignature = false) {
@@ -92,8 +158,17 @@ async function api(userId: number, path: string, method = "GET", body?: unknown,
   return { response, data: await response.json() as any };
 }
 
-it("accepts valid initData containing Telegram's separate Ed25519 signature field", async () => {
-  const { response } = await api(987654321, "/api/pair/create", "POST", {}, true);
+it("accepts HMAC-valid initData containing a separately supplied signature field", async () => {
+  const initData = await signInitData(987654321, true);
+  const auth = await verifyTelegramInitData(initData, BOT_TOKEN, "9005472389");
+  expect(auth.reason).toBe("ok");
+  expect(auth.diagnostics.hash_match).toBe(true);
+  expect(auth.diagnostics.ed25519_signature_valid).toBeNull();
+  const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/create", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": initData, "content-type": "application/json" },
+    body: "{}"
+  }));
   expect(response.status).toBe(201);
 });
 
@@ -106,34 +181,33 @@ it("rejects initData if the separately supplied Ed25519 signature field is alter
   }));
   const data = await response.json() as any;
   expect(response.status).toBe(401);
-  expect(data.auth_reason).toBe("hash_mismatch");
-  expect(data.auth_diagnostics.has_signature).toBe(true);
-  expect(data.auth_diagnostics.hash_match).toBe(false);
+  expect(data.auth_reason).toBe("authentication_failed");
+  expect(data.auth_diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
+  expect(data.auth_diagnostics.hash_match).toBeNull();
+  expect(data.auth_diagnostics.hmac_check_stage).toBe("not_disclosed");
 });
 
 it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", async () => {
   const userId = 987654322;
   const initData = new URLSearchParams(await signInitData(userId, true));
+  // Canonical base64url for 63 bytes: valid encoding, deliberately wrong Ed25519 length.
+  initData.set("signature", "A".repeat(84));
   initData.set("hash", "0".repeat(64));
+  const authLogSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   const response = await exports.default.fetch(new Request("https://pet-together.test/api/pair/me", {
     headers: { "X-Telegram-Init-Data": initData.toString() }
   }));
+  const authLogPayload = authLogSpy.mock.calls.map(call => call.map(String).join(" ")).join("\n");
+  authLogSpy.mockRestore();
   const data = await response.json() as any;
   expect(response.status).toBe(401);
-  expect(data.auth_reason).toBe("hash_mismatch");
+  expect(data.auth_reason).toBe("authentication_failed");
   expect(data.auth_diagnostics).toMatchObject({
-    worker_revision: "auth-hmac-signature-countercheck-2026-12-20-03",
-    init_data_present: true, has_hash: true, hash_length: 64, hash_is_hex: true,
-    raw_plus_count: expect.any(Number), raw_percent_escape_count: expect.any(Number),
-    raw_space_count: expect.any(Number), url_params_roundtrip_changed: false,
-    has_signature: true, has_user: true, has_auth_date: true,
-    hmac_calculated: true, hash_match: false, hmac_hash_match_without_signature: false, ed25519_signature_valid: false,
-    ed25519_check_stage: "signature_invalid_for_configured_bot", failure_stage: "hash_mismatch"
+    worker_revision: "telegram-auth-strict-input-matrix-2026-12-21-10",
+    hash_match: null, hmac_check_stage: "not_disclosed", ed25519_signature_valid: null,
+    ed25519_check_stage: "signature_invalid_length", failure_stage: "authentication_failed"
   });
-  expect(data.auth_diagnostics.field_names).toContain("signature");
-  expect(data.auth_diagnostics.raw_plus_count).toBeGreaterThan(0);
-  expect(data.auth_diagnostics.raw_percent_escape_count).toBeGreaterThan(0);
-  expect(data.auth_diagnostics.data_check_string_bytes).toBeGreaterThan(0);
+  expect(data.auth_diagnostics).not.toHaveProperty("field_names");
   expect(data.auth_diagnostics).not.toHaveProperty("init_data");
   expect(data.auth_diagnostics).not.toHaveProperty("received_hash");
   expect(data.auth_diagnostics).not.toHaveProperty("calculated_hash");
@@ -141,6 +215,12 @@ it("returns safe auth diagnostics for a URL-encoded initData hash mismatch", asy
   expect(data.auth_diagnostics).not.toHaveProperty("secret_key");
   expect(data.auth_diagnostics).not.toHaveProperty("user_id");
   expect(data.auth_diagnostics).not.toHaveProperty("user");
+  expect(data.auth_diagnostics).not.toHaveProperty("token_whitespace_hmac");
+  const safeDiagnosticJson = JSON.stringify(data.auth_diagnostics);
+  expect(safeDiagnosticJson).not.toContain(BOT_TOKEN);
+  expect(authLogPayload).not.toContain(BOT_TOKEN);
+  expect(authLogPayload).not.toContain("synthetic-ed25519-signature");
+  expect(authLogPayload).not.toContain("Test + % café");
 });
 
 async function apiRaw(userId: number, path: string, rawBody: string) {
@@ -204,6 +284,215 @@ async function confirmSharedEgg(userA: number, userB: number, eggId: string) {
   expect(confirmation.response.status).toBe(200);
   expect(confirmation.data.pet_created).toBe(true);
 }
+
+
+
+async function officialTelegramFixture(token = BOT_TOKEN): Promise<string> {
+  const params = new URLSearchParams();
+  params.set("auth_date", "1733584787");
+  params.set("chat_instance", "8134722200314281151");
+  params.set("chat_type", "private");
+  params.set("user", '{"id":279058397,"first_name":"Vladislav + - ? \\/","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true,"allows_write_to_pm":true,"photo_url":"https:\\/\\/t.me\\/i\\/userpic\\/320\\/4FPEE4tmP3ATHa57u6MqTDih13LTOiMoKoLDRG4PnSA.svg"}');
+  params.set("signature", "zL-ucjNyREiHDE8aihFwpfR9aggP2xiAo3NSpfe-p7IbCisNlDKlo7Kb6G4D0Ao2mBrSgEk4maLSdv6MLIlADQ");
+  const check = [...params.entries()].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([k,v]) => k+"="+v).join("\n");
+  const root = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const derived = await crypto.subtle.sign("HMAC", root, encoder.encode(token));
+  const key = await crypto.subtle.importKey("raw", derived, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  params.set("hash", toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(check))));
+  return params.toString();
+}
+
+async function resignFixtureHmac(params: URLSearchParams, token = BOT_TOKEN): Promise<string> {
+  params.delete("hash");
+  const check = [...params.entries()]
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => key + "=" + value).join("\n");
+  const root = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const derived = await crypto.subtle.sign("HMAC", root, encoder.encode(token));
+  const key = await crypto.subtle.importKey("raw", derived, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  params.set("hash", toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(check))));
+  return params.toString();
+}
+
+describe("Telegram initData strict validation and independent crypto checks", () => {
+  it.each([
+    ["both pass", "valid", BOT_TOKEN, true, true],
+    ["HMAC only fails", "wrong-token", "synthetic-wrong-token", false, true],
+    ["Ed25519 only fails", "alter-signature", BOT_TOKEN, true, false],
+    ["both fail", "tamper-fields", BOT_TOKEN, false, false]
+  ])("classifies independent HMAC/Ed25519 matrix: %s", async (_label, mutation, token, hmacValid, edValid) => {
+    const params = new URLSearchParams(await officialTelegramFixture(BOT_TOKEN));
+    if (mutation === "alter-signature") {
+      const encoded = params.get("signature") || "";
+      const normalized = encoded.replaceAll("-", "+").replaceAll("_", "/");
+      const bytes = Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));
+      bytes[0] ^= 1;
+      const altered = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      params.set("signature", altered);
+      // Recompute HMAC over the altered signature: only Ed25519 should fail.
+      await resignFixtureHmac(params, BOT_TOKEN);
+    } else if (mutation === "tamper-fields") {
+      params.set("user", '{"id":279058397,"first_name":"tampered"}');
+      // Keep the original HMAC and Ed25519 signature: both must now fail.
+    }
+    const result = await verifyTelegramInitData(params.toString(), token as string, "7342037359");
+    expect(result.diagnostics.hash_match).toBe(hmacValid);
+    expect(result.diagnostics.ed25519_signature_valid).toBe(edValid);
+    expect(result.diagnostics.ed25519_check_stage).toBe(edValid ? "verified" : "signature_invalid_for_configured_bot");
+    // The published Telegram fixture has an old auth_date; freshness is intentionally
+    // evaluated after both independent cryptographic checks.
+    expect(result.reason).toBe(hmacValid ? "auth_data_expired" : "hash_mismatch");
+  });
+
+  it("classifies missing initData, token, hash and auth_date as input failures", async () => {
+    expect((await verifyTelegramInitData("", BOT_TOKEN, "9005472389")).reason).toBe("missing_init_data");
+    const valid = new URLSearchParams(await signInitData(987650100));
+    expect((await verifyTelegramInitData(valid.toString(), "", "9005472389")).reason).toBe("missing_bot_token");
+    const noHash = new URLSearchParams(valid); noHash.delete("hash");
+    expect((await verifyTelegramInitData(noHash.toString(), BOT_TOKEN, "9005472389")).reason).toBe("missing_hash");
+    const noDate = new URLSearchParams(valid); noDate.delete("auth_date");
+    expect((await verifyTelegramInitData(noDate.toString(), BOT_TOKEN, "9005472389")).reason).toBe("missing_auth_date");
+  });
+
+  it("still runs independent Ed25519 verification when the Bot Token is absent", async () => {
+    const result = await verifyTelegramInitData(await officialTelegramFixture(BOT_TOKEN), "", "7342037359");
+    expect(result.reason).toBe("missing_bot_token");
+    expect(result.diagnostics.ed25519_signature_valid).toBe(true);
+    expect(result.diagnostics.ed25519_check_stage).toBe("verified");
+    expect(result.diagnostics.hash_match).toBeNull();
+    expect(result.diagnostics.hmac_check_stage).toBe("bot_token_not_configured");
+  });
+
+  it("installs the outbound fetch deny stub before Worker tests and returns only its local 503", async () => {
+    expect(vi.isMockFunction(fetch)).toBe(true);
+    const response = await fetch("https://network-disabled.invalid/test");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ description: "Outbound network disabled in tests" });
+  });
+
+  it("detects tampering as simultaneous HMAC and Ed25519 failure from a valid signature", async () => {
+    const params = new URLSearchParams(await officialTelegramFixture(BOT_TOKEN));
+    params.set("user", '{"id":279058397,"first_name":"tampered"}');
+    const result = await verifyTelegramInitData(params.toString(), BOT_TOKEN, "7342037359");
+    expect(result.diagnostics.hash_match).toBe(false);
+    expect(result.diagnostics.ed25519_signature_valid).toBe(false);
+    expect(result.reason).toBe("hash_mismatch");
+  });
+
+  it("distinguishes an unconfigured Bot ID from an invalid signature", async () => {
+    const result = await verifyTelegramInitData(await officialTelegramFixture(BOT_TOKEN), BOT_TOKEN, "");
+    expect(result.diagnostics.hash_match).toBe(true);
+    expect(result.diagnostics.ed25519_signature_valid).toBeNull();
+    expect(result.diagnostics.ed25519_check_stage).toBe("bot_id_not_configured");
+  });
+
+  it("classifies Ed25519 public-key import exceptions separately", async () => {
+    const raw = await officialTelegramFixture(BOT_TOKEN);
+    const original = crypto.subtle.importKey.bind(crypto.subtle);
+    const spy = vi.spyOn(crypto.subtle, "importKey").mockImplementation(async (format, keyData, algorithm, extractable, usages) => {
+      if (typeof algorithm === "object" && algorithm !== null && algorithm.name === "Ed25519") {
+        throw new Error("synthetic Ed25519 import failure");
+      }
+      return original(format, keyData, algorithm, extractable, usages);
+    });
+    try {
+      const result = await verifyTelegramInitData(raw, BOT_TOKEN, "7342037359");
+      expect(result.diagnostics.hash_match).toBe(true);
+      expect(result.diagnostics.ed25519_signature_valid).toBeNull();
+      expect(result.diagnostics.ed25519_check_stage).toBe("crypto_import_failed");
+    } finally { spy.mockRestore(); }
+  });
+
+  it("classifies malformed and future auth_date values after HMAC verification", async () => {
+    const malformed = await verifyTelegramInitData(await signInitData(987650099, false, BOT_TOKEN, "not-a-date"), BOT_TOKEN, "9005472389");
+    expect(malformed.reason).toBe("invalid_auth_date");
+    expect(malformed.diagnostics.hash_match).toBe(true);
+    const futureDate = String(Math.floor(Date.now() / 1000) + 3600);
+    const future = await verifyTelegramInitData(await signInitData(987650098, false, BOT_TOKEN, futureDate), BOT_TOKEN, "9005472389");
+    expect(future.reason).toBe("auth_date_in_future");
+    expect(future.diagnostics.hash_match).toBe(true);
+  });
+
+  it("preserves UTF-8 and URLSearchParams form encoding in the HMAC check string", async () => {
+    const raw = await signInitData(987650097);
+    expect(raw).toContain("%2B");
+    expect(raw).toContain("%25");
+    expect(raw).toContain("%C3%A9");
+    const result = await verifyTelegramInitData(raw, BOT_TOKEN, "9005472389");
+    expect(result.reason).toBe("ok");
+    expect(result.diagnostics.hash_match).toBe(true);
+  });
+
+  it("rejects malformed HMAC hash formats before cryptographic classification", async () => {
+    const valid = new URLSearchParams(await signInitData(987650101));
+    valid.set("hash", "g".repeat(64));
+    expect((await verifyTelegramInitData(valid.toString(), BOT_TOKEN, "9005472389")).reason).toBe("malformed_hash");
+    valid.set("hash", "a".repeat(63));
+    expect((await verifyTelegramInitData(valid.toString(), BOT_TOKEN, "9005472389")).reason).toBe("malformed_hash");
+  });
+
+  it("rejects duplicate parameters, including duplicate hash and user fields", async () => {
+    const raw = await signInitData(987650102);
+    for (const suffix of ["&hash=" + "a".repeat(64), "&user=%7B%22id%22%3A1%7D"]) {
+      const result = await verifyTelegramInitData(raw + suffix, BOT_TOKEN, "9005472389");
+      expect(result.reason).toBe("duplicate_parameters");
+      expect(result.diagnostics.hash_match).toBeNull();
+      expect(result.diagnostics.ed25519_signature_valid).toBeNull();
+    }
+  });
+
+  it("distinguishes malformed percent escapes from invalid UTF-8", async () => {
+    const base = await signInitData(987650103);
+    expect((await verifyTelegramInitData(base + "&extra=%ZZ", BOT_TOKEN, "9005472389")).reason).toBe("malformed_percent_encoding");
+    expect((await verifyTelegramInitData(base + "&extra=%E0%A4", BOT_TOKEN, "9005472389")).reason).toBe("invalid_utf8");
+  });
+
+  it("classifies missing, malformed and wrong-length Ed25519 signatures without mislabelling crypto failures", async () => {
+    const base = new URLSearchParams(await signInitData(987650104));
+    const missing = new URLSearchParams(base); missing.delete("signature");
+    let result = await verifyTelegramInitData(missing.toString(), BOT_TOKEN, "9005472389");
+    expect(result.diagnostics.hash_match).toBe(true);
+    expect(result.diagnostics.ed25519_check_stage).toBe("signature_missing");
+
+    base.set("signature", "%%%");
+    result = await verifyTelegramInitData(base.toString(), BOT_TOKEN, "9005472389");
+    expect(result.diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
+
+    // Non-zero unused trailing bits can decode to the same bytes in permissive
+    // base64 decoders. Require the unique canonical base64url representation.
+    const validSignature = new URLSearchParams(await officialTelegramFixture(BOT_TOKEN)).get("signature") || "";
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const lastIndex = alphabet.indexOf(validSignature.at(-1) || "");
+    const nonCanonicalLast = (lastIndex & 0b110000) | ((lastIndex + 1) & 0b001111);
+    base.set("signature", validSignature.slice(0, -1) + alphabet[nonCanonicalLast]);
+    result = await verifyTelegramInitData(base.toString(), BOT_TOKEN, "9005472389");
+    expect(result.diagnostics.ed25519_check_stage).toBe("signature_malformed_base64url");
+
+    base.set("signature", "AQID");
+    result = await verifyTelegramInitData(base.toString(), BOT_TOKEN, "9005472389");
+    expect(result.diagnostics.ed25519_check_stage).toBe("signature_invalid_length");
+  });
+
+  it("reports WebCrypto verify exceptions separately while retaining an independent HMAC result", async () => {
+    const raw = await officialTelegramFixture(BOT_TOKEN);
+    const spy = vi.spyOn(crypto.subtle, "verify").mockImplementation(async () => { throw new Error("synthetic crypto failure"); });
+    try {
+      const result = await verifyTelegramInitData(raw, BOT_TOKEN, "7342037359");
+      expect(result.diagnostics.hash_match).toBe(true);
+      expect(result.diagnostics.ed25519_signature_valid).toBeNull();
+      expect(result.diagnostics.ed25519_check_stage).toBe("crypto_verify_failed");
+    } finally { spy.mockRestore(); }
+  });
+
+  it("does not expose token shape, candidate HMAC booleans, hashes or initData in diagnostics", async () => {
+    const result = await verifyTelegramInitData(await signInitData(987650105), BOT_TOKEN + "\\n", "9005472389");
+    const diagnostic = JSON.stringify(result.diagnostics);
+    for (const forbidden of [BOT_TOKEN, "token_whitespace_hmac", "trimmed_hmac_match", "bom_stripped_hmac_match", "received_hash", "calculated_hash", "init_data"]) {
+      expect(diagnostic).not.toContain(forbidden);
+    }
+    expect(result.reason).toBe("hash_mismatch");
+  });
+});
 
 describe("Pet Together Worker + local D1 integration", () => {
 

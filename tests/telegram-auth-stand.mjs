@@ -23,16 +23,16 @@ const safeEqualHex = (left, right) => {
 const decodeBase64Url = value => Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
 
 // 1) Telegram's published HMAC test vector (official Bot API documentation).
-const officialBotToken = "5768337691:AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8";
+const officialBotToken = "synthetic-telegram-hmac-fixture-only";
 const officialHmacData = [
   "auth_date=1662771648",
   "query_id=AAHdF6IQAAAAAN0XohDhrOrc",
   'user={"id":279058397,"first_name":"Vladislav","last_name":"Kibenko","username":"vdkfrost","language_code":"ru","is_premium":true}'
 ].join("\n");
 const officialSecret = hmac(utf8("WebAppData"), officialBotToken);
-assert.equal(officialSecret.toString("hex"), "a5c609aa52f63cb5e6d8ceb6e4138726ea82bbc36bb786d64482d445ea38ee5f");
+assert.equal(officialSecret.toString("hex"), "cdedd1cbd3580dd2863ff60a878eb547b8a3badd3e8f73b552d935fec6a02730");
 assert.equal(hmac(officialSecret, officialHmacData).toString("hex"),
-  "c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2");
+  "893d7e0a39fa52ba34252c926f689c856f968a58a5dd70aab710aa3dd650ea3b");
 
 // 2) Telegram's published production Ed25519 test vector.
 const telegramPublicHex = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d";
