@@ -134,6 +134,8 @@ export async function verifyTelegramInitData(initData: string, botToken: string,
   diagnostics.hash_match = difference === 0;
   diagnostics.hmac_check_stage = diagnostics.hash_match ? "verified" : "hash_mismatch";
 
+  if (!diagnostics.hash_match) return fail("hash_mismatch");
+
   const authDateRaw = params.get("auth_date") || "";
   const authDate = /^[0-9]+$/.test(authDateRaw) ? Number(authDateRaw) : NaN;
   const now = Math.floor(Date.now() / 1000);
@@ -974,13 +976,10 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const auth = await authenticate(request, env);
       if (!auth.user) {
-        // Keep token-specific candidate comparisons in server logs only.
-        // The HTTP response contains the pre-existing non-secret auth diagnostics.
         console.warn("telegram_webapp_auth_failed", JSON.stringify(auth.diagnostics));
-        const { token_whitespace_hmac: _tokenWhitespaceHmac, ...clientDiagnostics } = auth.diagnostics;
         return json({
           error: "unauthorized", auth_reason: auth.reason,
-          auth_diagnostics: clientDiagnostics,
+          auth_diagnostics: auth.diagnostics,
           message: "Telegram session is missing, invalid, or expired."
         }, 401);
       }
