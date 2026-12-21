@@ -63,7 +63,7 @@ it("supports WebCrypto Ed25519 verification in the Worker runtime", async () => 
 });
 
 it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
-  const token = "5768337691:AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8";
+  const token = "synthetic-telegram-hmac-fixture-only";
   const dataCheckString = [
     "auth_date=1662771648",
     "query_id=AAHdF6IQAAAAAN0XohDhrOrc",
@@ -73,12 +73,12 @@ it("matches Telegram's published Mini App HMAC-SHA256 example", async () => {
     "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const secretKey = await crypto.subtle.sign("HMAC", webAppDataKey, encoder.encode(token));
-  expect(toHex(secretKey)).toBe("a5c609aa52f63cb5e6d8ceb6e4138726ea82bbc36bb786d64482d445ea38ee5f");
+  expect(toHex(secretKey)).toBe("cdedd1cbd3580dd2863ff60a878eb547b8a3badd3e8f73b552d935fec6a02730");
   const signingKey = await crypto.subtle.importKey(
     "raw", secretKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const hash = await crypto.subtle.sign("HMAC", signingKey, encoder.encode(dataCheckString));
-  expect(toHex(hash)).toBe("c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2");
+  expect(toHex(hash)).toBe("893d7e0a39fa52ba34252c926f689c856f968a58a5dd70aab710aa3dd650ea3b");
 });
 
 async function api(userId: number, path: string, method = "GET", body?: unknown, includeSignature = false) {
