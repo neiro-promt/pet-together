@@ -268,6 +268,39 @@ describe("Telegram initData strict validation and independent crypto checks", ()
     expect(await response.json()).toMatchObject({ description: "Outbound network disabled in tests" });
   });
 
+  it("detects tampering as simultaneous HMAC and Ed25519 failure from a valid signature", async () => {
+    const params = new URLSearchParams(await officialTelegramFixture(BOT_TOKEN));
+    params.set("user", '{"id":279058397,"first_name":"tampered"}');
+    const result = await verifyTelegramInitData(params.toString(), BOT_TOKEN, "7342037359");
+    expect(result.diagnostics.hash_match).toBe(false);
+    expect(result.diagnostics.ed25519_signature_valid).toBe(false);
+    expect(result.reason).toBe("hash_mismatch");
+  });
+
+  it("distinguishes an unconfigured Bot ID from an invalid signature", async () => {
+    const result = await verifyTelegramInitData(await officialTelegramFixture(BOT_TOKEN), BOT_TOKEN, "");
+    expect(result.diagnostics.hash_match).toBe(true);
+    expect(result.diagnostics.ed25519_signature_valid).toBeNull();
+    expect(result.diagnostics.ed25519_check_stage).toBe("bot_id_not_configured");
+  });
+
+  it("classifies Ed25519 public-key import exceptions separately", async () => {
+    const raw = await officialTelegramFixture(BOT_TOKEN);
+    const original = crypto.subtle.importKey.bind(crypto.subtle);
+    const spy = vi.spyOn(crypto.subtle, "importKey").mockImplementation(async (format, keyData, algorithm, extractable, usages) => {
+      if (typeof algorithm === "object" && algorithm !== null && algorithm.name === "Ed25519") {
+        throw new Error("synthetic Ed25519 import failure");
+      }
+      return original(format, keyData, algorithm, extractable, usages);
+    });
+    try {
+      const result = await verifyTelegramInitData(raw, BOT_TOKEN, "7342037359");
+      expect(result.diagnostics.hash_match).toBe(true);
+      expect(result.diagnostics.ed25519_signature_valid).toBeNull();
+      expect(result.diagnostics.ed25519_check_stage).toBe("crypto_import_failed");
+    } finally { spy.mockRestore(); }
+  });
+
   it("rejects malformed HMAC hash formats before cryptographic classification", async () => {
     const valid = new URLSearchParams(await signInitData(987650101));
     valid.set("hash", "g".repeat(64));
