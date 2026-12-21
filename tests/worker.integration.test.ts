@@ -1,11 +1,21 @@
 import { inspectTelegramTokenWhitespaceHmac } from "../src/telegram-token-diagnostics";
 import { verifyTelegramInitData } from "../src/index";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const BOT_TOKEN = "synthetic-test-bot-token";
 const WEBHOOK_SECRET = "synthetic-test-webhook-secret";
+
 const encoder = new TextEncoder();
+
+// Prevent any real outbound Telegram/third-party request from the Worker test runtime.
+// Individual tests may install explicit synthetic fetch mocks for the API methods they exercise.
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    JSON.stringify({ ok: false, description: "Outbound network disabled in tests" }),
+    { status: 503, headers: { "content-type": "application/json" } }
+  )));
+});
 
 function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map(value => value.toString(16).padStart(2, "0")).join("");
