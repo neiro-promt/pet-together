@@ -60,7 +60,7 @@ The user's Bot ID confirmation rules out only the simple hypothesis that the int
 
 ## Token diagnostic minimization
 
-The token-shape helper and all counterfactual HMAC checks (original/trimmed/BOM-stripped match booleans) have been removed from the working branch. Authentication uses only the exact configured token; no token normalization is attempted. Auth diagnostics now contain only a source revision label, request ID, coarse failure stage, HMAC result/stage, Ed25519 result/stage, and raw-input format classification. They contain no token shape, token bytes, hash values, signature values, initData, user fields, derived keys, or candidate-match oracle. The remaining HMAC boolean is false on failed authentication; successful HMAC requests proceed and are not logged as authentication failures.
+The token-shape helper and all counterfactual HMAC checks (original/trimmed/BOM-stripped match booleans) have been removed from the working branch. Authentication uses only the exact configured token; no token normalization is attempted. Auth diagnostics contain no token shape, token bytes, hash values, signature values, initData, user fields, derived keys, or candidate-match oracle. In addition, failed-auth responses and logs redact any positive HMAC result: hash_match is set to null and hmac_check_stage to not_disclosed when HMAC passed but a different validation (such as auth_date freshness) failed. A genuine hash mismatch remains identifiable through failure_stage=hash_mismatch; crypto calculation failures retain their separate stage.
 
 TELEGRAM_BOT_TOKEN remains an opaque secret. No token value or transformed token is read, returned, or logged by this code path.
 
@@ -81,7 +81,9 @@ The Worker-runtime suite covers:
 - a missing Bot Token while independently verifying a valid Ed25519 signature;
 - mocked WebCrypto public-key import and signature-verification exceptions, distinct from a cryptographically invalid signature;
 - absence of token shape, candidate-HMAC, hash, signature, initData, and user values in diagnostics;
-- UTF-8 and URLSearchParams serialization semantics.
+- UTF-8 and URLSearchParams serialization semantics;
+- Mini App CORS preflight for content-type and x-telegram-init-data before authenticated routes;
+- redaction of positive HMAC outcomes from both failed-auth responses and logs, including a valid-HMAC but expired-auth_date request.
 
 The full Worker/D1 suite retains existing business-flow regression coverage. On the final PR #2 head d45302359c59c54d1a5fa9c9f28b06515e722553, both CI workflows passed: diagnostic run 50764337286 and guardrails run 50764337287. The Worker/D1 suite passed 57/57, the unconditional TypeScript check passed, the independent Telegram HMAC/Ed25519 vectors passed, the offline credential harness passed, and static regression checks passed. The current head's guardrails and diagnostic workflows are both green.
 
@@ -105,7 +107,7 @@ Historical side-effect disclosure remains important: before the fetch guard was 
 - Both false means both independent checks failed. It remains consistent with a different issuing bot, changed/reconstructed initData, a token mismatch plus a Bot ID mismatch, or deployed-source/configuration drift. It does not identify a unique cause.
 - hash_match=null or ed25519_signature_valid=null is not a negative cryptographic result. The corresponding hmac_check_stage or ed25519_check_stage explains whether the check was not reached, input was absent/malformed, configuration was missing, or crypto failed.
 
-HMAC is the authorization check in the current implementation; Ed25519 remains an independent verification signal and is not an additional authorization requirement. The historical Production event only proves that both checks failed in the then-running Worker. The synthetic Worker tests now cover the full four-way matrix, but they cannot prove the live Cloudflare secret, bot-launch origin, or deployed source.
+HMAC is the authorization check in the current implementation; Ed25519 remains an independent verification signal and is not an additional authorization requirement. On any failed-auth response/log, a positive HMAC result is redacted so an expired or otherwise invalid request cannot be used to query whether a guessed token matched. The historical Production event only proves that both checks failed in the then-running Worker. The synthetic Worker tests now cover the full four-way matrix, but they cannot prove the live Cloudflare secret, bot-launch origin, or deployed source.
 
 ## Adversarial review and remediation status
 
@@ -119,6 +121,8 @@ The initial adversarial review identified six defects/gaps. The current PR #2 wo
 6. Independent test matrix: all four HMAC/Ed25519 combinations use a valid Telegram production Ed25519 fixture; wrong-token-only and wrong-Bot-ID-only cases are independent. Additional negative cases cover malformed input and a WebCrypto verification exception.
 
 The token-candidate HMAC oracle and token-shape metadata were removed entirely rather than gated. The HMAC algorithm, signature inclusion for HMAC, and signature exclusion for Ed25519 were not changed.
+
+A second review found one additional oracle risk after the initial fixes: if a request had a correct HMAC but failed a later check (for example an expired auth_date), the raw verifier result would have been included in the failed-auth response and log. That could reveal a positive token match without granting a session. The Worker now redacts hash_match and the positive HMAC stage on all failed-auth paths, while preserving a negative hash_mismatch or crypto calculation failure classification. A regression test verifies that neither response nor log contains a positive HMAC result for a valid-HMAC/expired-date request.
 
 ### Network mock boundary
 
