@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#17152b">
 <script src="https://telegram.org/js/telegram-web-app.js">
 </script>
-<title>Rinumi — Один питомец. Ваша общая история.</title>
+<title>Hesumi — Один питомец. Ваша общая история.</title>
 <style>
 :root{color-scheme:dark;--bg:#17152b;--panel:#292541;--ink:#fff8ee;--muted:#c0bad2;--pink:#ff9bc6;--mint:#a9efd0;--gold:#ffdf9c}
 *{box-sizing:border-box}html{overflow-x:hidden}body{margin:0;min-height:100vh;min-height:100dvh;overflow-x:hidden;background:radial-gradient(ellipse at 50% -10%,#59416f 0,#29233f 38%,#17152b 78%);font-family:ui-rounded,system-ui,-apple-system,sans-serif;color:var(--ink);padding:max(18px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom))}
@@ -152,7 +152,7 @@ button.action:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed}
 @keyframes crack{from{transform:rotate(-5deg) scale(1)}to{transform:rotate(5deg) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.pet-avatar,.pet-avatar.egg,.hatch-egg,.hatch-creature{animation:none!important}}
 
-/* Rinumi visual refresh — mobile-first onboarding */
+/* Hesumi visual refresh — mobile-first onboarding */
 :root{--bg:#17231d;--panel:#29382f;--ink:#fffaf0;--muted:#c9d5c8;--pink:#f1b9ad;--mint:#b9d8b7;--gold:#ead5a2}
 body{background:radial-gradient(ellipse at 50% -12%,#718c70 0,#3d5948 34%,#263d32 69%,#17231d 100%);padding-top:max(12px,env(safe-area-inset-top))}
 main{max-width:520px}
@@ -190,7 +190,7 @@ header p{font-size:13px;letter-spacing:.01em}
 @media(max-width:380px){header{padding:18px 12px}header h1{font-size:42px}#premiumRedeemPanel .btnrow{gap:6px}#premiumRedeemCode{width:100%}#premiumRedeemButton{min-width:100%}.onboarding{padding:14px}}
 
 
-/* Rinumi — pastel 2D pixel-art world: pink, sky blue and peach */
+/* Hesumi — pastel 2D pixel-art world: pink, sky blue and peach */
 body{position:relative;isolation:isolate;background:#9fc8df;padding-top:max(12px,env(safe-area-inset-top))}
 main{position:relative;z-index:1}
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;image-rendering:pixelated;background-color:#a9d2e7;background-image:
@@ -218,7 +218,7 @@ background-size:120px 24px,120px 24px,120px 24px,144px 24px,144px 24px,100% 100%
 background-position:8% 18%,8% calc(18% - 12px),8% calc(18% + 12px),72% 31%,72% calc(31% - 12px),0 0,0 0,0 0,18% 36%,18% 36%,83% 48%,83% 48%;
 background-repeat:no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,repeat,repeat,repeat,repeat;
 mask-image:linear-gradient(180deg,#000 0 72%,#000b 100%)}
-/* Rinumi woodland game controls */
+/* Hesumi woodland game controls */
 button,.mini-btn,.primary-btn,.quest-claim,.hatch-close{font-family:inherit;letter-spacing:.01em;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease,border-color .16s ease}
 button:focus-visible,.mini-btn:focus-visible,.primary-btn:focus-visible{outline:3px solid #ffe6a8;outline-offset:3px}
 button:active:not(:disabled),.mini-btn:active:not(:disabled),.primary-btn:active:not(:disabled){transform:translateY(2px) scale(.985);filter:brightness(.97)}
@@ -234,15 +234,15 @@ button:disabled,.mini-btn:disabled,.primary-btn:disabled{filter:grayscale(.35);o
 .social-controls .mini-btn,.btnrow .mini-btn{min-height:40px}
 @media(prefers-reduced-motion:reduce){button,.mini-btn,.primary-btn,.quest-claim,.hatch-close{transition:none}}
 
-/* Rinumi pastel redesign — unified pink / sky-blue / peach interface */
+/* Hesumi pastel redesign — unified pink / sky-blue / peach interface */
 :root{
  --bg:#f4dce8;--panel:#fff5f0;--ink:#57495f;--muted:#88788e;
  --pink:#e9a9c5;--mint:#b8d9e8;--gold:#f2c69f;
- --rinumi-pink:#eeb7ce;--rinumi-blue:#b8d9eb;--rinumi-peach:#f5c9aa;
- --rinumi-cream:#fff8f1;--rinumi-ink:#5c4c65;--rinumi-shadow:#8f789455;
+ --hesumi-pink:#eeb7ce;--hesumi-blue:#b8d9eb;--hesumi-peach:#f5c9aa;
+ --hesumi-cream:#fff8f1;--hesumi-ink:#5c4c65;--hesumi-shadow:#8f789455;
 }
 html{background:#b8d9eb}
-body{color:var(--rinumi-ink);background:transparent}
+body{color:var(--hesumi-ink);background:transparent}
 body::before{background-color:#c8dff0}
 body::after{opacity:.52}
 main{width:min(100%,580px);padding-bottom:18px}
@@ -257,7 +257,7 @@ header .eyebrow{border:1px solid #d6b3cb;background:#fff9;color:#9c7396}
 header h1{color:#765d7c;text-shadow:2px 3px 0 #fff,0 8px 18px #dcaec766}
 header p{color:#86768e}
 .intro,.onboarding,.pet-panel,.app-dialog,.hatch-card,#premiumRedeemPanel{
- color:var(--rinumi-ink);border:2px solid #fff9;
+ color:var(--hesumi-ink);border:2px solid #fff9;
  background:linear-gradient(145deg,#fff8f3f2,#f8eaf2f2 58%,#eaf4f8f2);
  box-shadow:0 5px 0 #c7a8c466,0 12px 26px #77618122;
  border-radius:22px;
@@ -397,7 +397,7 @@ button:disabled,.mini-btn:disabled,.primary-btn:disabled{opacity:.5;filter:satur
 </head>
 <body>
 <main>
-<header><div class="eyebrow">ВАШ МАЛЕНЬКИЙ МИР НА ДВОИХ</div><h1>Rinumi</h1><p>Один питомец. Два человека. Одна общая история.</p></header>
+<header><div class="eyebrow">ВАШ МАЛЕНЬКИЙ МИР НА ДВОИХ</div><h1>Hesumi</h1><p>Один питомец. Два человека. Одна общая история.</p></header>
 <div class="pet-panel" id="premiumRedeemPanel"><h3 class="pet-section-title">🐾 Есть Premium-код?</h3><p class="pet-sub">Введи пригласительный код, чтобы активировать бесплатный Premium.</p><div class="btnrow"><input id="premiumRedeemCode" autocomplete="off" placeholder="Код приглашения" style="flex:1;min-width:0;padding:12px;border-radius:12px"><button class="mini-btn primary" id="premiumRedeemButton">Активировать</button></div></div>
 <section class="onboarding" id="onboarding">
 <h2>Сначала создадим вашу пару 💗</h2>
@@ -411,7 +411,7 @@ button:disabled,.mini-btn:disabled,.primary-btn:disabled{opacity:.5;filter:satur
 <div id="groupStep" class="step hidden"><span class="stepnum">4</span><div class="stepbody"><b>Подключить общую группу</b><small>Добавьте бота в приватную группу, где общаетесь вдвоём. Когда оба участника дали согласие, каждый отправляет команду /link в этой группе.</small><div class="btnrow"><button class="mini-btn" id="refreshPair">Обновить статус</button></div></div></div>
 <div id="refreshArea" class="btnrow"><button class="mini-btn" id="refreshAll">Обновить состояние</button></div>
 </section>
-<section class="intro"><strong>Выбери своего Rinumi ✨</strong><p>В каждом спрятана своя тайна. Выбирайте сердцем — кто появится внутри, узнаете только в день вылупления. Ни подсказок, ни силуэтов. Только сюрприз.</p></section>
+<section class="intro"><strong>Выбери своего Hesumi ✨</strong><p>В каждом спрятана своя тайна. Выбирайте сердцем — кто появится внутри, узнаете только в день вылупления. Ни подсказок, ни силуэтов. Только сюрприз.</p></section>
 <section class="grid hidden" id="eggs" aria-label="Десять загадочных яиц">
 <button class="egg-card" data-id="egg_01" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#52618c,#292c52 70%,#1e2543)"><span class="egg a"><i></i></span></div><div class="label"><b>Лунный осколок</b><span class="number">01</span></div><div class="mystery">Там, где начинается ночь…</div></button>
 <button class="egg-card" data-id="egg_02" aria-pressed="false"><div class="art" style="background:linear-gradient(150deg,#a66c91,#55466f 70%,#302b4d)"><span class="egg b"><i></i></span></div><div class="label"><b>Мшистый секрет</b><span class="number">02</span></div><div class="mystery">Тихая тайна старого мира…</div></button>
@@ -446,7 +446,7 @@ button:disabled,.mini-btn:disabled,.primary-btn:disabled{opacity:.5;filter:satur
  </div>
  
  <div class="pet-panel plus-panel" id="plusPanel">
-  <h3 class="pet-section-title">⭐ Rinumi Plus</h3>
+  <h3 class="pet-section-title">⭐ Hesumi Plus</h3>
   <p class="pet-sub" id="plusStatus">Общие преимущества для вашей пары.</p>
   <div class="plus-actions"><button class="primary-btn" id="buyPlus">Подключить Plus · 200 ⭐ / 30 дней</button><button class="mini-btn hidden" id="cancelPlus">Отменить автопродление</button></div>
   <p class="pet-sub">Одну подписку оплачивает один участник — Plus получают оба. Продление каждые 30 дней можно отменить.</p>
