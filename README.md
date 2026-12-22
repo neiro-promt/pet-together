@@ -1,9 +1,9 @@
-# Pet Together
+# Hesumi
 
 > **One pet. Two people. One story.**  
 > Один питомец. Два человека. Одна общая история.
 
-Pet Together is a Telegram Mini App and companion bot about two people raising one shared creature in a richly detailed pixel-art world.
+Hesumi is a Telegram Mini App and companion bot about two people raising one shared creature in a richly detailed pixel-art world.
 
 ## Project status
 The repository contains a mobile Mini App prototype, a Cloudflare Worker API, D1 migrations, and automated local tests. The Worker has been deployed and its public health endpoint has been checked; D1 migrations through 0034 have been confirmed. The static Mini App still needs its first Cloudflare Pages deployment. Telegram webhook registration, end-to-end onboarding, and real payments are not yet verified/configured.
