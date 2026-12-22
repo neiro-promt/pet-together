@@ -290,10 +290,10 @@ async function replyWithMiniApp(env: Env, chatId: string): Promise<void> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: "Добро пожаловать в Pet Together! Запустите приложение, чтобы создать пару и выбрать общее яйцо питомца.",
+        text: "Добро пожаловать в Hesumi! Запустите приложение, чтобы создать пару и выбрать общее яйцо питомца.",
         reply_markup: {
           inline_keyboard: [[{
-            text: "Открыть Pet Together",
+            text: "Открыть Hesumi",
             web_app: { url: "https://pet-together-web.yar-kry888.workers.dev/" }
           }]]
         },
@@ -429,7 +429,7 @@ async function handlePreCheckout(query: any, env: Env): Promise<Response> {
     await callTelegramApi(env, "answerPreCheckoutQuery", {
       pre_checkout_query_id: query.id,
       ok: valid,
-      ...(!valid ? { error_message: "Счёт недействителен или его нужно создать заново в Pet Together." } : {})
+      ...(!valid ? { error_message: "Счёт недействителен или его нужно создать заново в Hesumi." } : {})
     });
     return json({ ok: true, pre_checkout: valid ? "approved" : "rejected" });
   } catch {
@@ -788,7 +788,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
        LIMIT 1`
     ).bind(senderId).first<{ id: string }>();
     if (!formingPair) {
-      await replyInTelegramGroup(env, chatId, "Pet Together: сначала оба участника должны вступить в пару и подтвердить согласие на учёт активности.");
+      await replyInTelegramGroup(env, chatId, "Hesumi: сначала оба участника должны вступить в пару и подтвердить согласие на учёт активности.");
       return json({ ok: true, link_status: "not_ready" });
     }
     await env.DB.prepare(
@@ -798,7 +798,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       "SELECT COUNT(*) AS count FROM pair_group_link_confirmations WHERE pair_id = ? AND telegram_chat_id = ?"
     ).bind(formingPair.id, chatId).first<{ count: number }>();
     if (Number(confirmations?.count || 0) < 2) {
-      await replyInTelegramGroup(env, chatId, "Pet Together: подтверждение принято. Ждём, пока второй участник отправит /link в этой же группе.");
+      await replyInTelegramGroup(env, chatId, "Hesumi: подтверждение принято. Ждём, пока второй участник отправит /link в этой же группе.");
       return json({ ok: true, link_status: "waiting_for_partner_confirmation" });
     }
     let linked: D1Result;
@@ -809,7 +809,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!message.includes("UNIQUE constraint failed: pairs.telegram_chat_id")) throw error;
-      await replyInTelegramGroup(env, chatId, "Pet Together: эта группа уже привязана к другой паре. Каждой паре нужна отдельная группа.");
+      await replyInTelegramGroup(env, chatId, "Hesumi: эта группа уже привязана к другой паре. Каждой паре нужна отдельная группа.");
       return json({ ok: true, link_status: "link_conflict" }, 409);
     }
     if (!linked.meta.changes) {
@@ -819,10 +819,10 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       if (currentPair?.status === "active" && currentPair.telegram_chat_id === chatId) {
         return json({ ok: true, link_status: "linked", pair_id: formingPair.id });
       }
-      await replyInTelegramGroup(env, chatId, "Pet Together: не удалось привязать эту группу. Возможно, она уже связана с другой парой.");
+      await replyInTelegramGroup(env, chatId, "Hesumi: не удалось привязать эту группу. Возможно, она уже связана с другой парой.");
       return json({ ok: true, link_status: "link_conflict" }, 409);
     }
-    await replyInTelegramGroup(env, chatId, "Pet Together: группа успешно привязана! Теперь ваши сообщения в этой группе помогают развивать общего питомца. Тексты сообщений не сохраняются.");
+    await replyInTelegramGroup(env, chatId, "Hesumi: группа успешно привязана! Теперь ваши сообщения в этой группе помогают развивать общего питомца. Тексты сообщений не сохраняются.");
     return json({ ok: true, link_status: "linked", pair_id: formingPair.id });
   }
 
@@ -2120,12 +2120,12 @@ export default {
         }
         try {
           const invoiceUrl = await callTelegramApi(env, "createInvoiceLink", {
-            title: "Pet Together Plus",
+            title: "Hesumi Plus",
             description: "Подписка Plus для вашей пары на 30 дней",
             payload,
             provider_token: "",
             currency: "XTR",
-            prices: [{ label: "Pet Together Plus — 30 дней", amount: price }],
+            prices: [{ label: "Hesumi Plus — 30 дней", amount: price }],
             subscription_period: 2592000
           });
           return json({ ok: true, invoice_url: invoiceUrl, intent_id: intentId, amount_stars: price, period_days: 30 });
